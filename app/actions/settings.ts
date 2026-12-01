@@ -469,3 +469,106 @@ export async function updateAllSettings(settings: BusinessSettings): Promise<{ s
     }
   })
 }
+
+export async function getSalonGeofenceSettings(): Promise<{
+  latitude: number | null
+  longitude: number | null
+  radius: number
+  enabled: boolean
+}> {
+  return await withTenantAuth(async ({ sql, tenantId }) => {
+    try {
+      const tid = String(tenantId).trim()
+      await ensureStoreSettingsTable(sql)
+      const rows = await sql`
+        SELECT setting_key, setting_value
+        FROM store_settings
+        WHERE tenant_id = ${tid}
+          AND setting_key IN (
+            'salon.latitude', 'salon.longitude', 'salon.geofence_radius',
+            'geofence.latitude', 'geofence.longitude', 'geofence.radius',
+            'geofence.enabled', 'location.latitude', 'location.longitude'
+          )
+      `.catch(() => [])
+
+      let latitude: number | null = null
+      let longitude: number | null = null
+      let radius = 500
+      let enabled = false
+
+      for (const r of rows) {
+        const k = String(r.setting_key).toLowerCase()
+        const v = String(r.setting_value || "").trim()
+        if (k.includes("latitude") && v) latitude = parseFloat(v)
+        if (k.includes("longitude") && v) longitude = parseFloat(v)
+        if (k.includes("radius") && v) radius = parseFloat(v) || 500
+        if (k.includes("enabled")) enabled = v === "true" || v === "1"
+      }
+
+      return { latitude, longitude, radius, enabled }
+    } catch {
+      return { latitude: null, longitude: null, radius: 500, enabled: false }
+    }
+  })
+}
+
+export async function updateSalonGeofenceSettings(data: {
+  latitude: number | null
+  longitude: number | null
+  radius: number
+  enabled: boolean
+}): Promise<{ success: boolean; message: string }> {
+  return await withTenantAuth(async ({ sql, tenantId, userId }) => {
+    try {
+      if (!userId) {
+        return { success: false, message: "Unauthorized: Please sign in to update settings" }
+      }
+      const tid = String(tenantId).trim()
+      await ensureStoreSettingsTable(sql)
+
+      const settingsMap = [
+        { key: "salon.latitude", value: data.latitude !== null ? String(data.latitude) : "", type: "number" },
+        { key: "salon.longitude", value: data.longitude !== null ? String(data.longitude) : "", type: "number" },
+        { key: "salon.geofence_radius", value: String(data.radius || 500), type: "number" },
+        { key: "geofence.enabled", value: data.enabled ? "true" : "false", type: "boolean" },
+      ]
+
+      for (const s of settingsMap) {
+        const existing = await sql`
+          SELECT id FROM store_settings
+          WHERE tenant_id = ${tid} AND setting_key = ${s.key}
+          LIMIT 1
+        `.catch(() => [])
+
+        if (existing.length > 0) {
+          await sql`
+            UPDATE store_settings
+            SET setting_value = ${s.value},
+                setting_type = ${s.type},
+                updated_at = NOW()
+            WHERE id = ${existing[0].id}
+          `.catch(() => {})
+        } else {
+          await sql`
+            INSERT INTO store_settings (
+              tenant_id, setting_key, setting_value, setting_type, created_at, updated_at
+            ) VALUES (
+              ${tid}, ${s.key}, ${s.value}, ${s.type}, NOW(), NOW()
+            )
+          `.catch(() => {})
+        }
+      }
+
+      await cacheDel(`business_settings:${tid}`)
+      try {
+        revalidatePath("/settings")
+        revalidatePath("/staff-portal")
+        revalidatePath("/attendance")
+      } catch {}
+
+      return { success: true, message: "Salon geofence and location settings saved successfully" }
+    } catch (err: any) {
+      return { success: false, message: err?.message || "Failed to update salon geofence settings" }
+    }
+  })
+}

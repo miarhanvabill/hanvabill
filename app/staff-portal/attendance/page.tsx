@@ -159,17 +159,28 @@ export default function StaffAttendancePage() {
 
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center font-bold text-xs">
-                <Coffee className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
+                <Clock className="w-4 h-4" />
               </div>
               <div>
-                <span className="text-xs font-bold text-slate-900">Shift Duration</span>
-                <p className="text-[11px] text-slate-500">Total Hours Today</p>
+                <span className="text-xs font-bold text-slate-900">In-Salon Working Hours</span>
+                <p className="text-[11px] text-slate-500">
+                  {current.outOfSalonMinutes > 0
+                    ? `Physical presence only (${current.outOfSalonMinutes}m away deducted)`
+                    : "Tracked physically inside salon"}
+                </p>
               </div>
             </div>
-            <span className="text-sm font-extrabold text-slate-900 font-mono">
-              {current.workingHours || current.working_hours || (current.checkInTime && !current.checkOutTime ? "On Shift" : "--:--")}
-            </span>
+            <div className="text-right">
+              <span className="text-sm font-extrabold text-slate-900 font-mono">
+                {current.workingHours || current.working_hours || (current.checkInTime && !current.checkOutTime ? "0h 0m" : "--:--")}
+              </span>
+              {current.isClockedIn && (
+                <span className={`block text-[10px] font-bold ${current.isCurrentlyInSalon ? "text-emerald-600" : "text-amber-600"}`}>
+                  {current.isCurrentlyInSalon ? "● In Salon" : "○ Paused (Outside)"}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-100">
@@ -232,6 +243,11 @@ export default function StaffAttendancePage() {
                       {rec.biometric_verified && (
                         <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                           <Sparkles className="w-2.5 h-2.5 text-amber-500" /> Face ID
+                        </span>
+                      )}
+                      {rec.in_salon_minutes > 0 && (
+                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                          In-Salon
                         </span>
                       )}
                     </div>

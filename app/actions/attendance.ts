@@ -11,6 +11,9 @@ export interface AttendanceRecord {
   check_out_time?: string
   status: string
   working_hours?: string
+  in_salon_minutes?: number
+  out_of_salon_minutes?: number
+  is_currently_in_salon?: boolean
   notes?: string
   staff_name?: string
   verification_method?: string
@@ -28,6 +31,11 @@ export async function getAttendance(date: string) {
           a.*,
           s.name as staff_name,
           CASE 
+            WHEN a.in_salon_minutes IS NOT NULL AND a.in_salon_minutes > 0
+            THEN CONCAT(
+              FLOOR(a.in_salon_minutes / 60), 'h ',
+              MOD(a.in_salon_minutes, 60), 'm'
+            )
             WHEN a.check_in_time IS NOT NULL AND a.check_out_time IS NOT NULL AND a.check_out_time::time >= a.check_in_time::time
             THEN CONCAT(
               FLOOR(EXTRACT(EPOCH FROM (a.check_out_time::time - a.check_in_time::time)) / 3600), 'h ',
@@ -166,7 +174,15 @@ export async function getStaffAttendance(staffId: number, startDate: string, end
           check_in_time,
           check_out_time,
           notes,
+          in_salon_minutes,
+          out_of_salon_minutes,
+          is_currently_in_salon,
           CASE 
+            WHEN in_salon_minutes IS NOT NULL AND in_salon_minutes > 0
+            THEN CONCAT(
+              FLOOR(in_salon_minutes / 60), 'h ',
+              MOD(in_salon_minutes, 60), 'm'
+            )
             WHEN check_in_time IS NOT NULL AND check_out_time IS NOT NULL 
             THEN CONCAT(
               EXTRACT(HOUR FROM (check_out_time::time - check_in_time::time)), 'h ',

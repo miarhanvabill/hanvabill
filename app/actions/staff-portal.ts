@@ -136,11 +136,36 @@ export async function ensureStaffPortalSchema(sql: any): Promise<void> {
     `.catch(() => {})
     await sql`CREATE INDEX IF NOT EXISTS idx_styling_notes_phone ON customer_styling_notes(tenant_id, customer_phone);`.catch(() => {})
 
-    // 7. Performance indexes
+    // 7. Staff in-salon presence sessions (tracks live physical presence inside salon geofence)
+    await sql`
+      CREATE TABLE IF NOT EXISTS staff_presence_sessions (
+        id SERIAL PRIMARY KEY,
+        tenant_id VARCHAR(100) NOT NULL,
+        staff_id INTEGER NOT NULL REFERENCES staff(id) ON DELETE CASCADE,
+        attendance_id INTEGER,
+        date DATE DEFAULT CURRENT_DATE,
+        status VARCHAR(50) NOT NULL DEFAULT 'in_salon',
+        start_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        end_time TIMESTAMPTZ,
+        duration_minutes NUMERIC(8,2) DEFAULT 0,
+        last_ping_at TIMESTAMPTZ DEFAULT NOW(),
+        start_lat NUMERIC(10,7),
+        start_lng NUMERIC(10,7),
+        distance_meters NUMERIC(10,2),
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `.catch(() => {})
+    await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS in_salon_minutes INTEGER DEFAULT 0;`.catch(() => {})
+    await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS out_of_salon_minutes INTEGER DEFAULT 0;`.catch(() => {})
+    await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS is_currently_in_salon BOOLEAN DEFAULT TRUE;`.catch(() => {})
+    await sql`ALTER TABLE attendance ADD COLUMN IF NOT EXISTS last_presence_at TIMESTAMPTZ;`.catch(() => {})
+
+    // 8. Performance indexes
     await sql`CREATE INDEX IF NOT EXISTS idx_staff_leaves_tenant_staff ON staff_leaves(tenant_id, staff_id);`.catch(() => {})
     await sql`CREATE INDEX IF NOT EXISTS idx_staff_breaks_tenant_staff ON staff_breaks(tenant_id, staff_id, attendance_date);`.catch(() => {})
     await sql`CREATE INDEX IF NOT EXISTS idx_staff_commission_splits_staff ON staff_commission_splits(tenant_id, staff_id, created_at);`.catch(() => {})
     await sql`CREATE INDEX IF NOT EXISTS idx_attendance_tenant_staff_date ON attendance(tenant_id, staff_id, date);`.catch(() => {})
+    await sql`CREATE INDEX IF NOT EXISTS idx_staff_presence_sessions ON staff_presence_sessions(tenant_id, staff_id, date);`.catch(() => {})
   } catch (error) {
     console.warn("[ensureStaffPortalSchema] Schema warning:", error)
   }
@@ -385,7 +410,16 @@ export async function getStaffDashboardData() {
         biometric_verified,
         face_match_score,
         face_snapshot,
+        in_salon_minutes,
+        out_of_salon_minutes,
+        is_currently_in_salon,
+        last_presence_at,
         CASE 
+          WHEN in_salon_minutes IS NOT NULL AND in_salon_minutes > 0
+          THEN CONCAT(
+            FLOOR(in_salon_minutes / 60), 'h ',
+            MOD(in_salon_minutes, 60), 'm'
+          )
           WHEN check_in_time IS NOT NULL AND check_out_time IS NOT NULL 
           THEN CONCAT(
             EXTRACT(HOUR FROM (check_out_time::time - check_in_time::time)), 'h ',
@@ -401,6 +435,41 @@ export async function getStaffDashboardData() {
     `.catch(() => [])
 
     const todayAttendance = attendanceRows[0] || null
+
+    // Real-time calculation of active in-salon presence minutes today
+    const presenceRows = await sql`
+      SELECT status, duration_minutes, start_time, end_time
+      FROM staff_presence_sessions
+      WHERE staff_id = ${staff.id}
+        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      ORDER BY id ASC
+    `.catch(() => [])
+
+    let liveInSalonMinutes = Number(todayAttendance?.in_salon_minutes) || 0
+    let liveOutsideMinutes = Number(todayAttendance?.out_of_salon_minutes) || 0
+    let isCurrentlyInSalon = todayAttendance?.is_currently_in_salon !== false
+
+    if (presenceRows.length > 0) {
+      let calcInSalon = 0
+      let calcOutside = 0
+      for (const p of presenceRows) {
+        let mins = Number(p.duration_minutes) || 0
+        if (!p.end_time) {
+          const elapsed = Math.max(0, Math.round((Date.now() - new Date(p.start_time).getTime()) / 60000))
+          mins = elapsed
+          if (p.status === "in_salon") isCurrentlyInSalon = true
+          else if (p.status === "outside_salon") isCurrentlyInSalon = false
+        }
+        if (p.status === "in_salon") calcInSalon += mins
+        else calcOutside += mins
+      }
+      liveInSalonMinutes = calcInSalon
+      liveOutsideMinutes = calcOutside
+    }
+
+    const calculatedInSalonHours = liveInSalonMinutes > 0
+      ? `${Math.floor(liveInSalonMinutes / 60)}h ${Math.round(liveInSalonMinutes % 60)}m`
+      : (todayAttendance?.working_hours || (todayAttendance?.check_in_time ? "0h 0m" : null))
 
     // 2. Active break check
     const activeBreakRows = await sql`
@@ -642,7 +711,10 @@ export async function getStaffDashboardData() {
         status: todayAttendance?.status || "not_marked",
         check_in_time: todayAttendance?.check_in_time || null,
         check_out_time: todayAttendance?.check_out_time || null,
-        working_hours: todayAttendance?.working_hours || null,
+        working_hours: calculatedInSalonHours,
+        in_salon_minutes: liveInSalonMinutes,
+        out_of_salon_minutes: liveOutsideMinutes,
+        is_currently_in_salon: isCurrentlyInSalon,
         notes: todayAttendance?.notes || null,
         verification_method: todayAttendance?.verification_method || null,
         biometric_verified: Boolean(todayAttendance?.biometric_verified),
@@ -716,6 +788,9 @@ export async function getStaffDashboard() {
       checkInTime: attendance.check_in_time,
       checkOutTime: attendance.check_out_time,
       workingHours: attendance.working_hours || (attendance.check_in_time ? "On Shift" : null),
+      inSalonMinutes: attendance.in_salon_minutes || 0,
+      outOfSalonMinutes: attendance.out_of_salon_minutes || 0,
+      isCurrentlyInSalon: attendance.is_currently_in_salon !== false,
     },
     todayEarnings: {
       commissionEarned: metrics.today_commission_earned || 0,
@@ -935,6 +1010,54 @@ export async function markStaffAttendance(
         }
       }
 
+      // 1. Resolve attendance id for today's record
+      const resolvedAtt = await sql`
+        SELECT id FROM attendance 
+        WHERE staff_id = ${staff.id} 
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        ORDER BY id DESC LIMIT 1
+      `.catch(() => [])
+      const attendanceId = resolvedAtt[0]?.id || (existingRows[0] ? existingRows[0].id : null)
+
+      // 2. Close any lingering/unclosed presence sessions for this staff today
+      await sql`
+        UPDATE staff_presence_sessions
+        SET end_time = NOW(),
+            duration_minutes = ROUND(EXTRACT(EPOCH FROM (NOW() - start_time)) / 60, 2)
+        WHERE staff_id = ${staff.id} AND end_time IS NULL
+      `.catch(() => {})
+
+      // 3. Start physical in-salon presence session
+      const dist = (coords && salonLat && salonLng)
+        ? calculateDistanceMeters(coords.lat, coords.lng, salonLat, salonLng)
+        : 0
+
+      await sql`
+        INSERT INTO staff_presence_sessions (
+          tenant_id, staff_id, attendance_id, date, status,
+          start_time, last_ping_at, start_lat, start_lng, distance_meters
+        ) VALUES (
+          ${tenantId},
+          ${staff.id},
+          ${attendanceId},
+          (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
+          'in_salon',
+          NOW(),
+          NOW(),
+          ${coords?.lat || null},
+          ${coords?.lng || null},
+          ${dist || 0}
+        )
+      `.catch(() => {})
+
+      await sql`
+        UPDATE attendance
+        SET is_currently_in_salon = TRUE,
+            last_presence_at = NOW()
+        WHERE staff_id = ${staff.id}
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      `.catch(() => {})
+
       try {
         revalidatePath("/staff-portal")
         revalidatePath("/staff-portal/attendance")
@@ -1010,6 +1133,37 @@ export async function markStaffAttendance(
         }
       }
 
+      // Close any open presence sessions
+      await sql`
+        UPDATE staff_presence_sessions
+        SET end_time = NOW(),
+            duration_minutes = ROUND(EXTRACT(EPOCH FROM (NOW() - start_time)) / 60, 2)
+        WHERE staff_id = ${staff.id} AND end_time IS NULL
+      `.catch(() => {})
+
+      // Aggregate all in_salon minutes and outside_salon minutes for today
+      const sumRows = await sql`
+        SELECT 
+          COALESCE(SUM(CASE WHEN status = 'in_salon' THEN duration_minutes ELSE 0 END), 0) as total_in_salon,
+          COALESCE(SUM(CASE WHEN status = 'outside_salon' THEN duration_minutes ELSE 0 END), 0) as total_out_salon
+        FROM staff_presence_sessions
+        WHERE staff_id = ${staff.id}
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      `.catch(() => [{ total_in_salon: 0, total_out_salon: 0 }])
+
+      const finalInSalon = Math.round(Number(sumRows[0]?.total_in_salon) || 0)
+      const finalOutSalon = Math.round(Number(sumRows[0]?.total_out_salon) || 0)
+
+      await sql`
+        UPDATE attendance
+        SET is_currently_in_salon = FALSE,
+            in_salon_minutes = ${finalInSalon},
+            out_of_salon_minutes = ${finalOutSalon},
+            last_presence_at = NOW()
+        WHERE staff_id = ${staff.id}
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      `.catch(() => {})
+
       // Auto-end any active break when checking out
       await sql`
         UPDATE staff_breaks
@@ -1072,6 +1226,29 @@ export async function logStaffBreak(
         )
       `
 
+      // Pause in-salon presence tracking during break
+      await sql`
+        UPDATE staff_presence_sessions
+        SET end_time = NOW(),
+            duration_minutes = ROUND(EXTRACT(EPOCH FROM (NOW() - start_time)) / 60, 2)
+        WHERE staff_id = ${staff.id} AND end_time IS NULL
+      `.catch(() => {})
+
+      await sql`
+        INSERT INTO staff_presence_sessions (
+          tenant_id, staff_id, date, status, start_time, last_ping_at
+        ) VALUES (
+          ${tenantId}, ${staff.id}, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date, 'outside_salon', NOW(), NOW()
+        )
+      `.catch(() => {})
+
+      await sql`
+        UPDATE attendance
+        SET is_currently_in_salon = FALSE, last_presence_at = NOW()
+        WHERE staff_id = ${staff.id}
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      `.catch(() => {})
+
       try {
         revalidatePath("/staff-portal")
         revalidatePath("/")
@@ -1099,11 +1276,237 @@ export async function logStaffBreak(
         WHERE id = ${activeBreak[0].id}
       `
 
+      // Resume in-salon presence tracking after break
+      await sql`
+        UPDATE staff_presence_sessions
+        SET end_time = NOW(),
+            duration_minutes = ROUND(EXTRACT(EPOCH FROM (NOW() - start_time)) / 60, 2)
+        WHERE staff_id = ${staff.id} AND end_time IS NULL
+      `.catch(() => {})
+
+      await sql`
+        INSERT INTO staff_presence_sessions (
+          tenant_id, staff_id, date, status, start_time, last_ping_at
+        ) VALUES (
+          ${tenantId}, ${staff.id}, (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date, 'in_salon', NOW(), NOW()
+        )
+      `.catch(() => {})
+
+      await sql`
+        UPDATE attendance
+        SET is_currently_in_salon = TRUE, last_presence_at = NOW()
+        WHERE staff_id = ${staff.id}
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      `.catch(() => {})
+
       try {
         revalidatePath("/staff-portal")
         revalidatePath("/")
       } catch {}
       return { success: true, message: `Break ended successfully at ${nowFormattedTime}` }
+    }
+  })
+}
+
+/**
+ * Continuous physical presence ping for clocked-in staff.
+ * Calculates distance to salon geofence, records presence intervals,
+ * and tracks strictly in-salon working minutes.
+ */
+export async function recordStaffPresencePing(coords?: { lat: number; lng: number }): Promise<{
+  success: boolean
+  inSalon: boolean
+  distanceMeters: number
+  geofenceRadius: number
+  inSalonMinutes: number
+  outOfSalonMinutes: number
+  workingHoursText: string
+  message: string
+}> {
+  return await withStaffAuth(async ({ staff, sql, tenantId }) => {
+    await ensureStaffPortalSchema(sql)
+
+    // Check if staff has active clock-in today
+    const attRows = await sql`
+      SELECT id, status, check_in_time, check_out_time, in_salon_minutes, out_of_salon_minutes
+      FROM attendance
+      WHERE staff_id = ${staff.id}
+        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+      ORDER BY id DESC
+      LIMIT 1
+    `.catch(() => [])
+
+    const todayAtt = attRows[0]
+    if (!todayAtt || !todayAtt.check_in_time || todayAtt.check_out_time) {
+      return {
+        success: false,
+        inSalon: false,
+        distanceMeters: 0,
+        geofenceRadius: 500,
+        inSalonMinutes: Number(todayAtt?.in_salon_minutes) || 0,
+        outOfSalonMinutes: Number(todayAtt?.out_of_salon_minutes) || 0,
+        workingHoursText: "Not Clocked In",
+        message: "Staff is not currently clocked in.",
+      }
+    }
+
+    // Check if staff is on active break
+    const breakRows = await sql`
+      SELECT id FROM staff_breaks
+      WHERE staff_id = ${staff.id}
+        AND (attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR attendance_date = CURRENT_DATE)
+        AND end_time IS NULL
+      LIMIT 1
+    `.catch(() => [])
+    const isOnBreak = breakRows.length > 0
+
+    // Fetch store geofence settings
+    const geofenceSettings = await sql`
+      SELECT setting_key, setting_value 
+      FROM store_settings 
+      WHERE (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
+        AND setting_key IN (
+          'salon.latitude', 'salon.longitude', 'salon.geofence_radius',
+          'geofence.latitude', 'geofence.longitude', 'geofence.radius',
+          'geofence.enabled', 'location.latitude', 'location.longitude',
+          'business.latitude', 'business.longitude', 'business.geofence_radius',
+          'business.geofence_enabled'
+        )
+    `.catch(() => [])
+
+    let salonLat: number | null = null
+    let salonLng: number | null = null
+    let geofenceRadius = 500
+    let geofenceEnabled = false
+
+    for (const s of geofenceSettings) {
+      const k = String(s.setting_key).toLowerCase()
+      const v = String(s.setting_value || "").trim()
+      if (k.includes("latitude") && v) salonLat = parseFloat(v)
+      if (k.includes("longitude") && v) salonLng = parseFloat(v)
+      if (k.includes("radius") && v) geofenceRadius = parseFloat(v) || 500
+      if (k.includes("enabled")) geofenceEnabled = v === "true" || v === "1"
+    }
+
+    const hasSalonCoords = salonLat !== null && !isNaN(salonLat) && salonLng !== null && !isNaN(salonLng)
+    let distance = 0
+    let targetStatus: "in_salon" | "outside_salon" = "in_salon"
+
+    if (isOnBreak) {
+      targetStatus = "outside_salon"
+    } else if (hasSalonCoords && coords && typeof coords.lat === "number" && typeof coords.lng === "number") {
+      distance = calculateDistanceMeters(coords.lat, coords.lng, salonLat!, salonLng!)
+      targetStatus = distance <= geofenceRadius ? "in_salon" : "outside_salon"
+    } else if (geofenceEnabled && hasSalonCoords && !coords) {
+      targetStatus = "outside_salon"
+    } else {
+      targetStatus = "in_salon"
+    }
+
+    // Inspect active presence session
+    const openSessionRows = await sql`
+      SELECT id, status, start_time, duration_minutes
+      FROM staff_presence_sessions
+      WHERE staff_id = ${staff.id}
+        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND end_time IS NULL
+      ORDER BY id DESC
+      LIMIT 1
+    `.catch(() => [])
+
+    const openSession = openSessionRows[0]
+
+    if (!openSession) {
+      await sql`
+        INSERT INTO staff_presence_sessions (
+          tenant_id, staff_id, attendance_id, date, status,
+          start_time, last_ping_at, start_lat, start_lng, distance_meters
+        ) VALUES (
+          ${tenantId}, ${staff.id}, ${todayAtt.id},
+          (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
+          ${targetStatus}, NOW(), NOW(),
+          ${coords?.lat || null}, ${coords?.lng || null}, ${distance}
+        )
+      `.catch(() => {})
+    } else if (openSession.status === targetStatus) {
+      await sql`
+        UPDATE staff_presence_sessions
+        SET last_ping_at = NOW(),
+            duration_minutes = ROUND(EXTRACT(EPOCH FROM (NOW() - start_time)) / 60, 2),
+            distance_meters = ${distance}
+        WHERE id = ${openSession.id}
+      `.catch(() => {})
+    } else {
+      // Transition from in_salon to outside_salon or vice versa
+      await sql`
+        UPDATE staff_presence_sessions
+        SET end_time = NOW(),
+            duration_minutes = ROUND(EXTRACT(EPOCH FROM (NOW() - start_time)) / 60, 2),
+            last_ping_at = NOW()
+        WHERE id = ${openSession.id}
+      `.catch(() => {})
+
+      await sql`
+        INSERT INTO staff_presence_sessions (
+          tenant_id, staff_id, attendance_id, date, status,
+          start_time, last_ping_at, start_lat, start_lng, distance_meters
+        ) VALUES (
+          ${tenantId}, ${staff.id}, ${todayAtt.id},
+          (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date,
+          ${targetStatus}, NOW(), NOW(),
+          ${coords?.lat || null}, ${coords?.lng || null}, ${distance}
+        )
+      `.catch(() => {})
+    }
+
+    // Compute live total presence today
+    const allSessions = await sql`
+      SELECT status, start_time, end_time, duration_minutes
+      FROM staff_presence_sessions
+      WHERE staff_id = ${staff.id}
+        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+    `.catch(() => [])
+
+    let liveInMins = 0
+    let liveOutMins = 0
+    for (const sess of allSessions) {
+      let mins = Number(sess.duration_minutes) || 0
+      if (!sess.end_time) {
+        mins = Math.max(0, Math.round((Date.now() - new Date(sess.start_time).getTime()) / 60000))
+      }
+      if (sess.status === "in_salon") {
+        liveInMins += mins
+      } else {
+        liveOutMins += mins
+      }
+    }
+
+    const isCurrentlyInSalon = targetStatus === "in_salon"
+
+    await sql`
+      UPDATE attendance
+      SET in_salon_minutes = ${liveInMins},
+          out_of_salon_minutes = ${liveOutMins},
+          is_currently_in_salon = ${isCurrentlyInSalon},
+          last_presence_at = NOW()
+      WHERE id = ${todayAtt.id}
+    `.catch(() => {})
+
+    const hoursText = `${Math.floor(liveInMins / 60)}h ${Math.round(liveInMins % 60)}m`
+
+    return {
+      success: true,
+      inSalon: isCurrentlyInSalon,
+      distanceMeters: Math.round(distance),
+      geofenceRadius,
+      inSalonMinutes: liveInMins,
+      outOfSalonMinutes: liveOutMins,
+      workingHoursText: hoursText,
+      message: isCurrentlyInSalon
+        ? `Inside salon • Tracking active (${hoursText})`
+        : isOnBreak
+        ? "On break • Working hours paused"
+        : `Outside salon (${Math.round(distance)}m) • Working hours paused`,
     }
   })
 }
@@ -1128,7 +1531,15 @@ export async function getStaffAttendance(month?: string) {
         biometric_verified,
         face_match_score,
         face_snapshot,
+        in_salon_minutes,
+        out_of_salon_minutes,
+        is_currently_in_salon,
         CASE 
+          WHEN in_salon_minutes IS NOT NULL AND in_salon_minutes > 0
+          THEN CONCAT(
+            FLOOR(in_salon_minutes / 60), 'h ',
+            MOD(in_salon_minutes, 60), 'm'
+          )
           WHEN check_in_time IS NOT NULL AND check_out_time IS NOT NULL 
           THEN CONCAT(
             EXTRACT(HOUR FROM (check_out_time::time - check_in_time::time)), 'h ',
@@ -1145,6 +1556,39 @@ export async function getStaffAttendance(month?: string) {
 
     const currentRecord = todayRows[0] || null
 
+    // Real-time calculation of active in-salon presence minutes today if clocked in
+    let liveInSalonMins = Number(currentRecord?.in_salon_minutes) || 0
+    let isCurrentlyInSalon = currentRecord?.is_currently_in_salon !== false
+
+    if (currentRecord?.check_in_time && !currentRecord?.check_out_time) {
+      const presenceRows = await sql`
+        SELECT status, duration_minutes, start_time, end_time
+        FROM staff_presence_sessions
+        WHERE staff_id = ${staff.id}
+          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        ORDER BY id ASC
+      `.catch(() => [])
+
+      if (presenceRows.length > 0) {
+        let calc = 0
+        for (const p of presenceRows) {
+          let mins = Number(p.duration_minutes) || 0
+          if (!p.end_time) {
+            const elapsed = Math.max(0, Math.round((Date.now() - new Date(p.start_time).getTime()) / 60000))
+            mins = elapsed
+            if (p.status === "in_salon") isCurrentlyInSalon = true
+            else if (p.status === "outside_salon") isCurrentlyInSalon = false
+          }
+          if (p.status === "in_salon") calc += mins
+        }
+        liveInSalonMins = calc
+      }
+    }
+
+    const calculatedWorkingHours = liveInSalonMins > 0
+      ? `${Math.floor(liveInSalonMins / 60)}h ${Math.round(liveInSalonMins % 60)}m`
+      : (currentRecord?.working_hours || (currentRecord?.check_in_time ? "0h 0m" : null))
+
     // Attendance history (past 31 days)
     const history = await sql`
       SELECT 
@@ -1158,7 +1602,15 @@ export async function getStaffAttendance(month?: string) {
         biometric_verified,
         face_match_score,
         face_snapshot,
+        in_salon_minutes,
+        out_of_salon_minutes,
+        is_currently_in_salon,
         CASE 
+          WHEN in_salon_minutes IS NOT NULL AND in_salon_minutes > 0
+          THEN CONCAT(
+            FLOOR(in_salon_minutes / 60), 'h ',
+            MOD(in_salon_minutes, 60), 'm'
+          )
           WHEN check_in_time IS NOT NULL AND check_out_time IS NOT NULL 
           THEN CONCAT(
             EXTRACT(HOUR FROM (check_out_time::time - check_in_time::time)), 'h ',
@@ -1201,13 +1653,19 @@ export async function getStaffAttendance(month?: string) {
             isClockedIn: Boolean(currentRecord.check_in_time && !currentRecord.check_out_time),
             checkInTime: currentRecord.check_in_time,
             checkOutTime: currentRecord.check_out_time,
-            workingHours: currentRecord.working_hours,
+            workingHours: calculatedWorkingHours,
+            inSalonMinutes: liveInSalonMins,
+            outOfSalonMinutes: Number(currentRecord.out_of_salon_minutes) || 0,
+            isCurrentlyInSalon,
           }
         : {
             isClockedIn: false,
             checkInTime: null,
             checkOutTime: null,
             workingHours: null,
+            inSalonMinutes: 0,
+            outOfSalonMinutes: 0,
+            isCurrentlyInSalon: false,
             status: "not_marked",
           },
       stats: {
@@ -1229,6 +1687,9 @@ export async function getStaffAttendance(month?: string) {
         check_out_time: h.check_out_time,
         hours: h.working_hours || (h.check_in_time ? "On Shift" : "--"),
         working_hours: h.working_hours,
+        in_salon_minutes: Number(h.in_salon_minutes) || 0,
+        out_of_salon_minutes: Number(h.out_of_salon_minutes) || 0,
+        is_currently_in_salon: h.is_currently_in_salon !== false,
         status: h.status || "present",
         notes: h.notes,
       })),

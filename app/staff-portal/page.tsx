@@ -9,6 +9,7 @@ import {
   logStaffBreak,
   updateAppointmentStatus,
   enrollStaffFace,
+  recordStaffPresencePing,
 } from "@/app/actions/staff-portal"
 import FaceScanModal from "@/components/staff-portal/FaceScanModal"
 import { formatBookingTime } from "@/lib/utils"
@@ -62,6 +63,21 @@ export default function StaffTodayDashboard() {
   const [dailyTarget, setDailyTarget] = useState(3500)
   const [isEditingTarget, setIsEditingTarget] = useState(false)
   const [targetInput, setTargetInput] = useState("3500")
+
+  // Physical salon presence tracking state
+  const [presenceState, setPresenceState] = useState<{
+    inSalon: boolean
+    distanceMeters: number | null
+    workingHoursText: string | null
+    inSalonMinutes: number
+    outOfSalonMinutes: number
+  }>({
+    inSalon: true,
+    distanceMeters: null,
+    workingHoursText: null,
+    inSalonMinutes: 0,
+    outOfSalonMinutes: 0,
+  })
 
   const prevClientStatusRef = React.useRef<string | null>(null)
 
@@ -187,6 +203,15 @@ export default function StaffTodayDashboard() {
         att?.check_in_time &&
         !att?.check_out_time
       )
+
+      setPresenceState({
+        inSalon: att.is_currently_in_salon !== false,
+        distanceMeters: null,
+        workingHoursText: att.working_hours || null,
+        inSalonMinutes: Number(att.in_salon_minutes) || 0,
+        outOfSalonMinutes: Number(att.out_of_salon_minutes) || 0,
+      })
+
       if (typeof window !== "undefined") {
         window.dispatchEvent(
           new CustomEvent("staff-attendance-updated", {
@@ -200,6 +225,85 @@ export default function StaffTodayDashboard() {
       setLoading(false)
     }
   }
+
+  // Physical salon presence heartbeat tracking
+  useEffect(() => {
+    const att = data?.attendance
+    const isClockedIn = Boolean(
+      att?.status === "present" &&
+      att?.check_in_time &&
+      !att?.check_out_time
+    )
+
+    if (!isClockedIn) return
+
+    let isMounted = true
+
+    const doPing = async () => {
+      try {
+        if (typeof window !== "undefined" && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            async (pos) => {
+              if (!isMounted) return
+              const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+              setGeoCoords(coords)
+              const res = await recordStaffPresencePing(coords)
+              if (isMounted && res?.success) {
+                setPresenceState({
+                  inSalon: res.inSalon,
+                  distanceMeters: res.distanceMeters,
+                  workingHoursText: res.workingHoursText,
+                  inSalonMinutes: res.inSalonMinutes,
+                  outOfSalonMinutes: res.outOfSalonMinutes,
+                })
+              }
+            },
+            async () => {
+              if (!isMounted) return
+              const res = await recordStaffPresencePing(geoCoords)
+              if (isMounted && res?.success) {
+                setPresenceState({
+                  inSalon: res.inSalon,
+                  distanceMeters: res.distanceMeters,
+                  workingHoursText: res.workingHoursText,
+                  inSalonMinutes: res.inSalonMinutes,
+                  outOfSalonMinutes: res.outOfSalonMinutes,
+                })
+              }
+            },
+            { enableHighAccuracy: true, timeout: 6000 }
+          )
+        } else {
+          const res = await recordStaffPresencePing(geoCoords)
+          if (isMounted && res?.success) {
+            setPresenceState({
+              inSalon: res.inSalon,
+              distanceMeters: res.distanceMeters,
+              workingHoursText: res.workingHoursText,
+              inSalonMinutes: res.inSalonMinutes,
+              outOfSalonMinutes: res.outOfSalonMinutes,
+            })
+          }
+        }
+      } catch (err) {
+        console.warn("[presence-ping] error:", err)
+      }
+    }
+
+    doPing()
+    const interval = setInterval(doPing, 60000)
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") doPing()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+
+    return () => {
+      isMounted = false
+      clearInterval(interval)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
+  }, [data?.attendance?.check_in_time, data?.attendance?.check_out_time])
 
   useEffect(() => {
     loadDashboard()
@@ -409,6 +513,47 @@ export default function StaffTodayDashboard() {
               </span>
             </div>
           ) : null}
+
+          {/* Physical Salon Presence Status Pill & In-Salon Active Hours */}
+          {isCheckedIn && (
+            <div className="mt-3 flex flex-col items-center justify-center gap-1.5">
+              <div
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition ${
+                  isOnBreak
+                    ? "bg-amber-500/20 border-amber-500/40 text-amber-300"
+                    : (presenceState.inSalon ?? attendance.is_currently_in_salon !== false)
+                    ? "bg-emerald-500/20 border-emerald-400/40 text-emerald-300"
+                    : "bg-rose-500/20 border-rose-400/40 text-rose-300 animate-pulse"
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isOnBreak
+                      ? "bg-amber-400"
+                      : (presenceState.inSalon ?? attendance.is_currently_in_salon !== false)
+                      ? "bg-emerald-400 animate-ping"
+                      : "bg-rose-400"
+                  }`}
+                />
+                <span>
+                  {isOnBreak
+                    ? "Break Active • Work Hours Paused"
+                    : (presenceState.inSalon ?? attendance.is_currently_in_salon !== false)
+                    ? `In Salon • Active: ${presenceState.workingHoursText || attendance.working_hours || "0h 0m"}`
+                    : `Outside Salon (${
+                        presenceState.distanceMeters ? `${presenceState.distanceMeters}m away` : "Out of bounds"
+                      }) • Work Hours Paused`}
+                </span>
+              </div>
+
+              {!(presenceState.inSalon ?? attendance.is_currently_in_salon !== false) && !isOnBreak && (
+                <div className="flex items-center gap-1.5 text-[11px] text-amber-300/90 bg-amber-950/50 border border-amber-500/30 px-3 py-1.5 rounded-xl text-center max-w-xs mt-0.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+                  <span>Working hours count only when inside the salon. Timer will resume once you re-enter.</span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Punch In / Out and Break Buttons */}

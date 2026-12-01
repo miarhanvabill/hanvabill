@@ -712,7 +712,19 @@ export default function AttendancePage() {
                                 <span className="text-sm font-mono">{attendanceRecord?.check_out_time || "--:--"}</span>
                               </td>
                               <td className="p-4">
-                                <span className="text-sm">{attendanceRecord?.working_hours || "0h 0m"}</span>
+                                <div>
+                                  <span className="text-sm font-semibold">{attendanceRecord?.working_hours || "0h 0m"}</span>
+                                  {attendanceRecord?.in_salon_minutes !== undefined && attendanceRecord.in_salon_minutes > 0 && (
+                                    <span className="block text-[10px] text-emerald-600 font-medium">
+                                      In-Salon Tracked
+                                    </span>
+                                  )}
+                                  {attendanceRecord?.out_of_salon_minutes !== undefined && attendanceRecord.out_of_salon_minutes > 0 && (
+                                    <span className="block text-[10px] text-amber-600">
+                                      ({attendanceRecord.out_of_salon_minutes}m stepped out)
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="p-4">
                                 <div className="flex items-center gap-2">

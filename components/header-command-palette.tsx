@@ -33,11 +33,15 @@ import {
 
 interface CustomerResult {
   id: string | number
-  name: string
+  full_name?: string
+  name?: string
+  phone_number?: string
   phone?: string
   email?: string
   total_spend?: number | string
+  total_spent?: number | string
   visits?: number
+  total_bookings?: number
 }
 
 interface ServiceResult {
@@ -73,39 +77,62 @@ export function HeaderCommandPalette() {
 
   // Debounced search for customers and services
   useEffect(() => {
-    if (!query.trim() || query.length < 2) {
+    const trimmed = query.trim()
+    if (!trimmed || trimmed.length < 2) {
       setCustomers([])
       setServices([])
+      setIsSearching(false)
       return
     }
+
+    const controller = new AbortController()
+    let cancelled = false
 
     const timer = setTimeout(async () => {
       setIsSearching(true)
       try {
         const [custRes, servRes] = await Promise.allSettled([
-          fetch(`/api/customers?search=${encodeURIComponent(query)}`).then((r) => r.json()),
-          fetch(`/api/services`).then((r) => r.json()),
+          fetch(`/api/customers?search=${encodeURIComponent(trimmed)}`, {
+            signal: controller.signal,
+          }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))),
+          fetch(`/api/services`, {
+            signal: controller.signal,
+          }).then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))),
         ])
 
-        if (custRes.status === "fulfilled" && custRes.value?.customers) {
+        if (cancelled) return
+
+        if (custRes.status === "fulfilled" && Array.isArray(custRes.value?.customers)) {
           setCustomers(custRes.value.customers.slice(0, 5))
+        } else {
+          setCustomers([])
         }
 
         if (servRes.status === "fulfilled" && Array.isArray(servRes.value)) {
-          const q = query.toLowerCase()
+          const q = trimmed.toLowerCase()
           const matched = servRes.value
-            .filter((s: any) => s.name?.toLowerCase().includes(q) || s.category?.toLowerCase().includes(q))
+            .filter((s: any) => s?.name?.toLowerCase().includes(q) || s?.category?.toLowerCase().includes(q))
             .slice(0, 4)
           setServices(matched)
+        } else {
+          setServices([])
         }
       } catch (err) {
-        console.warn("[CommandPalette] Search error:", err)
+        if (!cancelled) {
+          console.warn("[CommandPalette] Search error:", err)
+        }
       } finally {
-        setIsSearching(false)
+        if (!cancelled) {
+          setIsSearching(false)
+        }
       }
     }, 250)
 
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      controller.abort()
+      clearTimeout(timer)
+    }
   }, [query])
 
   const runCommand = useCallback((command: () => void) => {
@@ -152,58 +179,78 @@ export function HeaderCommandPalette() {
           {/* Customer Results */}
           {customers.length > 0 && (
             <CommandGroup heading="Customers">
-              {customers.map((c) => (
-                <CommandItem
-                  key={`cust-${c.id}`}
-                  onSelect={() => runCommand(() => router.push(`/customers/${c.id}`))}
-                  className="flex items-center justify-between py-2 cursor-pointer rounded-xl hover:bg-amber-500/10"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-500/15 text-amber-800 text-xs font-semibold border border-amber-500/20">
-                      {c.name.charAt(0).toUpperCase()}
+              {customers.map((c) => {
+                const displayName = (
+                  c.full_name ||
+                  c.name ||
+                  c.phone_number ||
+                  c.phone ||
+                  c.email ||
+                  "Customer"
+                ).trim()
+                const displayPhone = c.phone_number || c.phone || ""
+                const digitsPhone = displayPhone.replace(/\D/g, "")
+                const initial = (displayName.charAt(0) || "C").toUpperCase()
+
+                return (
+                  <CommandItem
+                    key={`cust-${c.id}`}
+                    value={`customer-${c.id} ${displayName} ${displayPhone} ${digitsPhone} ${c.email || ""}`}
+                    onSelect={() => runCommand(() => router.push(`/customers/${c.id}`))}
+                    className="flex items-center justify-between py-2 cursor-pointer rounded-xl hover:bg-amber-500/10"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-amber-500/15 text-amber-800 text-xs font-semibold border border-amber-500/20">
+                        {initial}
+                      </div>
+                      <div>
+                        <div className="font-medium text-slate-900">{displayName}</div>
+                        <div className="text-[11px] text-slate-500">{displayPhone || c.email || "Customer profile"}</div>
+                      </div>
                     </div>
-                    <div>
-                      <div className="font-medium text-slate-900">{c.name}</div>
-                      <div className="text-[11px] text-slate-500">{c.phone || c.email || "Customer profile"}</div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          runCommand(() => router.push(`/new-sale?customer_id=${c.id}`))
+                        }}
+                        className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-amber-700 transition-colors"
+                      >
+                        Start Bill
+                      </button>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        runCommand(() => router.push(`/new-sale?customer_id=${c.id}`))
-                      }}
-                      className="rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white shadow-2xs hover:bg-amber-700 transition-colors"
-                    >
-                      Start Bill
-                    </button>
-                  </div>
-                </CommandItem>
-              ))}
+                  </CommandItem>
+                )
+              })}
             </CommandGroup>
           )}
 
           {/* Service Results */}
           {services.length > 0 && (
             <CommandGroup heading="Services & Menu">
-              {services.map((s) => (
-                <CommandItem
-                  key={`serv-${s.id}`}
-                  onSelect={() => runCommand(() => router.push(`/services`))}
-                  className="flex items-center justify-between py-2 cursor-pointer rounded-xl hover:bg-amber-500/10"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <Scissors className="h-4 w-4 text-amber-700" />
-                    <div>
-                      <div className="font-medium text-slate-900">{s.name}</div>
-                      <div className="text-[11px] text-slate-500">{s.category || "Salon Service"}</div>
+              {services.map((s) => {
+                const serviceName = (s.name || "Salon Service").trim()
+                return (
+                  <CommandItem
+                    key={`serv-${s.id}`}
+                    value={`service-${s.id} ${serviceName} ${s.category || ""}`}
+                    onSelect={() => runCommand(() => router.push(`/services`))}
+                    className="flex items-center justify-between py-2 cursor-pointer rounded-xl hover:bg-amber-500/10"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <Scissors className="h-4 w-4 text-amber-700" />
+                      <div>
+                        <div className="font-medium text-slate-900">{serviceName}</div>
+                        <div className="text-[11px] text-slate-500">{s.category || "Salon Service"}</div>
+                      </div>
                     </div>
-                  </div>
-                  {s.price && (
-                    <span className="text-xs font-semibold text-slate-800">₹{s.price}</span>
-                  )}
-                </CommandItem>
-              ))}
+                    {s.price && (
+                      <span className="text-xs font-semibold text-slate-800">₹{s.price}</span>
+                    )}
+                  </CommandItem>
+                )
+              })}
             </CommandGroup>
           )}
 

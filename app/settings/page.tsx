@@ -46,6 +46,7 @@ import {
   Globe,
   BarChart,
   Wallet,
+  MapPin,
 } from "lucide-react"
 
 export default function SettingsPage() {
@@ -82,6 +83,10 @@ export default function SettingsPage() {
       language: "English",
       dateFormat: "DD/MM/YYYY",
       timeFormat: "12-hour",
+      latitude: "",
+      longitude: "",
+      geofenceRadius: 500,
+      geofenceEnabled: false,
     },
     notifications: {
       emailNotifications: true,
@@ -912,6 +917,143 @@ export default function SettingsPage() {
                 <Button onClick={() => handleSave("business")} className="gap-2" disabled={saving}>
                   {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                   Save Business Settings
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Salon Geofencing & Physical Presence Card */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-indigo-500" />
+                Salon Geofencing & Working Hours
+              </CardTitle>
+              <CardDescription>
+                Configure your salon&apos;s physical GPS location. Staff working hours will only be calculated while they are physically inside the salon premises. Time spent outside the salon or on break is automatically excluded.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              <div className="flex items-center justify-between p-4 rounded-xl border border-indigo-100 bg-indigo-50/50 dark:bg-indigo-950/20 dark:border-indigo-900/40">
+                <div className="space-y-0.5">
+                  <Label className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    Enforce In-Salon Geofencing
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    When enabled, staff work hours are tracked strictly inside the salon perimeter and paused when outside.
+                  </p>
+                </div>
+                <Switch
+                  checked={Boolean(settings.business.geofenceEnabled)}
+                  onCheckedChange={(checked) =>
+                    setSettings({
+                      ...settings,
+                      business: { ...settings.business, geofenceEnabled: checked },
+                    })
+                  }
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <Label htmlFor="salonLat">Salon Latitude</Label>
+                  <Input
+                    id="salonLat"
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 19.0760"
+                    value={settings.business.latitude ?? ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        business: {
+                          ...settings.business,
+                          latitude: e.target.value ? parseFloat(e.target.value) : "",
+                        },
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="salonLng">Salon Longitude</Label>
+                  <Input
+                    id="salonLng"
+                    type="number"
+                    step="any"
+                    placeholder="e.g. 72.8777"
+                    value={settings.business.longitude ?? ""}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        business: {
+                          ...settings.business,
+                          longitude: e.target.value ? parseFloat(e.target.value) : "",
+                        },
+                      })
+                    }
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="geofenceRadius">Geofence Radius (meters)</Label>
+                  <Input
+                    id="geofenceRadius"
+                    type="number"
+                    placeholder="500"
+                    value={settings.business.geofenceRadius ?? 500}
+                    onChange={(e) =>
+                      setSettings({
+                        ...settings,
+                        business: {
+                          ...settings.business,
+                          geofenceRadius: e.target.value ? parseInt(e.target.value, 10) : 500,
+                        },
+                      })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    if (typeof window !== "undefined" && navigator.geolocation) {
+                      navigator.geolocation.getCurrentPosition(
+                        (pos) => {
+                          setSettings((prev) => ({
+                            ...prev,
+                            business: {
+                              ...prev.business,
+                              latitude: pos.coords.latitude,
+                              longitude: pos.coords.longitude,
+                            },
+                          }))
+                          toast({
+                            title: "Location detected",
+                            description: `Coordinates set to [${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}]`,
+                          })
+                        },
+                        (err) => {
+                          toast({
+                            title: "Location error",
+                            description: err.message || "Could not detect location.",
+                            variant: "destructive",
+                          })
+                        },
+                        { enableHighAccuracy: true }
+                      )
+                    }
+                  }}
+                  className="gap-2 text-xs"
+                >
+                  <MapPin className="w-3.5 h-3.5 text-indigo-500" />
+                  Detect Current Salon GPS
+                </Button>
+
+                <Button onClick={() => handleSave("business")} className="gap-2" disabled={saving}>
+                  {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  Save Geofence Settings
                 </Button>
               </div>
             </CardContent>
