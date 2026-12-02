@@ -50,6 +50,7 @@ interface CartItem {
   staff_id?: number
   staff_name?: string
   staff_members?: Array<{ id: number; name: string; split_percentage: number }>
+  is_quick_add?: boolean
 }
 interface Invoice {
   id: number

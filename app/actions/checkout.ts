@@ -17,6 +17,7 @@ export interface FinalizeCheckoutInput {
     staff_id?: number
     staff_name?: string
     staff_members?: Array<{ id: number; name: string; split_percentage: number }>
+    is_quick_add?: boolean
   }>
   payment_method: string
   split_cash_amount?: number
@@ -67,6 +68,18 @@ export interface FinalizeCheckoutResult {
     pointsRedeemed?: number
     pointsEarned?: number
   }
+}
+
+const PG_INT32_MAX = 2147483647
+
+function isCustomQuickItem(item: { id: number; is_quick_add?: boolean }): boolean {
+  const numericId = Number(item.id)
+  return (
+    Boolean(item.is_quick_add) ||
+    !Number.isInteger(numericId) ||
+    numericId <= 0 ||
+    numericId > PG_INT32_MAX
+  )
 }
 
 export async function finalizeCheckout(
@@ -265,21 +278,24 @@ export async function finalizeCheckout(
           WHERE id = ${bookingId} AND tenant_id = ${tenantId}
         `;
       } else if (serviceItems.length > 0) {
-        const serviceIds = serviceItems.map((item) => item.id)
+        const catalogServiceItems = serviceItems.filter((item) => !isCustomQuickItem(item))
+        if (catalogServiceItems.length > 0) {
+          const serviceIds = catalogServiceItems.map((item) => item.id)
 
-        // Check services exist within tenant
-        const existingServices = await sql`
-          SELECT id FROM services WHERE id = ANY(${serviceIds}) AND is_active = true AND tenant_id = ${tenantId}
-        `
+          // Check catalog services exist within tenant
+          const existingServices = await sql`
+            SELECT id FROM services WHERE id = ANY(${serviceIds}) AND is_active = true AND tenant_id = ${tenantId}
+          `
 
-        const existingServiceIds = new Set(existingServices.map((s: any) => Number(s.id)))
-        const invalidServiceIds = serviceIds.filter((id) => !existingServiceIds.has(id))
+          const existingServiceIds = new Set(existingServices.map((s: any) => Number(s.id)))
+          const invalidServiceIds = serviceIds.filter((id) => !existingServiceIds.has(id))
 
-        if (invalidServiceIds.length > 0) {
-          console.error("Invalid service IDs found:", invalidServiceIds)
-          return {
-            success: false,
-            message: `Invalid service IDs: ${invalidServiceIds.join(", ")}. Please refresh and try again.`,
+          if (invalidServiceIds.length > 0) {
+            console.error("Invalid service IDs found:", invalidServiceIds)
+            return {
+              success: false,
+              message: `Invalid service IDs: ${invalidServiceIds.join(", ")}. Please refresh and try again.`,
+            }
           }
         }
 
@@ -325,10 +341,17 @@ export async function finalizeCheckout(
 
         // Create booking_services entries for services only
         for (const item of serviceItems) {
-          await sql`
-            INSERT INTO booking_services (booking_id, service_id, quantity, price, tenant_id) 
-            VALUES (${bookingId}, ${item.id}, ${item.quantity}, ${item.price}, ${tenantId})
-          `
+          if (isCustomQuickItem(item)) {
+            await sql`
+              INSERT INTO booking_services (booking_id, service_id, quantity, price, tenant_id) 
+              VALUES (${bookingId}, NULL, ${item.quantity}, ${item.price}, ${tenantId})
+            `.catch(() => {})
+          } else {
+            await sql`
+              INSERT INTO booking_services (booking_id, service_id, quantity, price, tenant_id) 
+              VALUES (${bookingId}, ${item.id}, ${item.quantity}, ${item.price}, ${tenantId})
+            `
+          }
         }
 
       }
@@ -411,6 +434,10 @@ export async function finalizeCheckout(
 
       const membershipItems = input.items.filter((item) => item.type === "membership")
       for (const membershipItem of membershipItems) {
+        if (isCustomQuickItem(membershipItem)) {
+          continue
+        }
+
         // Verify membership plan exists within tenant
         const [membershipPlan] = await sql`
           SELECT id, duration_months, price FROM membership_plans WHERE id = ${membershipItem.id} AND tenant_id = ${tenantId}
@@ -466,6 +493,10 @@ export async function finalizeCheckout(
       
       // Process customer packages
       for (const pkgItem of packageItems) {
+        if (isCustomQuickItem(pkgItem)) {
+          continue
+        }
+
         // Fetch package details
         let pkgDetails: any = null
         try {
@@ -660,6 +691,10 @@ export async function finalizeCheckout(
       try {
         // 1. Deduct retail products sold in cart
         for (const item of productItems) {
+          if (isCustomQuickItem(item)) {
+            continue
+          }
+
           const qty = Number(item.quantity) || 1
           await sql`
             UPDATE inventory SET 
@@ -772,7 +807,7 @@ export async function finalizeCheckout(
             if (serviceItems.length > 0) {
               const { processServiceAutoConsumption } = await import("@/app/actions/auto-consumption")
               for (const sItem of serviceItems) {
-                if (sItem.id) {
+                if (sItem.id && !isCustomQuickItem(sItem)) {
                   await processServiceAutoConsumption({
                     tenantId,
                     sql,
