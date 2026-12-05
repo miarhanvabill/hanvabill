@@ -19,15 +19,28 @@ export async function getDashboardStats() {
       const lastMonthEndDay = new Date(Date.UTC(lastMonthYear, lastMonth, 0)).getUTCDate()
       const lastMonthEnd = `${lastMonthYear}-${pad(lastMonth)}-${pad(lastMonthEndDay)}`
 
-      // Today's stats with proper error handling (invoices + invoice-less bookings in IST)
+      // Today's stats: revenue strictly counts completed/paid checkout transactions & completed bookings in IST
       const [todayInvoiceRevenue, todayFallbackBookingRevenue, todayBookings, todayCustomers, todayServices] = await Promise.all([
         sql`
           SELECT COALESCE(SUM(i.amount), 0) as revenue
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (
+              LOWER(i.status) IN ('paid', 'completed')
+              OR (
+                LOWER(COALESCE(i.status, 'draft')) = 'draft'
+                AND (
+                  b.status = 'completed'
+                  OR i.notes LIKE 'Tax:%'
+                  OR EXISTS (
+                    SELECT 1 FROM staff_commission_splits scs
+                    WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
+                  )
+                )
+              )
+            )
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
         `.catch(() => [{ revenue: 0 }]),
 
@@ -36,7 +49,7 @@ export async function getDashboardStats() {
           FROM bookings b
           WHERE b.tenant_id = ${tenantId}
             AND b.booking_date = ${today}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND NOT EXISTS (
               SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
             )
@@ -62,7 +75,7 @@ export async function getDashboardStats() {
           FROM booking_services bs
           JOIN bookings b ON bs.booking_id = b.id
           WHERE (b.booking_date = ${today} OR (b.booking_date IS NULL AND (b.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
-            AND (b.status IS NULL OR b.status != 'cancelled')
+            AND b.status = 'completed'
             AND b.tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
       ])
@@ -74,8 +87,21 @@ export async function getDashboardStats() {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (
+              LOWER(i.status) IN ('paid', 'completed')
+              OR (
+                LOWER(COALESCE(i.status, 'draft')) = 'draft'
+                AND (
+                  b.status = 'completed'
+                  OR i.notes LIKE 'Tax:%'
+                  OR EXISTS (
+                    SELECT 1 FROM staff_commission_splits scs
+                    WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
+                  )
+                )
+              )
+            )
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
         `.catch(() => [{ revenue: 0 }]),
@@ -86,7 +112,7 @@ export async function getDashboardStats() {
           WHERE b.tenant_id = ${tenantId}
             AND b.booking_date >= ${currentMonthStart}
             AND b.booking_date <= ${today}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND NOT EXISTS (
               SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
             )
@@ -119,8 +145,21 @@ export async function getDashboardStats() {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (
+              LOWER(i.status) IN ('paid', 'completed')
+              OR (
+                LOWER(COALESCE(i.status, 'draft')) = 'draft'
+                AND (
+                  b.status = 'completed'
+                  OR i.notes LIKE 'Tax:%'
+                  OR EXISTS (
+                    SELECT 1 FROM staff_commission_splits scs
+                    WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
+                  )
+                )
+              )
+            )
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${lastMonthStart}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${lastMonthEnd}::date
         `.catch(() => [{ revenue: 0 }]),
@@ -131,7 +170,7 @@ export async function getDashboardStats() {
           WHERE b.tenant_id = ${tenantId}
             AND b.booking_date >= ${lastMonthStart}
             AND b.booking_date <= ${lastMonthEnd}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND NOT EXISTS (
               SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
             )
