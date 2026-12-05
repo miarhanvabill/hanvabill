@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { parseReportDates } from "@/lib/report-dates"
+import { ensureNoDraftInvoices } from "@/lib/invoice-status"
 
 export async function GET(request: Request) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      await ensureNoDraftInvoices(sql, tenantId)
       const { searchParams } = new URL(request.url)
       const dateRange = searchParams.get("dateRange") || "Last 6 Months"
       const startDateParam = searchParams.get("startDate")
@@ -21,8 +23,8 @@ export async function GET(request: Request) {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
           UNION ALL
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
             b.total_amount as revenue
           FROM bookings b
           WHERE b.tenant_id = ${tenantId}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
             AND NOT EXISTS (
@@ -62,7 +64,7 @@ export async function GET(request: Request) {
           SELECT COALESCE(SUM(bs.price), 0) as total
           FROM booking_services bs
           JOIN bookings b ON bs.booking_id = b.id
-          WHERE b.status IN ('completed', 'confirmed')
+          WHERE b.status = 'completed'
             AND b.tenant_id = ${tenantId}
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
@@ -79,7 +81,7 @@ export async function GET(request: Request) {
         LEFT JOIN booking_services bs ON s.id = bs.service_id
         LEFT JOIN bookings b ON bs.booking_id = b.id
         CROSS JOIN total_revenue tr
-        WHERE b.status IN ('completed', 'confirmed')
+        WHERE b.status = 'completed'
           AND b.tenant_id = ${tenantId}
           AND s.tenant_id = ${tenantId}
           AND b.booking_date >= ${startIso}
@@ -98,8 +100,8 @@ export async function GET(request: Request) {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
           UNION ALL
@@ -108,7 +110,7 @@ export async function GET(request: Request) {
             b.total_amount as revenue
           FROM bookings b
           WHERE b.tenant_id = ${tenantId}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
             AND NOT EXISTS (
@@ -141,8 +143,8 @@ export async function GET(request: Request) {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
           UNION ALL
@@ -151,7 +153,7 @@ export async function GET(request: Request) {
             b.total_amount as revenue
           FROM bookings b
           WHERE b.tenant_id = ${tenantId}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
             AND NOT EXISTS (

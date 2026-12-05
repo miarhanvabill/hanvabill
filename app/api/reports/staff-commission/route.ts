@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { parseReportDates } from "@/lib/report-dates"
+import { ensureNoDraftInvoices } from "@/lib/invoice-status"
 
 export async function GET(request: Request) {
   return withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      await ensureNoDraftInvoices(sql, tenantId)
       const { searchParams } = new URL(request.url)
       const range = searchParams.get("range") || searchParams.get("dateRange") || "This Month"
       const startDateParam = searchParams.get("startDate")
@@ -22,8 +24,8 @@ export async function GET(request: Request) {
           LEFT JOIN invoices i ON scs.invoice_id = i.id AND i.tenant_id = ${tenantId}
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE scs.tenant_id = ${tenantId}
-            AND (i.id IS NULL OR i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.id IS NULL OR LOWER(COALESCE(i.status, '')) IN ('paid', 'completed'))
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
             AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
           GROUP BY scs.staff_id
@@ -37,7 +39,7 @@ export async function GET(request: Request) {
           WHERE b.tenant_id = ${tenantId}
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND NOT EXISTS (
               SELECT 1
               FROM invoices inv

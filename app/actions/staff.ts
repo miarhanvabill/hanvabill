@@ -625,6 +625,9 @@ export async function getStaffCommissionSplits(
         )
       `
 
+      const { ensureNoDraftInvoices } = await import("@/lib/invoice-status")
+      await ensureNoDraftInvoices(sql, tenantId)
+
       const rows = await sql`
         SELECT 
           scs.staff_id,
@@ -640,7 +643,7 @@ export async function getStaffCommissionSplits(
         WHERE scs.tenant_id = ${tenantId}
           AND scs.split_percentage > 0
           AND scs.split_percentage < 100
-          AND (i.id IS NULL OR i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+          AND (i.id IS NULL OR LOWER(COALESCE(i.status, '')) IN ('paid', 'completed'))
           AND (${startDate ?? null}::date IS NULL OR (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate ?? null}::date)
           AND (${endDate ?? null}::date IS NULL OR (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate ?? null}::date)
         ORDER BY scs.created_at DESC

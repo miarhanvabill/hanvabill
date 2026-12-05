@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { parseReportDates } from "@/lib/report-dates"
+import { ensureNoDraftInvoices } from "@/lib/invoice-status"
 
 export async function GET(request: Request) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      await ensureNoDraftInvoices(sql, tenantId)
       const { searchParams } = new URL(request.url)
       const dateRange = searchParams.get("dateRange") || "This Year"
       const startDateParam = searchParams.get("startDate")

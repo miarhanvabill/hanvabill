@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { parseReportDates } from "@/lib/report-dates"
+import { ensureNoDraftInvoices } from "@/lib/invoice-status"
 
 export async function GET(request: Request) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      await ensureNoDraftInvoices(sql, tenantId)
       const { searchParams } = new URL(request.url)
       const dateRange = searchParams.get("dateRange") || "This Month"
       const startDateParam = searchParams.get("startDate")
@@ -29,8 +31,8 @@ export async function GET(request: Request) {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
-            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+            AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
         `.catch(() => [{ revenue: 0 }]),
@@ -40,7 +42,7 @@ export async function GET(request: Request) {
           WHERE b.tenant_id = ${tenantId}
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
-            AND b.status IN ('completed', 'confirmed')
+            AND b.status = 'completed'
             AND NOT EXISTS (
               SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
             )

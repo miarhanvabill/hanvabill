@@ -254,9 +254,8 @@ export default function InvoicesPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="draft">Draft</SelectItem>
-                      <SelectItem value="sent">Sent</SelectItem>
                       <SelectItem value="paid">Paid</SelectItem>
+                      <SelectItem value="sent">Sent</SelectItem>
                       <SelectItem value="overdue">Overdue</SelectItem>
                     </SelectContent>
                   </Select>
@@ -348,8 +347,8 @@ export default function InvoicesPage() {
                           <td className="p-4 text-sm">{new Date(invoice.due_date).toLocaleDateString("en-IN")}</td>
                           <td className="p-4 font-semibold">{formatCurrency(invoice.amount)}</td>
                           <td className="p-4">
-                            <Badge className={`${getStatusColor(invoice.status || "draft")} capitalize`}>
-                              {invoice.status || "draft"}
+                            <Badge className={`${getStatusColor(invoice.status === "draft" || !invoice.status ? "paid" : invoice.status)} capitalize`}>
+                              {invoice.status === "draft" || !invoice.status ? "paid" : invoice.status}
                             </Badge>
                           </td>
                           <td className="p-4">

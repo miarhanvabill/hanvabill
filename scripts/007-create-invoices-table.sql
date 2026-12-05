@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     gst_amount DECIMAL(10,2) DEFAULT 0,
     wallet_used DECIMAL(10,2) DEFAULT 0,
     payment_method VARCHAR(50) NOT NULL DEFAULT 'cash',
-    status VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'paid', 'overdue')),
+    status VARCHAR(20) NOT NULL DEFAULT 'paid' CHECK (status IN ('draft', 'sent', 'paid', 'overdue')),
     invoice_date DATE NOT NULL,
     due_date DATE NOT NULL,
     service_details JSONB,

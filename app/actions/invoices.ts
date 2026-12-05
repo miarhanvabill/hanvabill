@@ -3,6 +3,7 @@ import { sql as baseSql } from "@/lib/db"
 import { unstable_noStore as noStore } from "next/cache"
 
 import { withTenantAuth } from '@/lib/withTenantAuth';
+import { ensureNoDraftInvoices } from '@/lib/invoice-status';
 
 export interface InvoiceData {
   customer_id: number
@@ -66,11 +67,11 @@ export async function createInvoice(data: InvoiceData) {
         const rows = await sql`
           INSERT INTO invoices (
             tenant_id, invoice_number, customer_id, amount, subtotal, discount_amount, gst_amount,
-            payment_method, service_details, product_details, invoice_date, due_date,
+            payment_method, status, service_details, product_details, invoice_date, due_date,
             notes, metadata, share_token, created_at, updated_at
           ) VALUES (
             ${tenantId}, ${invoiceNumber}, ${data.customer_id}, ${data.amount}, ${data.subtotal}, ${data.discount_amount}, ${data.gst_amount},
-            ${data.payment_method}, ${JSON.stringify(data.service_details)}, ${JSON.stringify(data.product_details)},
+            ${data.payment_method}, 'paid', ${JSON.stringify(data.service_details)}, ${JSON.stringify(data.product_details)},
             ${data.invoice_date}, ${data.due_date}, ${data.notes || null}, ${JSON.stringify(data.metadata || null)},
             ${shareToken}, NOW(), NOW()
           )
@@ -82,11 +83,11 @@ export async function createInvoice(data: InvoiceData) {
         const rows = await sql`
           INSERT INTO invoices (
             tenant_id, invoice_number, customer_id, amount, subtotal, discount_amount, gst_amount,
-            payment_method, service_details, product_details, invoice_date, due_date,
+            payment_method, status, service_details, product_details, invoice_date, due_date,
             notes, created_at, updated_at
           ) VALUES (
             ${tenantId}, ${invoiceNumber}, ${data.customer_id}, ${data.amount}, ${data.subtotal}, ${data.discount_amount}, ${data.gst_amount},
-            ${data.payment_method}, ${JSON.stringify(data.service_details)}, ${JSON.stringify(data.product_details)},
+            ${data.payment_method}, 'paid', ${JSON.stringify(data.service_details)}, ${JSON.stringify(data.product_details)},
             ${data.invoice_date}, ${data.due_date}, ${data.notes || null}, NOW(), NOW()
           )
           RETURNING *
@@ -125,6 +126,7 @@ export async function ensureShareToken(id: string) {
 export async function getInvoices() {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      await ensureNoDraftInvoices(sql, tenantId)
       const result = await sql`
         SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone
         FROM invoices i

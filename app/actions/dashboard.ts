@@ -3,10 +3,12 @@
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getISTDateParts } from "@/lib/report-dates"
+import { ensureNoDraftInvoices } from "@/lib/invoice-status"
 
 export async function getDashboardStats() {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      await ensureNoDraftInvoices(sql, tenantId)
       const istToday = getISTDateParts()
       const today = istToday.iso
       const currentMonth = istToday.month
@@ -19,27 +21,14 @@ export async function getDashboardStats() {
       const lastMonthEndDay = new Date(Date.UTC(lastMonthYear, lastMonth, 0)).getUTCDate()
       const lastMonthEnd = `${lastMonthYear}-${pad(lastMonth)}-${pad(lastMonthEndDay)}`
 
-      // Today's stats: revenue strictly counts completed/paid checkout transactions & completed bookings in IST
+      // Today's stats: revenue strictly counts paid/completed invoices & completed bookings in IST (no drafts)
       const [todayInvoiceRevenue, todayFallbackBookingRevenue, todayBookings, todayCustomers, todayServices] = await Promise.all([
         sql`
           SELECT COALESCE(SUM(i.amount), 0) as revenue
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (
-              LOWER(i.status) IN ('paid', 'completed')
-              OR (
-                LOWER(COALESCE(i.status, 'draft')) = 'draft'
-                AND (
-                  b.status = 'completed'
-                  OR i.notes LIKE 'Tax:%'
-                  OR EXISTS (
-                    SELECT 1 FROM staff_commission_splits scs
-                    WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
-                  )
-                )
-              )
-            )
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
         `.catch(() => [{ revenue: 0 }]),
@@ -87,20 +76,7 @@ export async function getDashboardStats() {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (
-              LOWER(i.status) IN ('paid', 'completed')
-              OR (
-                LOWER(COALESCE(i.status, 'draft')) = 'draft'
-                AND (
-                  b.status = 'completed'
-                  OR i.notes LIKE 'Tax:%'
-                  OR EXISTS (
-                    SELECT 1 FROM staff_commission_splits scs
-                    WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
-                  )
-                )
-              )
-            )
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
@@ -145,20 +121,7 @@ export async function getDashboardStats() {
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
-            AND (
-              LOWER(i.status) IN ('paid', 'completed')
-              OR (
-                LOWER(COALESCE(i.status, 'draft')) = 'draft'
-                AND (
-                  b.status = 'completed'
-                  OR i.notes LIKE 'Tax:%'
-                  OR EXISTS (
-                    SELECT 1 FROM staff_commission_splits scs
-                    WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
-                  )
-                )
-              )
-            )
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${lastMonthStart}::date
             AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${lastMonthEnd}::date
