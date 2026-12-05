@@ -30,6 +30,7 @@ import { formatCurrency } from "@/lib/currency"
 import { LoyaltyCheckout } from "./loyalty-checkout"
 import { getCustomerLoyalty, updateLoyaltyPoints } from "@/app/actions/loyalty"
 import { calculatePointsEarned } from "@/lib/loyalty"
+import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from "@/lib/customer-validation"
 
 interface CheckoutItem {
   id: number
@@ -131,8 +132,8 @@ export function CheckoutModal({ open, onClose, customer, items, onCheckoutComple
     const errors: string[] = []
 
     if (step === "review") {
-      if (!customer) {
-        errors.push("Please select a customer")
+      if (!customer || !customer.id || Number(customer.id) <= 0 || isUnknownCustomerName(customer.full_name)) {
+        errors.push(CUSTOMER_REQUIRED_MESSAGE)
       }
       if (items.length === 0) {
         errors.push("Please add at least one service to the cart")

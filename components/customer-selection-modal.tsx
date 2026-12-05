@@ -9,6 +9,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Search, Plus, User, Phone, Mail, ArrowLeft, Sparkles } from "lucide-react"
 import { getCustomers, createCustomerData, getOrCreateWalkInCustomer, type Customer } from "@/app/actions/customers"
 import { getCachedCustomers, saveCachedCustomers, addCachedCustomer, addToQueue } from "@/lib/offline/idb-queue"
+import { isUnknownCustomerName } from "@/lib/customer-validation"
 import { toast } from "sonner"
 
 interface CustomerSelectionModalProps {
@@ -230,8 +231,8 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
 
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newCustomer.full_name.trim()) {
-      toast.error("Please enter the customer's full name")
+    if (!newCustomer.full_name.trim() || isUnknownCustomerName(newCustomer.full_name)) {
+      toast.error("Please enter a valid customer name (cannot be Unknown or Guest)")
       return
     }
     const cleanPhone = newCustomer.phone_number.replace(/\D/g, "")
@@ -320,27 +321,19 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
   const handleSelectWalkIn = async () => {
     try {
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-        onSelect({
-          id: 0,
-          full_name: "Walk In",
-          phone_number: "0000000000",
-          created_at: new Date().toISOString(),
-        } as Customer)
-        onClose()
+        toast.error("Please select an existing customer or create a new customer.")
         return
       }
       const walkIn = await getOrCreateWalkInCustomer()
+      if (!walkIn || !walkIn.id || walkIn.id <= 0) {
+        toast.error("Please select or create a customer.")
+        return
+      }
       onSelect(walkIn)
       onClose()
     } catch (err) {
-      console.warn("Walk-in fallback:", err)
-      onSelect({
-        id: 0,
-        full_name: "Walk In",
-        phone_number: "0000000000",
-        created_at: new Date().toISOString(),
-      } as Customer)
-      onClose()
+      console.warn("Walk-in lookup failed:", err)
+      toast.error("Please select or create a customer.")
     }
   }
 

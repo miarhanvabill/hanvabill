@@ -251,19 +251,28 @@ export async function getBookingCheckoutDetails(bookingId: string | number) {
         }]
       }
 
-      const customer = {
-        id: Number(booking.customer_id) || 0,
-        name: booking.customer_name || "Guest Customer",
-        email: booking.customer_email || "",
-        phone: booking.customer_phone || "",
-        address: booking.customer_address || "",
-      }
+      const { isUnknownCustomerName, CUSTOMER_REQUIRED_MESSAGE } = await import("@/lib/customer-validation")
+      const resolvedCustomerId = Number(booking.customer_id) || 0
+      const customerMissingOrUnknown =
+        resolvedCustomerId <= 0 || isUnknownCustomerName(booking.customer_name)
+
+      const customer = customerMissingOrUnknown
+        ? null
+        : {
+            id: resolvedCustomerId,
+            name: booking.customer_name,
+            email: booking.customer_email || "",
+            phone: booking.customer_phone || "",
+            address: booking.customer_address || "",
+          }
 
       return {
         success: true,
         bookingId: Number(booking.id),
         bookingNumber: booking.booking_number,
         customer,
+        customerRequired: customerMissingOrUnknown,
+        message: customerMissingOrUnknown ? CUSTOMER_REQUIRED_MESSAGE : undefined,
         cartItems,
         notes: booking.notes || "",
       }
@@ -420,10 +429,21 @@ export async function createBooking(formData: FormData) {
       let finalServiceIds: number[] = []
       let finalStaffId: number | null = null
 
+      const { isUnknownCustomerName, CUSTOMER_REQUIRED_MESSAGE } = await import("@/lib/customer-validation")
+
       // Handle customer resolution (existing customer or create new if not existing)
       if (customerId && !isNaN(Number(customerId)) && Number(customerId) > 0) {
+        const custRows = await sql`
+          SELECT id, full_name FROM customers WHERE id = ${Number(customerId)} AND tenant_id = ${tenantId} LIMIT 1
+        `.catch(() => [])
+        if (custRows.length === 0 || isUnknownCustomerName(custRows[0].full_name)) {
+          return {
+            success: false,
+            message: CUSTOMER_REQUIRED_MESSAGE,
+          }
+        }
         finalCustomerId = Number(customerId)
-      } else if (customerName && customerPhone) {
+      } else if (customerName && customerPhone && !isUnknownCustomerName(customerName.toString())) {
         const phoneStr = customerPhone.toString().trim()
         const digits = phoneStr.replace(/\D/g, "")
         const last10 = digits.length >= 10 ? digits.slice(-10) : digits
@@ -465,7 +485,7 @@ export async function createBooking(formData: FormData) {
       } else {
         return {
           success: false,
-          message: "Either customer details or customer ID must be provided.",
+          message: CUSTOMER_REQUIRED_MESSAGE,
         }
       }
 

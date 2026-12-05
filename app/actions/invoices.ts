@@ -4,6 +4,7 @@ import { unstable_noStore as noStore } from "next/cache"
 
 import { withTenantAuth } from '@/lib/withTenantAuth';
 import { ensureNoDraftInvoices } from '@/lib/invoice-status';
+import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from '@/lib/customer-validation';
 
 export interface InvoiceData {
   customer_id: number
@@ -56,8 +57,15 @@ function genShareToken() {
 export async function createInvoice(data: InvoiceData) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      if (!data.customer_id || !data.amount || !data.invoice_date || !data.due_date) {
-        return { success: false, message: "Customer ID, amount, invoice date, and due date are required" }
+      if (!data.customer_id || Number(data.customer_id) <= 0 || !data.amount || !data.invoice_date || !data.due_date) {
+        return { success: false, message: "Valid customer ID, amount, invoice date, and due date are required" }
+      }
+
+      const custRows = await sql`
+        SELECT id, full_name FROM customers WHERE id = ${Number(data.customer_id)} AND tenant_id = ${tenantId} LIMIT 1
+      `.catch(() => [])
+      if (custRows.length === 0 || isUnknownCustomerName(custRows[0].full_name)) {
+        return { success: false, message: CUSTOMER_REQUIRED_MESSAGE }
       }
 
       const invoiceNumber = genInvoiceNumber()

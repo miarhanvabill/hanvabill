@@ -16,6 +16,7 @@ import { ArrowLeft, User, Calendar, IndianRupee } from "lucide-react"
 import { createBooking, getBookings } from "@/app/actions/bookings"
 import { getStaff, type Staff } from "@/app/actions/staff"
 import { toast } from "@/hooks/use-toast"
+import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from "@/lib/customer-validation"
 import Link from "next/link"
 
 interface Customer {
@@ -117,12 +118,13 @@ export default function CreateBookingPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
 
-    if (!customer) {
+    if (!customer || !customer.id || Number(customer.id) <= 0 || isUnknownCustomerName(customer.full_name)) {
       toast({
-        title: "Error",
-        description: "Please select a customer",
+        title: "Customer Required",
+        description: CUSTOMER_REQUIRED_MESSAGE,
         variant: "destructive",
       })
+      setShowCustomerModal(true)
       return
     }
 

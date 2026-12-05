@@ -21,6 +21,8 @@ import { formatCurrency } from "@/lib/currency"
 import { getBusinessSettings } from "@/app/actions/settings"
 import { getActiveCustomerMembership } from "@/app/actions/memberships"
 import { addToQueue } from "@/lib/offline/idb-queue"
+import { CUSTOMER_REQUIRED_MESSAGE, isValidCheckoutCustomer } from "@/lib/customer-validation"
+import { toast } from "sonner"
 
 export interface ProductConsumptionItem {
   id: string
@@ -491,6 +493,12 @@ function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId
   )
 
   const handleCompletePayment = async () => {
+    if (!isValidCheckoutCustomer(customer, { allowOfflineNegativeId: true })) {
+      toast.error(CUSTOMER_REQUIRED_MESSAGE)
+      onChangeCustomer?.()
+      return
+    }
+
     // Guard against insufficient wallet funds
     if (paymentMethod === "wallet") {
       const avail = customerWallet?.balance || 0
@@ -693,7 +701,13 @@ function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId
       onComplete(invoice)
     } catch (e: any) {
       console.error(e)
-      alert(e?.message || "Failed to process payment. Please try again.")
+      const msg = e?.message || "Failed to process payment. Please try again."
+      if (msg.toLowerCase().includes("customer")) {
+        toast.error(msg)
+        onChangeCustomer?.()
+      } else {
+        alert(msg)
+      }
     } finally {
       setIsProcessing(false)
     }

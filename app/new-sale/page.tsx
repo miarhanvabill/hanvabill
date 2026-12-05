@@ -14,6 +14,11 @@ import { toast } from "sonner"
 import type { Customer as DbCustomer } from "@/app/actions/customers"
 import { getOrCreateWalkInCustomer } from "@/app/actions/customers"
 import { getBookingCheckoutDetails } from "@/app/actions/bookings"
+import {
+  CUSTOMER_REQUIRED_MESSAGE,
+  isUnknownCustomerName,
+  isValidCheckoutCustomer,
+} from "@/lib/customer-validation"
 
 interface CartItem {
   id: number
@@ -56,16 +61,23 @@ function NewSaleContent() {
     getBookingCheckoutDetails(bId)
       .then((res) => {
         if (!isMounted) return
-        if (res.success && res.customer && res.cartItems?.length) {
-          setSelectedCustomer(res.customer)
+        if (res.success && res.cartItems?.length) {
           setCartItems(res.cartItems)
           setBookingId(res.bookingId)
           if (res.notes) setInitialNotes(res.notes)
-          setShowCustomerModal(false)
-          if (stepParam === "services") {
-            setCurrentStep("services")
+          if (res.customer && isValidCheckoutCustomer(res.customer, { allowOfflineNegativeId: true })) {
+            setSelectedCustomer(res.customer)
+            setShowCustomerModal(false)
+            if (stepParam === "services") {
+              setCurrentStep("services")
+            } else {
+              setCurrentStep("checkout")
+            }
           } else {
-            setCurrentStep("checkout")
+            setSelectedCustomer(null)
+            setCurrentStep("customer")
+            toast.error(res.message || CUSTOMER_REQUIRED_MESSAGE)
+            setShowCustomerModal(true)
           }
         } else {
           toast.error(res.message || "Failed to load booking for checkout")
@@ -101,6 +113,11 @@ function NewSaleContent() {
 
   // Handle customer selection
   const handleCustomerSelect = (customer: DbCustomer) => {
+    if (!customer || isUnknownCustomerName(customer.full_name)) {
+      toast.error(CUSTOMER_REQUIRED_MESSAGE)
+      setShowCustomerModal(true)
+      return
+    }
     console.log("Customer selected in NewSalePage:", customer)
     const mappedCustomer: Customer = {
       id: customer.id,
@@ -110,31 +127,32 @@ function NewSaleContent() {
       address: customer.address || "",
     }
     setSelectedCustomer(mappedCustomer)
-    setCurrentStep("services")
+    setCurrentStep((prev) =>
+      prev === "checkout" || (prev === "customer" && bookingId && cartItems.length > 0)
+        ? "checkout"
+        : "services"
+    )
     setShowCustomerModal(false)
   }
 
   // Handle Quick Walk-in Selection
   const handleSelectWalkIn = async () => {
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      handleCustomerSelect({
-        id: 0,
-        full_name: "Walk In",
-        phone_number: "0000000000",
-        created_at: new Date().toISOString(),
-      } as DbCustomer)
+      toast.error("Please select or create a customer while offline.")
+      setShowCustomerModal(true)
       return
     }
     try {
       const walkIn = await getOrCreateWalkInCustomer()
+      if (!walkIn || !walkIn.id || walkIn.id <= 0) {
+        toast.error(CUSTOMER_REQUIRED_MESSAGE)
+        setShowCustomerModal(true)
+        return
+      }
       handleCustomerSelect(walkIn)
     } catch {
-      handleCustomerSelect({
-        id: 0,
-        full_name: "Walk In",
-        phone_number: "0000000000",
-        created_at: new Date().toISOString(),
-      } as DbCustomer)
+      toast.error(CUSTOMER_REQUIRED_MESSAGE)
+      setShowCustomerModal(true)
     }
   }
 
@@ -166,6 +184,11 @@ function NewSaleContent() {
   }
 
   const handleProceedToCheckout = () => {
+    if (!isValidCheckoutCustomer(selectedCustomer, { allowOfflineNegativeId: true })) {
+      toast.error(CUSTOMER_REQUIRED_MESSAGE)
+      setShowCustomerModal(true)
+      return
+    }
     if (cartItems.length > 0) {
       setCurrentStep("checkout")
     }

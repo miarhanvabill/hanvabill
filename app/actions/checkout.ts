@@ -2,6 +2,7 @@
 import crypto from 'crypto';
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from "@/lib/customer-validation"
 
 export interface FinalizeCheckoutInput {
   customer_id: number
@@ -128,7 +129,7 @@ export async function finalizeCheckout(
         const rows = await sql`
           SELECT id, full_name, phone_number, email FROM customers WHERE id = ${customerId} AND tenant_id = ${tenantId}
         `.catch(() => [])
-        if (rows.length > 0) {
+        if (rows.length > 0 && !isUnknownCustomerName(rows[0].full_name)) {
           customer = rows[0]
         }
       }
@@ -136,70 +137,49 @@ export async function finalizeCheckout(
       // Fallback 1: Lookup by phone (crucial for offline-created customers or offline sync)
       if (!customer && input.customer_phone) {
         const cleanPhone = String(input.customer_phone).trim()
-        if (cleanPhone) {
+        if (cleanPhone && cleanPhone !== "0000000000") {
           const rows = await sql`
             SELECT id, full_name, phone_number, email FROM customers 
             WHERE phone_number = ${cleanPhone} AND tenant_id = ${tenantId} 
             LIMIT 1
           `.catch(() => [])
-          if (rows.length > 0) {
+          if (rows.length > 0 && !isUnknownCustomerName(rows[0].full_name)) {
             customer = rows[0]
             customerId = Number(customer.id)
           }
         }
       }
 
-      // Fallback 2: Auto-create customer if offline-created or name/phone provided
-      if (!customer && (input.customer_phone || input.customer_name)) {
-        try {
-          const rows = await sql`
-            INSERT INTO customers (tenant_id, full_name, phone_number, email, customer_type)
-            VALUES (
-              ${tenantId}, 
-              ${input.customer_name || 'Walk-in Customer'}, 
-              ${input.customer_phone || null}, 
-              ${input.customer_email || null}, 
-              'retail'
-            )
-            ON CONFLICT (tenant_id, phone_number) DO UPDATE SET full_name = EXCLUDED.full_name
-            RETURNING id, full_name, phone_number, email
-          `.catch(() => [])
-          if (rows && rows.length > 0) {
-            customer = rows[0]
-            customerId = Number(customer.id)
-          }
-        } catch (custErr) {
-          console.warn("[POS Checkout] Could not auto-create customer:", custErr)
-        }
-      }
-
-      // Fallback 3: Walk-in customer for tenant
-      if (!customer) {
-        const walkInRows = await sql`
-          SELECT id, full_name, phone_number, email FROM customers 
-          WHERE tenant_id = ${tenantId} AND (full_name ILIKE '%walk%in%' OR phone_number = '0000000000')
-          LIMIT 1
-        `.catch(() => [])
-        if (walkInRows && walkInRows.length > 0) {
-          customer = walkInRows[0]
-          customerId = Number(customer.id)
-        } else {
+      // Fallback 2: Auto-create offline-synced customer ONLY when real non-unknown name and valid phone are provided
+      if (!customer && input.customer_phone && input.customer_name && !isUnknownCustomerName(input.customer_name)) {
+        const cleanPhone = String(input.customer_phone).trim()
+        const digits = cleanPhone.replace(/\D/g, "")
+        if (digits.length >= 10 && digits !== "0000000000") {
           try {
-            const createdWalkIn = await sql`
-              INSERT INTO customers (tenant_id, full_name, phone_number, customer_type)
-              VALUES (${tenantId}, 'Walk-in Customer', '0000000000', 'retail')
+            const rows = await sql`
+              INSERT INTO customers (tenant_id, full_name, phone_number, email, customer_type)
+              VALUES (
+                ${tenantId}, 
+                ${String(input.customer_name).trim()}, 
+                ${cleanPhone}, 
+                ${input.customer_email || null}, 
+                'retail'
+              )
+              ON CONFLICT (tenant_id, phone_number) DO UPDATE SET full_name = EXCLUDED.full_name
               RETURNING id, full_name, phone_number, email
             `.catch(() => [])
-            if (createdWalkIn && createdWalkIn.length > 0) {
-              customer = createdWalkIn[0]
+            if (rows && rows.length > 0) {
+              customer = rows[0]
               customerId = Number(customer.id)
             }
-          } catch {}
+          } catch (custErr) {
+            console.warn("[POS Checkout] Could not auto-create customer:", custErr)
+          }
         }
       }
 
       if (!customer) {
-        return { success: false, message: "Customer not found or unauthorized" }
+        return { success: false, message: CUSTOMER_REQUIRED_MESSAGE }
       }
 
       // Fetch business tax and payment settings

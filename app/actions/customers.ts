@@ -389,6 +389,14 @@ export async function createCustomer(formData: FormData) {
       }
     }
 
+    const { isUnknownCustomerName } = await import("@/lib/customer-validation")
+    if (isUnknownCustomerName(fullName)) {
+      return {
+        success: false,
+        message: "Please enter a real customer name (cannot be Unknown or Guest)",
+      }
+    }
+
     if (phoneNumber.length < 10) {
       return {
         success: false,
@@ -535,6 +543,10 @@ export async function createCustomerData(customerData: {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     if (!customerData.full_name || !customerData.phone_number) {
       throw new Error("Full name and phone number are required")
+    }
+    const { isUnknownCustomerName } = await import("@/lib/customer-validation")
+    if (isUnknownCustomerName(customerData.full_name)) {
+      throw new Error("Please enter a valid customer name (cannot be Unknown or Guest)")
     }
 
     const result = await sql`
@@ -877,6 +889,10 @@ export async function findOrCreateCustomer(phoneNumber: string, fullName: string
   return await withTenantAuth(async ({ sql, tenantId }) => {
     if (!phoneNumber || !fullName) {
       throw new Error("Phone number and full name are required")
+    }
+    const { isUnknownCustomerName } = await import("@/lib/customer-validation")
+    if (isUnknownCustomerName(fullName)) {
+      throw new Error("Please enter a valid customer name (cannot be Unknown or Guest)")
     }
 
     const existingCustomers = await sql`
