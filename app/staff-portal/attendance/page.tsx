@@ -18,6 +18,7 @@ import {
   Sparkles,
   X,
   ShieldCheck,
+  MapPin,
 } from "lucide-react"
 
 export default function StaffAttendancePage() {
@@ -122,12 +123,16 @@ export default function StaffAttendancePage() {
               <div>
                 <span className="text-xs font-bold text-slate-900">Check-in Time</span>
                 <p className="text-[11px] text-slate-500 flex items-center gap-1">
-                  {current.biometric_verified ? (
+                  {current.verification_method === "salon_location" ? (
+                    <span className="text-emerald-700 font-semibold flex items-center gap-0.5">
+                      <MapPin className="w-3 h-3 text-emerald-500" /> Salon Location Verified
+                    </span>
+                  ) : current.biometric_verified ? (
                     <span className="text-amber-700 font-semibold flex items-center gap-0.5">
                       <Sparkles className="w-3 h-3 text-amber-500" /> Face ID Verified ({current.face_match_score || 98.4}%)
                     </span>
                   ) : (
-                    "Biometric Salon Geofence"
+                    "Salon Location Geofence"
                   )}
                 </p>
               </div>
@@ -240,11 +245,15 @@ export default function StaffAttendancePage() {
                       <span>In: {checkInTime}</span>
                       <span>•</span>
                       <span>Out: {checkOutTime}</span>
-                      {rec.biometric_verified && (
+                      {rec.verification_method === "salon_location" ? (
+                        <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                          <MapPin className="w-2.5 h-2.5 text-emerald-500" /> Location Verified
+                        </span>
+                      ) : rec.biometric_verified ? (
                         <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
                           <Sparkles className="w-2.5 h-2.5 text-amber-500" /> Face ID
                         </span>
-                      )}
+                      ) : null}
                       {rec.in_salon_minutes > 0 && (
                         <span className="inline-flex items-center gap-0.5 text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                           In-Salon

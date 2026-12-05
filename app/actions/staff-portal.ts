@@ -385,6 +385,56 @@ function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2:
   return R * c
 }
 
+async function getTenantGeofenceConfig(sql: any, tenantId: string | number) {
+  const geofenceSettings = await sql`
+    SELECT setting_key, setting_value
+    FROM store_settings
+    WHERE (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
+      AND setting_key IN (
+        'salon.latitude', 'salon.longitude', 'salon.geofence_radius',
+        'geofence.latitude', 'geofence.longitude', 'geofence.radius',
+        'geofence.enabled', 'location.latitude', 'location.longitude',
+        'business.latitude', 'business.longitude', 'business.geofence_radius',
+        'business.geofence_enabled', 'business.geofenceRadius', 'business.geofenceEnabled'
+      )
+    ORDER BY updated_at ASC NULLS FIRST, id ASC
+  `.catch(() => [])
+
+  let salonLat: number | null = null
+  let salonLng: number | null = null
+  let geofenceRadius = 500
+  let geofenceEnabled = false
+
+  for (const s of geofenceSettings) {
+    const k = String(s.setting_key).toLowerCase()
+    const v = String(s.setting_value || "").trim()
+    if (k.includes("latitude") && v) {
+      const parsed = parseFloat(v)
+      if (!isNaN(parsed)) salonLat = parsed
+    }
+    if (k.includes("longitude") && v) {
+      const parsed = parseFloat(v)
+      if (!isNaN(parsed)) salonLng = parsed
+    }
+    if (k.includes("radius") && v) {
+      const parsed = parseFloat(v)
+      if (!isNaN(parsed) && parsed > 0) geofenceRadius = parsed
+    }
+    if (k.includes("enabled")) geofenceEnabled = v === "true" || v === "1"
+  }
+
+  const hasSalonCoords =
+    salonLat !== null && !isNaN(salonLat) && salonLng !== null && !isNaN(salonLng)
+
+  return {
+    salonLat,
+    salonLng,
+    geofenceRadius,
+    geofenceEnabled,
+    hasSalonCoords,
+  }
+}
+
 /**
  * Fetches dashboard data for the authenticated staff member:
  * - Attendance status (check_in_time, check_out_time, status, active break)
@@ -692,6 +742,7 @@ export async function getStaffDashboardData() {
     `.catch(() => [{ count: 0 }])
 
     const upcomingCount = Number(todayBookingsCountRow[0]?.count) || (nextAppointment ? 1 : 0)
+    const geofenceConfig = await getTenantGeofenceConfig(sql, tenantId)
 
     const payload = {
       staff: {
@@ -705,6 +756,13 @@ export async function getStaffDashboardData() {
         face_enrolled: Boolean(staff.face_enrolled),
         face_descriptor: staff.face_descriptor || null,
         face_enrolled_at: staff.face_enrolled_at || null,
+      },
+      geofence: {
+        enabled: geofenceConfig.geofenceEnabled,
+        configured: geofenceConfig.hasSalonCoords,
+        latitude: geofenceConfig.salonLat,
+        longitude: geofenceConfig.salonLng,
+        radius: geofenceConfig.geofenceRadius,
       },
       attendance: {
         marked: Boolean(todayAttendance),
@@ -844,76 +902,67 @@ export async function punchClock(params: {
 
 /**
  * Marks daily attendance for staff (check_in or check_out).
- * Optionally verifies salon geofence from store_settings coordinates.
- * Supports enterprise Face ID biometric verification with audit snapshot.
+ * Verifies staff are within the configured salon geofence via GPS coordinates.
  */
 export async function markStaffAttendance(
   type: "check_in" | "check_out",
   coords?: { lat: number; lng: number },
   biometricData?: {
-    verificationMethod?: "face_id"
+    verificationMethod?: "face_id" | "salon_location"
     faceSnapshot?: string
     matchScore?: number
     deviceInfo?: string
     biometricVerified?: boolean
   }
-): Promise<{ success: boolean; message: string; attendance?: any }> {
+): Promise<{
+  success: boolean
+  message: string
+  attendance?: any
+  distanceMeters?: number | null
+  locationVerified?: boolean
+}> {
   return await withStaffAuth(async ({ staff, sql, tenantId }) => {
     await ensureStaffPortalSchema(sql)
 
-    // Strict Face ID Enforcement: standard punch or missing biometric snapshot is rejected
-    if (!biometricData || !biometricData.faceSnapshot || !biometricData.biometricVerified) {
-      return {
-        success: false,
-        message: "Face ID biometric verification is required. Standard punching is not permitted.",
-      }
-    }
+    const {
+      salonLat,
+      salonLng,
+      geofenceRadius,
+      hasSalonCoords,
+    } = await getTenantGeofenceConfig(sql, tenantId)
 
-    // Check geofencing settings in store_settings if configured
-    const geofenceSettings = await sql`
-      SELECT setting_key, setting_value 
-      FROM store_settings 
-      WHERE (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
-        AND setting_key IN (
-          'salon.latitude', 'salon.longitude', 'salon.geofence_radius',
-          'geofence.latitude', 'geofence.longitude', 'geofence.radius',
-          'geofence.enabled', 'location.latitude', 'location.longitude'
-        )
-    `.catch(() => [])
+    let distanceMeters: number | null = null
+    let locationVerified = false
 
-    let salonLat: number | null = null
-    let salonLng: number | null = null
-    let geofenceRadius = 500 // default 500 meters
-    let geofenceEnabled = false
-
-    for (const s of geofenceSettings) {
-      const k = String(s.setting_key).toLowerCase()
-      const v = String(s.setting_value || "").trim()
-      if (k.includes("latitude") && v) salonLat = parseFloat(v)
-      if (k.includes("longitude") && v) salonLng = parseFloat(v)
-      if (k.includes("radius") && v) geofenceRadius = parseFloat(v) || 500
-      if (k.includes("enabled")) geofenceEnabled = v === "true" || v === "1"
-    }
-
-    // Only enforce geofence distance check if explicitly enabled by admin AND salon coordinates are configured
-    const hasSalonCoords = salonLat !== null && !isNaN(salonLat) && salonLng !== null && !isNaN(salonLng)
-
-    if (geofenceEnabled && hasSalonCoords) {
-      if (!coords || typeof coords.lat !== "number" || typeof coords.lng !== "number") {
+    // Enforce salon location check whenever salon GPS coordinates are configured
+    if (hasSalonCoords) {
+      if (
+        !coords ||
+        typeof coords.lat !== "number" ||
+        typeof coords.lng !== "number" ||
+        !Number.isFinite(coords.lat) ||
+        !Number.isFinite(coords.lng)
+      ) {
         return {
           success: false,
-          message: "Location access is required to mark attendance at the salon.",
-        }
-      } else {
-        const distance = calculateDistanceMeters(coords.lat, coords.lng, salonLat!, salonLng!)
-        if (distance > geofenceRadius) {
-          const distKm = (distance / 1000).toFixed(2)
-          return {
-            success: false,
-            message: `You are ${distKm} km away from the salon. Geofence requires you to be within ${geofenceRadius}m to record attendance.`,
-          }
+          message: "Location access is required to verify you are at the salon. Please allow GPS access and try again.",
         }
       }
+
+      distanceMeters = calculateDistanceMeters(coords.lat, coords.lng, salonLat!, salonLng!)
+      if (distanceMeters > geofenceRadius) {
+        const distLabel =
+          distanceMeters >= 1000
+            ? `${(distanceMeters / 1000).toFixed(2)} km`
+            : `${Math.round(distanceMeters)}m`
+        return {
+          success: false,
+          message: `You are ${distLabel} away from the salon. Move within ${geofenceRadius}m of the salon to ${
+            type === "check_in" ? "check in" : "check out"
+          }.`,
+        }
+      }
+      locationVerified = true
     }
 
     const nowFormattedTime = new Date().toLocaleTimeString("en-IN", {
@@ -923,11 +972,11 @@ export async function markStaffAttendance(
       hour12: true,
     })
 
-    const vMethod = "face_id"
-    const isBioVerified = true
-    const matchScore = typeof biometricData?.matchScore === "number" ? biometricData.matchScore : 98.4
-    const faceSnap = biometricData.faceSnapshot
-    const devInfo = biometricData.deviceInfo || null
+    const isBioVerified = Boolean(biometricData?.biometricVerified && biometricData?.faceSnapshot)
+    const vMethod = isBioVerified ? "face_id" : "salon_location"
+    const matchScore = isBioVerified && typeof biometricData?.matchScore === "number" ? biometricData.matchScore : null
+    const faceSnap = isBioVerified ? (biometricData?.faceSnapshot ?? null) : null
+    const devInfo = biometricData?.deviceInfo || null
 
     // Find today's attendance record by staff.id and date (with Asia/Kolkata timezone support)
     const existingRows = await sql`
@@ -939,9 +988,13 @@ export async function markStaffAttendance(
       LIMIT 1
     `.catch(() => [])
 
-    const bioLabel = isBioVerified ? `[Face ID Verified: ${matchScore || 98.4}%]` : null
+    const verifyLabel = isBioVerified
+      ? `[Face ID Verified: ${matchScore || 98.4}%]`
+      : locationVerified && distanceMeters !== null
+      ? `[Salon Location Verified: ${Math.round(distanceMeters)}m]`
+      : "[One-Click Location Check-In]"
     const geoLabel = coords ? `Geo: [${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}]` : null
-    const punchMeta = [bioLabel, geoLabel].filter(Boolean).join(" | ")
+    const punchMeta = [verifyLabel, geoLabel].filter(Boolean).join(" | ")
     const geoNote = punchMeta ? punchMeta : null
 
     if (type === "check_in") {
@@ -1066,9 +1119,16 @@ export async function markStaffAttendance(
 
       const successMsg = isBioVerified
         ? `Face ID Verified ✓ Checked in at ${nowFormattedTime}`
+        : locationVerified && distanceMeters !== null
+        ? `Salon Location Verified (${Math.round(distanceMeters)}m) ✓ Checked in at ${nowFormattedTime}`
         : `Checked in successfully at ${nowFormattedTime}`
 
-      return { success: true, message: successMsg }
+      return {
+        success: true,
+        message: successMsg,
+        distanceMeters: distanceMeters !== null ? Math.round(distanceMeters) : null,
+        locationVerified,
+      }
     } else {
       // check_out
       if (existingRows.length > 0) {
@@ -1181,9 +1241,16 @@ export async function markStaffAttendance(
 
       const successMsg = isBioVerified
         ? `Face ID Verified ✓ Checked out at ${nowFormattedTime}`
+        : locationVerified && distanceMeters !== null
+        ? `Salon Location Verified (${Math.round(distanceMeters)}m) ✓ Checked out at ${nowFormattedTime}`
         : `Checked out successfully at ${nowFormattedTime}`
 
-      return { success: true, message: successMsg }
+      return {
+        success: true,
+        message: successMsg,
+        distanceMeters: distanceMeters !== null ? Math.round(distanceMeters) : null,
+        locationVerified,
+      }
     }
   })
 }
@@ -1361,34 +1428,13 @@ export async function recordStaffPresencePing(coords?: { lat: number; lng: numbe
     const isOnBreak = breakRows.length > 0
 
     // Fetch store geofence settings
-    const geofenceSettings = await sql`
-      SELECT setting_key, setting_value 
-      FROM store_settings 
-      WHERE (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
-        AND setting_key IN (
-          'salon.latitude', 'salon.longitude', 'salon.geofence_radius',
-          'geofence.latitude', 'geofence.longitude', 'geofence.radius',
-          'geofence.enabled', 'location.latitude', 'location.longitude',
-          'business.latitude', 'business.longitude', 'business.geofence_radius',
-          'business.geofence_enabled'
-        )
-    `.catch(() => [])
-
-    let salonLat: number | null = null
-    let salonLng: number | null = null
-    let geofenceRadius = 500
-    let geofenceEnabled = false
-
-    for (const s of geofenceSettings) {
-      const k = String(s.setting_key).toLowerCase()
-      const v = String(s.setting_value || "").trim()
-      if (k.includes("latitude") && v) salonLat = parseFloat(v)
-      if (k.includes("longitude") && v) salonLng = parseFloat(v)
-      if (k.includes("radius") && v) geofenceRadius = parseFloat(v) || 500
-      if (k.includes("enabled")) geofenceEnabled = v === "true" || v === "1"
-    }
-
-    const hasSalonCoords = salonLat !== null && !isNaN(salonLat) && salonLng !== null && !isNaN(salonLng)
+    const {
+      salonLat,
+      salonLng,
+      geofenceRadius,
+      geofenceEnabled,
+      hasSalonCoords,
+    } = await getTenantGeofenceConfig(sql, tenantId)
     let distance = 0
     let targetStatus: "in_salon" | "outside_salon" = "in_salon"
 
@@ -1690,6 +1736,10 @@ export async function getStaffAttendance(month?: string) {
         in_salon_minutes: Number(h.in_salon_minutes) || 0,
         out_of_salon_minutes: Number(h.out_of_salon_minutes) || 0,
         is_currently_in_salon: h.is_currently_in_salon !== false,
+        verification_method: h.verification_method || null,
+        biometric_verified: Boolean(h.biometric_verified),
+        face_match_score: h.face_match_score !== null && h.face_match_score !== undefined ? Number(h.face_match_score) : null,
+        face_snapshot: h.face_snapshot || null,
         status: h.status || "present",
         notes: h.notes,
       })),

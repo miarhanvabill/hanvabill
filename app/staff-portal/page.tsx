@@ -8,10 +8,8 @@ import {
   markStaffAttendance,
   logStaffBreak,
   updateAppointmentStatus,
-  enrollStaffFace,
   recordStaffPresencePing,
 } from "@/app/actions/staff-portal"
-import FaceScanModal from "@/components/staff-portal/FaceScanModal"
 import { formatBookingTime } from "@/lib/utils"
 import {
   Clock,
@@ -51,8 +49,8 @@ export default function StaffTodayDashboard() {
   const [actionLoading, setActionLoading] = useState(false)
   const [toastMessage, setToastMessage] = useState<string | null>(null)
   const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | undefined>(undefined)
-  const [isFaceScanOpen, setIsFaceScanOpen] = useState(false)
-  const [pendingPunchAction, setPendingPunchAction] = useState<"check_in" | "check_out">("check_in")
+  const [geoStatus, setGeoStatus] = useState<"idle" | "locating" | "ready" | "denied">("idle")
+  const [locatingPunch, setLocatingPunch] = useState(false)
 
   // Treatment Timer & Styling Notes state
   const [isTimerModalOpen, setIsTimerModalOpen] = useState(false)
@@ -99,17 +97,33 @@ export default function StaffTodayDashboard() {
     return () => clearInterval(interval)
   }, [])
 
-  // Geolocation lookup
-  useEffect(() => {
-    if (typeof window !== "undefined" && navigator.geolocation) {
+  const fetchFreshLocation = (): Promise<{ coords?: { lat: number; lng: number }; denied?: boolean }> => {
+    return new Promise((resolve) => {
+      if (typeof window === "undefined" || !navigator.geolocation) {
+        resolve({})
+        return
+      }
+      setGeoStatus("locating")
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setGeoCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+          const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+          setGeoCoords(coords)
+          setGeoStatus("ready")
+          resolve({ coords })
         },
-        () => {},
-        { enableHighAccuracy: true, timeout: 5000 }
+        (err) => {
+          const denied = err?.code === 1
+          setGeoStatus(denied ? "denied" : "idle")
+          resolve({ denied })
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
       )
-    }
+    })
+  }
+
+  // Geolocation lookup on load
+  useEffect(() => {
+    fetchFreshLocation()
   }, [])
 
   // Load custom daily target from localStorage
@@ -335,44 +349,29 @@ export default function StaffTodayDashboard() {
     return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(msg)}`
   }
 
-  const triggerPunchWithBiometric = (action: "check_in" | "check_out") => {
-    setPendingPunchAction(action)
-    setIsFaceScanOpen(true)
-  }
-
-  const handlePunchWithBio = async (
-    action: "check_in" | "check_out",
-    bioData: {
-      verificationMethod: "face_id"
-      faceSnapshot: string
-      matchScore: number
-      biometricVerified: boolean
-      deviceInfo: string
-    }
-  ) => {
+  const handleOneClickLocationPunch = async (action: "check_in" | "check_out") => {
     try {
       setActionLoading(true)
-      setIsFaceScanOpen(false)
-      const res = await markStaffAttendance(action, geoCoords, bioData)
-      showToast(res.message)
-      await loadDashboard()
-    } catch (err: any) {
-      showToast(err?.message || "Could not record biometric punch.")
-    } finally {
-      setActionLoading(false)
-    }
-  }
+      setLocatingPunch(true)
 
-  const handleEnrolled = async (enrollData: {
-    faceSnapshot: string
-    faceDescriptor: string
-  }) => {
-    try {
-      const res = await enrollStaffFace(enrollData)
-      showToast(res.message || "Face ID enrolled successfully ✓")
-      await loadDashboard()
-    } catch (e: any) {
-      showToast(e?.message || "Failed to register face template")
+      const { coords: freshCoords, denied } = await fetchFreshLocation()
+      const finalCoords = freshCoords || geoCoords
+
+      if (denied && !finalCoords && d?.geofence?.configured) {
+        showToast("Location access denied. Please allow GPS access to verify salon location.")
+        return
+      }
+
+      const res = await markStaffAttendance(action, finalCoords)
+      showToast(res.message)
+      if (res.success) {
+        await loadDashboard()
+      }
+    } catch (err: any) {
+      showToast(err?.message || "Could not verify salon location for attendance.")
+    } finally {
+      setLocatingPunch(false)
+      setActionLoading(false)
     }
   }
 
@@ -428,6 +427,7 @@ export default function StaffTodayDashboard() {
   const d = (data as any)?.data || data || {}
   const attendance = d?.attendance || {}
   const metrics = d?.metrics || {}
+  const geofence = d?.geofence || {}
   const nextClient = d?.next_appointment
   const isCheckedIn = Boolean(
     attendance?.status === "present" &&
@@ -435,6 +435,24 @@ export default function StaffTodayDashboard() {
     !attendance?.check_out_time
   )
   const isOnBreak = Boolean(attendance?.active_break)
+
+  const clientDistanceMeters = (() => {
+    if (!geofence?.configured || !geoCoords || typeof geofence.latitude !== "number" || typeof geofence.longitude !== "number") {
+      return null
+    }
+    const R = 6371e3
+    const toRad = (v: number) => (v * Math.PI) / 180
+    const dLat = toRad(geofence.latitude - geoCoords.lat)
+    const dLon = toRad(geofence.longitude - geoCoords.lng)
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(geoCoords.lat)) * Math.cos(toRad(geofence.latitude)) * Math.sin(dLon / 2) * Math.sin(dLon / 2)
+    return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)))
+  })()
+  const isWithinGeofence =
+    clientDistanceMeters === null || !geofence?.configured
+      ? true
+      : clientDistanceMeters <= (Number(geofence.radius) || 500)
 
   return (
     <div className="p-4 space-y-4">
@@ -487,32 +505,61 @@ export default function StaffTodayDashboard() {
             )}
           </p>
 
-          {/* Biometric verification status badge */}
-          {attendance?.biometric_verified ? (
-            <div className="mt-2.5 flex items-center justify-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-bold">
-                <Sparkles className="w-3 h-3 text-amber-400" />
-                Face ID Verified ({attendance.face_match_score || 98.4}%)
+          {/* Salon Location Verification Status Pill */}
+          <div className="mt-2.5 flex items-center justify-center gap-2">
+            {attendance?.verification_method === "salon_location" && isCheckedIn ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold">
+                <MapPin className="w-3 h-3 text-emerald-400" />
+                Salon Location Verified
               </span>
-              {attendance.face_snapshot && (
-                <div className="w-6 h-6 rounded-full overflow-hidden border border-amber-400/60 shadow-sm" title="Biometric Snapshot">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={attendance.face_snapshot}
-                    alt="Punch selfie"
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              )}
-            </div>
-          ) : !data?.staff?.face_enrolled ? (
-            <div className="mt-2.5 flex items-center justify-center">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[10px] font-semibold">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                First-time: Face registration required on punch
+            ) : geofence?.configured ? (
+              geoStatus === "denied" && !geoCoords ? (
+                <button
+                  type="button"
+                  onClick={() => fetchFreshLocation()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] font-semibold hover:bg-rose-500/25 transition"
+                >
+                  <AlertCircle className="w-3 h-3 text-rose-400" />
+                  Location blocked • Tap to enable GPS
+                </button>
+              ) : clientDistanceMeters !== null ? (
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10px] font-bold border ${
+                    isWithinGeofence
+                      ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300"
+                      : "bg-amber-500/15 border-amber-500/30 text-amber-300"
+                  }`}
+                >
+                  <MapPin className={`w-3 h-3 ${isWithinGeofence ? "text-emerald-400" : "text-amber-400"}`} />
+                  {isWithinGeofence
+                    ? `At Salon (${clientDistanceMeters}m) • Ready for 1-Click Check-In`
+                    : `${
+                        clientDistanceMeters >= 1000
+                          ? `${(clientDistanceMeters / 1000).toFixed(2)} km`
+                          : `${clientDistanceMeters}m`
+                      } from salon (Max ${geofence.radius || 500}m)`}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fetchFreshLocation()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300 text-[10px] font-semibold"
+                >
+                  {geoStatus === "locating" ? (
+                    <Loader2 className="w-3 h-3 animate-spin text-emerald-400" />
+                  ) : (
+                    <MapPin className="w-3 h-3 text-emerald-400" />
+                  )}
+                  {geoStatus === "locating" ? "Detecting salon GPS..." : "Salon Location Check-In Ready"}
+                </button>
+              )
+            ) : (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[10px] font-semibold">
+                <MapPin className="w-3 h-3 text-emerald-400" />
+                One-Click Location Check-In Ready
               </span>
-            </div>
-          ) : null}
+            )}
+          </div>
 
           {/* Physical Salon Presence Status Pill & In-Salon Active Hours */}
           {isCheckedIn && (
@@ -561,20 +608,28 @@ export default function StaffTodayDashboard() {
           {isCheckedIn ? (
             <button
               disabled={actionLoading}
-              onClick={() => triggerPunchWithBiometric("check_out")}
-              className="h-12 rounded-xl bg-red-600/90 hover:bg-red-600 active:scale-95 text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2"
+              onClick={() => handleOneClickLocationPunch("check_out")}
+              className="h-12 rounded-xl bg-red-600/90 hover:bg-red-600 active:scale-95 text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              <Square className="w-4 h-4 fill-white" />
-              <span>Face ID Punch Out</span>
+              {locatingPunch ? (
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
+              ) : (
+                <Square className="w-4 h-4 fill-white" />
+              )}
+              <span>{locatingPunch ? "Verifying Location..." : "One-Click Check Out"}</span>
             </button>
           ) : (
             <button
               disabled={actionLoading}
-              onClick={() => triggerPunchWithBiometric("check_in")}
-              className="h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2 border border-emerald-400/30 shadow-emerald-950/40"
+              onClick={() => handleOneClickLocationPunch("check_in")}
+              className="h-12 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white text-xs font-bold shadow-md transition flex items-center justify-center gap-2 border border-emerald-400/30 shadow-emerald-950/40 disabled:opacity-60"
             >
-              <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>Face ID Punch In</span>
+              {locatingPunch ? (
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
+              ) : (
+                <MapPin className="w-4 h-4 text-emerald-200" />
+              )}
+              <span>{locatingPunch ? "Verifying Location..." : "One-Click Check In"}</span>
             </button>
           )}
 
@@ -953,19 +1008,6 @@ export default function StaffTodayDashboard() {
           </div>
         </Link>
       </div>
-
-      {/* Face ID Biometric Verification / Registration Modal */}
-      <FaceScanModal
-        isOpen={isFaceScanOpen}
-        onClose={() => setIsFaceScanOpen(false)}
-        actionType={pendingPunchAction}
-        staffName={data?.staff?.name || "Staff"}
-        staffAvatarUrl={data?.staff?.avatar_url || null}
-        enrolledDescriptor={data?.staff?.face_descriptor || null}
-        isFaceEnrolled={Boolean(data?.staff?.face_enrolled)}
-        onEnrolled={handleEnrolled}
-        onVerified={(bioData) => handlePunchWithBio(pendingPunchAction, bioData)}
-      />
 
       {/* Chair Treatment Processing Timer Modal */}
       {nextClient && (

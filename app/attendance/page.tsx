@@ -1342,7 +1342,7 @@ export default function AttendancePage() {
                                       : "Not clocked in today"}
                                   </p>
                                   <p className="text-[11px] text-slate-500">
-                                    {member.check_in_time ? `Punched in: ${member.check_in_time}` : "Awaiting Face ID check-in"}
+                                    {member.check_in_time ? `Punched in: ${member.check_in_time}` : "Awaiting location check-in"}
                                   </p>
                                 </div>
                               )}
