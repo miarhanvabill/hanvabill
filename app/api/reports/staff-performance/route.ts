@@ -1,44 +1,16 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { parseReportDates } from "@/lib/report-dates"
 
 export async function GET(request: Request) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
       const { searchParams } = new URL(request.url)
       const dateRange = searchParams.get("dateRange") || "Last 30 Days"
-      let startDate = searchParams.get("startDate")
-      let endDate = searchParams.get("endDate")
+      const startDateParam = searchParams.get("startDate")
+      const endDateParam = searchParams.get("endDate")
 
-      const now = new Date()
-      const pad = (n: number) => String(n).padStart(2, "0")
-      const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
-      if (!startDate || !endDate) {
-        if (dateRange === "Today") {
-          startDate = fmt(now); endDate = fmt(now);
-        } else if (dateRange === "Yesterday") {
-          const y = new Date(now); y.setDate(y.getDate() - 1);
-          startDate = fmt(y); endDate = fmt(y);
-        } else if (dateRange === "Last 7 Days" || dateRange === "This Week") {
-          const s = new Date(now); s.setDate(s.getDate() - 6);
-          startDate = fmt(s); endDate = fmt(now);
-        } else if (dateRange === "Last 30 Days" || dateRange === "This Month") {
-          const s = new Date(now); s.setDate(s.getDate() - 29);
-          startDate = fmt(s); endDate = fmt(now);
-        } else if (dateRange === "Last 90 Days" || dateRange === "Last 3 Months") {
-          const s = new Date(now); s.setDate(s.getDate() - 89);
-          startDate = fmt(s); endDate = fmt(now);
-        } else if (dateRange === "Last 6 Months") {
-          const s = new Date(now); s.setDate(s.getDate() - 179);
-          startDate = fmt(s); endDate = fmt(now);
-        } else if (dateRange === "Last 12 Months" || dateRange === "This Year") {
-          const s = new Date(now); s.setDate(s.getDate() - 364);
-          startDate = fmt(s); endDate = fmt(now);
-        } else {
-          const s = new Date(now); s.setDate(s.getDate() - 29);
-          startDate = fmt(s); endDate = fmt(now);
-        }
-      }
+      const { startIso: startDate, endIso: endDate } = parseReportDates(dateRange, startDateParam, endDateParam)
 
       // Guarantee required tables exist
       await sql`
@@ -84,23 +56,56 @@ export async function GET(request: Request) {
 
       // CTE query: Isolated aggregations eliminate Cartesian product duplicates
       const staffPerformance = await sql`
-        WITH direct_booking_totals AS (
+        WITH valid_split_rows AS (
+          SELECT
+            scs.staff_id,
+            scs.invoice_id,
+            scs.split_percentage,
+            scs.revenue_amount,
+            i.customer_id
+          FROM staff_commission_splits scs
+          LEFT JOIN invoices i ON scs.invoice_id = i.id AND i.tenant_id = ${tenantId}
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE scs.tenant_id = ${tenantId}
+            AND (i.id IS NULL OR i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+            AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
+        ),
+        split_summary_totals AS (
+          SELECT
+            vsr.staff_id,
+            COUNT(DISTINCT vsr.invoice_id) as split_all_bookings_count,
+            COUNT(*) as split_all_services_count,
+            COUNT(DISTINCT vsr.customer_id) as split_unique_customers,
+            COALESCE(SUM(CASE WHEN vsr.split_percentage >= 100 OR vsr.split_percentage = 0 THEN vsr.revenue_amount ELSE 0 END), 0) as direct_split_revenue,
+            COALESCE(SUM(CASE WHEN vsr.split_percentage > 0 AND vsr.split_percentage < 100 THEN vsr.revenue_amount ELSE 0 END), 0) as multi_split_revenue
+          FROM valid_split_rows vsr
+          GROUP BY vsr.staff_id
+        ),
+        legacy_booking_totals AS (
           SELECT 
             b.staff_id,
-            COUNT(DISTINCT b.id) as direct_bookings_count,
-            COALESCE(SUM(b.total_amount), 0) as direct_revenue,
-            COUNT(DISTINCT b.customer_id) as unique_customers
+            COUNT(DISTINCT b.id) as legacy_bookings_count,
+            COALESCE(SUM(b.total_amount), 0) as legacy_revenue,
+            COUNT(DISTINCT b.customer_id) as legacy_unique_customers
           FROM bookings b
           WHERE b.tenant_id = ${tenantId}
             AND b.booking_date >= ${startDate}
             AND b.booking_date <= ${endDate}
             AND (b.status IS NULL OR b.status != 'cancelled')
+            AND NOT EXISTS (
+              SELECT 1
+              FROM invoices inv
+              JOIN staff_commission_splits scs2 ON scs2.invoice_id = inv.id
+              WHERE inv.booking_id = b.id AND inv.tenant_id = ${tenantId}
+            )
           GROUP BY b.staff_id
         ),
-        direct_booking_services AS (
+        booking_service_durations AS (
           SELECT 
             b.staff_id,
-            COUNT(bs.id) as direct_services_count,
+            COUNT(bs.id) as booking_services_count,
             AVG(COALESCE(srv.duration_minutes, 30)) as avg_service_duration
           FROM bookings b
           JOIN booking_services bs ON b.id = bs.booking_id AND (bs.tenant_id = ${tenantId} OR bs.tenant_id IS NULL)
@@ -111,17 +116,23 @@ export async function GET(request: Request) {
             AND (b.status IS NULL OR b.status != 'cancelled')
           GROUP BY b.staff_id
         ),
-        split_totals AS (
+        legacy_booking_services AS (
           SELECT 
-            scs.staff_id,
-            COALESCE(SUM(scs.revenue_amount), 0) as split_revenue,
-            COUNT(scs.id) as split_services_count,
-            COUNT(DISTINCT scs.invoice_id) as split_bookings_count
-          FROM staff_commission_splits scs
-          WHERE scs.tenant_id = ${tenantId}
-            AND scs.created_at >= ${startDate}::date
-            AND scs.created_at < ${endDate}::date + INTERVAL '1 day'
-          GROUP BY scs.staff_id
+            b.staff_id,
+            COUNT(bs.id) as legacy_services_count
+          FROM bookings b
+          JOIN booking_services bs ON b.id = bs.booking_id AND (bs.tenant_id = ${tenantId} OR bs.tenant_id IS NULL)
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date >= ${startDate}
+            AND b.booking_date <= ${endDate}
+            AND (b.status IS NULL OR b.status != 'cancelled')
+            AND NOT EXISTS (
+              SELECT 1
+              FROM invoices inv
+              JOIN staff_commission_splits scs2 ON scs2.invoice_id = inv.id
+              WHERE inv.booking_id = b.id AND inv.tenant_id = ${tenantId}
+            )
+          GROUP BY b.staff_id
         ),
         review_totals AS (
           SELECT 
@@ -149,42 +160,38 @@ export async function GET(request: Request) {
           s.id,
           s.name,
           COALESCE(s.role, 'Staff Member') as role,
-          COALESCE(dbt.direct_bookings_count, 0) as direct_bookings_count,
-          COALESCE(dbt.direct_revenue, 0) as direct_revenue,
-          COALESCE(dbt.unique_customers, 0) as unique_customers,
-          COALESCE(dbs.direct_services_count, 0) as direct_services_count,
-          COALESCE(dbs.avg_service_duration, 30) as avg_service_duration,
-          COALESCE(spt.split_revenue, 0) as split_revenue,
-          COALESCE(spt.split_services_count, 0) as split_services_count,
-          COALESCE(spt.split_bookings_count, 0) as split_bookings_count,
+          (COALESCE(sst.split_all_bookings_count, 0) + COALESCE(lbt.legacy_bookings_count, 0)) as total_bookings_count,
+          COALESCE(lbt.legacy_bookings_count, 0) as direct_bookings_count,
+          (COALESCE(sst.direct_split_revenue, 0) + COALESCE(lbt.legacy_revenue, 0)) as direct_revenue,
+          COALESCE(sst.multi_split_revenue, 0) as split_revenue,
+          GREATEST(COALESCE(sst.split_unique_customers, 0), COALESCE(lbt.legacy_unique_customers, 0)) as unique_customers,
+          (COALESCE(sst.split_all_services_count, 0) + COALESCE(lbs.legacy_services_count, 0)) as services_completed_count,
+          COALESCE(bsd.avg_service_duration, 30) as avg_service_duration,
           rt.avg_rating,
           COALESCE(rt.review_count, 0) as review_count,
           att.total_logged_days,
           att.attended_days
         FROM staff s
-        LEFT JOIN direct_booking_totals dbt ON s.id = dbt.staff_id
-        LEFT JOIN direct_booking_services dbs ON s.id = dbs.staff_id
-        LEFT JOIN split_totals spt ON s.id = spt.staff_id
+        LEFT JOIN split_summary_totals sst ON s.id = sst.staff_id
+        LEFT JOIN legacy_booking_totals lbt ON s.id = lbt.staff_id
+        LEFT JOIN legacy_booking_services lbs ON s.id = lbs.staff_id
+        LEFT JOIN booking_service_durations bsd ON s.id = bsd.staff_id
         LEFT JOIN review_totals rt ON s.id = rt.staff_id
         LEFT JOIN attendance_totals att ON s.id = att.staff_id
         WHERE s.is_active = true
           AND s.tenant_id = ${tenantId}
-        ORDER BY (COALESCE(dbt.direct_revenue, 0) + COALESCE(spt.split_revenue, 0)) DESC
+        ORDER BY (COALESCE(sst.direct_split_revenue, 0) + COALESCE(sst.multi_split_revenue, 0) + COALESCE(lbt.legacy_revenue, 0)) DESC
       `
 
       const formattedData = staffPerformance.map((staff: any) => {
-        const directBookings = Number(staff.direct_bookings_count) || 0
-        const splitBookings = Number(staff.split_bookings_count) || 0
-        const totalBookings = directBookings > 0 ? directBookings : splitBookings
+        const totalBookings = Number(staff.total_bookings_count) || 0
+        const directBookings = Number(staff.direct_bookings_count) || totalBookings
 
         const directRevenue = Number(staff.direct_revenue) || 0
         const splitRevenue = Number(staff.split_revenue) || 0
-        // Staff total revenue incorporates split revenue for secondary staff members
-        const totalRevenue = directRevenue > 0 ? directRevenue : splitRevenue
+        const totalRevenue = directRevenue + splitRevenue
 
-        const directServices = Number(staff.direct_services_count) || 0
-        const splitServices = Number(staff.split_services_count) || 0
-        const servicesCompleted = directServices > 0 ? directServices : splitServices
+        const servicesCompleted = Number(staff.services_completed_count) || 0
 
         const reviewCount = Number(staff.review_count) || 0
         const avgRating = reviewCount > 0 ? Number(staff.avg_rating) : null

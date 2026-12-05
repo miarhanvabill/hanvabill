@@ -11,28 +11,54 @@ export async function GET(request: Request) {
       const endDateParam = searchParams.get("endDate")
 
       const { startIso, endIso } = parseReportDates(range, startDateParam, endDateParam)
-      const formattedStart = `${startIso} 00:00:00`
-      const formattedEnd = `${endIso} 23:59:59`
 
       const data = await sql`
+        WITH split_sales AS (
+          SELECT
+            scs.staff_id,
+            COUNT(DISTINCT scs.invoice_id) as split_bookings_count,
+            COALESCE(SUM(scs.revenue_amount), 0) as split_revenue
+          FROM staff_commission_splits scs
+          LEFT JOIN invoices i ON scs.invoice_id = i.id AND i.tenant_id = ${tenantId}
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE scs.tenant_id = ${tenantId}
+            AND (i.id IS NULL OR i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+          GROUP BY scs.staff_id
+        ),
+        legacy_booking_sales AS (
+          SELECT
+            b.staff_id,
+            COUNT(DISTINCT b.id) as legacy_bookings_count,
+            COALESCE(SUM(b.total_amount), 0) as legacy_revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
+            AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1
+              FROM invoices inv
+              JOIN staff_commission_splits scs2 ON scs2.invoice_id = inv.id
+              WHERE inv.booking_id = b.id AND inv.tenant_id = ${tenantId}
+            )
+          GROUP BY b.staff_id
+        )
         SELECT 
           s.id,
           s.name,
           s.role,
           cp.commission_type,
           cp.base_rate,
-          COUNT(DISTINCT i.id) as bookings_count,
-          COALESCE(SUM(i.amount), 0) as total_revenue
+          (COALESCE(ss.split_bookings_count, 0) + COALESCE(lbs.legacy_bookings_count, 0)) as bookings_count,
+          (COALESCE(ss.split_revenue, 0) + COALESCE(lbs.legacy_revenue, 0)) as total_revenue
         FROM staff s
         LEFT JOIN commission_profiles cp ON s.commission_profile_id = cp.id
-        LEFT JOIN bookings b ON b.staff_id = s.id AND b.tenant_id = ${tenantId}
-        LEFT JOIN invoices i ON i.booking_id = b.id 
-          AND i.tenant_id = ${tenantId} 
-          AND i.status = 'paid'
-          AND i.created_at >= ${formattedStart} 
-          AND i.created_at <= ${formattedEnd}
+        LEFT JOIN split_sales ss ON ss.staff_id = s.id
+        LEFT JOIN legacy_booking_sales lbs ON lbs.staff_id = s.id
         WHERE s.tenant_id = ${tenantId} AND s.is_active = true
-        GROUP BY s.id, s.name, s.role, cp.commission_type, cp.base_rate
       `
 
       let totalRevenue = 0

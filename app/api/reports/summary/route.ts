@@ -12,24 +12,46 @@ export async function GET(request: Request) {
 
       const { startIso, endIso } = parseReportDates(dateRange, startDateParam, endDateParam)
 
-      // Get bookings & revenue data
-      const bookingData = await sql`
-        SELECT 
-          COUNT(*) as total_bookings,
-          COUNT(CASE WHEN status = 'completed' THEN 1 END) as completed_bookings,
-          COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_bookings,
-          COALESCE(SUM(CASE WHEN status IN ('completed', 'confirmed') THEN total_amount ELSE 0 END), 0) as total_revenue
-        FROM bookings 
-        WHERE booking_date >= ${startIso}
-          AND booking_date <= ${endIso}
-          AND tenant_id = ${tenantId}
-      `
+      // Get bookings & unified revenue data (invoices + invoice-less bookings)
+      const [bookingData, invoiceRevenueData, fallbackBookingRevenueData] = await Promise.all([
+        sql`
+          SELECT 
+            COUNT(*) as total_bookings,
+            COUNT(CASE WHEN status = 'completed' THEN 1 END) as completed_bookings,
+            COUNT(CASE WHEN status = 'cancelled' THEN 1 END) as cancelled_bookings
+          FROM bookings 
+          WHERE booking_date >= ${startIso}
+            AND booking_date <= ${endIso}
+            AND tenant_id = ${tenantId}
+        `,
+        sql`
+          SELECT COALESCE(SUM(i.amount), 0) as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+        `.catch(() => [{ revenue: 0 }]),
+        sql`
+          SELECT COALESCE(SUM(b.total_amount), 0) as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
+            AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
+        `.catch(() => [{ revenue: 0 }]),
+      ])
 
       // Get customer data
       const customerData = await sql`
         SELECT 
           COUNT(*) as total_customers,
-          COUNT(CASE WHEN created_at >= ${startIso + ' 00:00:00'} AND created_at <= ${endIso + ' 23:59:59'} THEN 1 END) as new_customers
+          COUNT(CASE WHEN (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date THEN 1 END) as new_customers
         FROM customers
         WHERE tenant_id = ${tenantId}
       `
@@ -79,7 +101,7 @@ export async function GET(request: Request) {
       `.catch(() => [{ total_expenses: 0 }]);
 
       // Calculations
-      const revenue = Number(bookingData[0]?.total_revenue) || 0;
+      const revenue = (Number(invoiceRevenueData[0]?.revenue) || 0) + (Number(fallbackBookingRevenueData[0]?.revenue) || 0);
       const totalBookings = Number(bookingData[0]?.total_bookings) || 0;
       const completedBookings = Number(bookingData[0]?.completed_bookings) || 0;
       const cancelledBookings = Number(bookingData[0]?.cancelled_bookings) || 0;

@@ -2,90 +2,152 @@
 "use server"
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export async function getDashboardStats() {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const today = new Date().toISOString().split("T")[0]
-      const currentMonth = new Date().getMonth() + 1
-      const currentYear = new Date().getFullYear()
+      const istToday = getISTDateParts()
+      const today = istToday.iso
+      const currentMonth = istToday.month
+      const currentYear = istToday.year
       const lastMonth = currentMonth === 1 ? 12 : currentMonth - 1
       const lastMonthYear = currentMonth === 1 ? currentYear - 1 : currentYear
+      const pad = (n: number) => String(n).padStart(2, "0")
+      const currentMonthStart = `${currentYear}-${pad(currentMonth)}-01`
+      const lastMonthStart = `${lastMonthYear}-${pad(lastMonth)}-01`
+      const lastMonthEndDay = new Date(Date.UTC(lastMonthYear, lastMonth, 0)).getUTCDate()
+      const lastMonthEnd = `${lastMonthYear}-${pad(lastMonth)}-${pad(lastMonthEndDay)}`
 
-      // Today's stats with proper error handling
-      const [todayRevenue, todayBookings, todayCustomers, todayServices] = await Promise.all([
+      // Today's stats with proper error handling (invoices + invoice-less bookings in IST)
+      const [todayInvoiceRevenue, todayFallbackBookingRevenue, todayBookings, todayCustomers, todayServices] = await Promise.all([
         sql`
-          SELECT COALESCE(SUM(total_amount), 0) as revenue 
-          FROM bookings 
-          WHERE DATE(created_at) = ${today} 
-          AND status IN ('completed', 'confirmed')
-          AND tenant_id = ${tenantId}
+          SELECT COALESCE(SUM(i.amount), 0) as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
+        `.catch(() => [{ revenue: 0 }]),
+
+        sql`
+          SELECT COALESCE(SUM(b.total_amount), 0) as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date = ${today}
+            AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
         `.catch(() => [{ revenue: 0 }]),
 
         sql`
           SELECT COUNT(*) as count 
           FROM bookings 
-          WHERE DATE(created_at) = ${today}
-          AND tenant_id = ${tenantId}
+          WHERE (booking_date = ${today} OR (booking_date IS NULL AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
+            AND (status IS NULL OR status != 'cancelled')
+            AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
 
         sql`
           SELECT COUNT(*) as count 
           FROM customers 
-          WHERE DATE(created_at) = ${today}
-          AND tenant_id = ${tenantId}
+          WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
+            AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
 
         sql`
           SELECT COUNT(DISTINCT service_id) as count 
           FROM booking_services bs
           JOIN bookings b ON bs.booking_id = b.id
-          WHERE DATE(b.created_at) = ${today}
-          AND b.tenant_id = ${tenantId}
+          WHERE (b.booking_date = ${today} OR (b.booking_date IS NULL AND (b.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
+            AND (b.status IS NULL OR b.status != 'cancelled')
+            AND b.tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
       ])
 
       // This month's stats
-      const [monthRevenue, monthBookings, monthCustomers] = await Promise.all([
+      const [monthInvoiceRevenue, monthFallbackBookingRevenue, monthBookings, monthCustomers] = await Promise.all([
         sql`
-          SELECT COALESCE(SUM(total_amount), 0) as revenue 
-          FROM bookings 
-          WHERE EXTRACT(MONTH FROM created_at) = ${currentMonth} 
-          AND EXTRACT(YEAR FROM created_at) = ${currentYear}
-          AND status IN ('completed', 'confirmed')
-          AND tenant_id = ${tenantId}
+          SELECT COALESCE(SUM(i.amount), 0) as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
+        `.catch(() => [{ revenue: 0 }]),
+
+        sql`
+          SELECT COALESCE(SUM(b.total_amount), 0) as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date >= ${currentMonthStart}
+            AND b.booking_date <= ${today}
+            AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
         `.catch(() => [{ revenue: 0 }]),
 
         sql`
           SELECT COUNT(*) as count 
           FROM bookings 
-          WHERE EXTRACT(MONTH FROM created_at) = ${currentMonth} 
-          AND EXTRACT(YEAR FROM created_at) = ${currentYear}
-          AND tenant_id = ${tenantId}
+          WHERE (
+              (booking_date >= ${currentMonthStart} AND booking_date <= ${today})
+              OR (booking_date IS NULL AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date)
+            )
+            AND (status IS NULL OR status != 'cancelled')
+            AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
 
         sql`
           SELECT COUNT(*) as count 
           FROM customers 
-          WHERE EXTRACT(MONTH FROM created_at) = ${currentMonth} 
-          AND EXTRACT(YEAR FROM created_at) = ${currentYear}
-          AND tenant_id = ${tenantId}
+          WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
+            AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
+            AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
       ])
 
       // Last month's revenue for growth calculation
-      const lastMonthRevenue = await sql`
-        SELECT COALESCE(SUM(total_amount), 0) as revenue 
-        FROM bookings 
-        WHERE EXTRACT(MONTH FROM created_at) = ${lastMonth} 
-        AND EXTRACT(YEAR FROM created_at) = ${lastMonthYear}
-        AND status IN ('completed', 'confirmed')
-        AND tenant_id = ${tenantId}
-      `.catch(() => [{ revenue: 0 }])
+      const [lastMonthInvoiceRevenue, lastMonthFallbackRevenue] = await Promise.all([
+        sql`
+          SELECT COALESCE(SUM(i.amount), 0) as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${lastMonthStart}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${lastMonthEnd}::date
+        `.catch(() => [{ revenue: 0 }]),
+
+        sql`
+          SELECT COALESCE(SUM(b.total_amount), 0) as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date >= ${lastMonthStart}
+            AND b.booking_date <= ${lastMonthEnd}
+            AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
+        `.catch(() => [{ revenue: 0 }]),
+      ])
 
       // Calculate growth percentage
-      const currentMonthRev = Number(monthRevenue[0]?.revenue) || 0
-      const lastMonthRev = Number(lastMonthRevenue[0]?.revenue) || 0
+      const todayTotalRev =
+        (Number(todayInvoiceRevenue[0]?.revenue) || 0) +
+        (Number(todayFallbackBookingRevenue[0]?.revenue) || 0)
+      const currentMonthRev =
+        (Number(monthInvoiceRevenue[0]?.revenue) || 0) +
+        (Number(monthFallbackBookingRevenue[0]?.revenue) || 0)
+      const lastMonthRev =
+        (Number(lastMonthInvoiceRevenue[0]?.revenue) || 0) +
+        (Number(lastMonthFallbackRevenue[0]?.revenue) || 0)
       const growth = lastMonthRev > 0 ? ((currentMonthRev - lastMonthRev) / lastMonthRev) * 100 : 0
 
       // Recent bookings
@@ -125,7 +187,7 @@ export async function getDashboardStats() {
 
       return {
         today: {
-          revenue: Number(todayRevenue[0]?.revenue) || 0,
+          revenue: todayTotalRev,
           bookings: Number(todayBookings[0]?.count) || 0,
           customers: Number(todayCustomers[0]?.count) || 0,
           services: Number(todayServices[0]?.count) || 0,

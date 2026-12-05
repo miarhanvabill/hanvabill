@@ -13,19 +13,39 @@ export async function GET(request: NextRequest) {
       const { startIso, endIso } = parseReportDates(dateRange, startDateParam, endDateParam)
       
       const dailyRevenue = await sql`
+        WITH unified_entries AS (
+          SELECT
+            (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date as sale_date,
+            i.amount as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+          UNION ALL
+          SELECT
+            b.booking_date::date as sale_date,
+            b.total_amount as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.status IN ('completed', 'confirmed')
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
+        )
         SELECT 
-          TO_CHAR(booking_date::TIMESTAMP, 'YYYY-MM-DD') as date,
-          COUNT(id) as bookingCount,
-          COALESCE(SUM(total_amount), 0) as revenue,
+          TO_CHAR(sale_date, 'YYYY-MM-DD') as date,
+          COUNT(*) as bookingCount,
+          COALESCE(SUM(revenue), 0) as revenue,
           0 as tips,
           0 as totalOutstanding,
           0 as collectedOutstanding
-        FROM bookings
-        WHERE tenant_id = ${tenantId}
-          AND status = 'completed'
-          AND booking_date >= ${startIso}
-          AND booking_date <= ${endIso}
-        GROUP BY TO_CHAR(booking_date::TIMESTAMP, 'YYYY-MM-DD')
+        FROM unified_entries
+        GROUP BY sale_date
         ORDER BY date DESC
       `
       

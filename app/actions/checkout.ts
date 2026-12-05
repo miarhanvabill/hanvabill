@@ -483,9 +483,16 @@ export async function finalizeCheckout(
         })
       }
 
-      // Generate invoice number
+      // Generate invoice number & IST date
       const invoiceNumber = `INV-${Date.now()}-${Math.floor(Math.random() * 9000 + 1000)}`
-      const invoiceDate = input.invoice_date || new Date().toISOString().split("T")[0]
+      const invDateIST = new Date().toLocaleString("en-US", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+      const [invM, invD, invY] = invDateIST.split("/")
+      const invoiceDate = input.invoice_date || `${invY}-${invM}-${invD}`
       const dueDate = input.due_date || invoiceDate
 
       const productItems = input.items.filter((item) => item.type === "product")
@@ -568,7 +575,7 @@ export async function finalizeCheckout(
         const rows = await sql`
           INSERT INTO invoices (
             invoice_number, customer_id, booking_id, amount, subtotal, discount_amount, gst_amount,
-            payment_method, service_details, product_details, invoice_date, due_date,
+            payment_method, status, service_details, product_details, invoice_date, due_date,
             notes, tenant_id, share_token, idempotency_key, created_at, updated_at
           ) VALUES (
             ${invoiceNumber},
@@ -579,6 +586,7 @@ export async function finalizeCheckout(
             ${couponDiscount},
             ${gstAmount},
             ${input.payment_method},
+            'paid',
             ${JSON.stringify([...serviceItems, ...packageItems, ...membershipItems])},
             ${JSON.stringify(productItems)},
             ${invoiceDate},
@@ -605,7 +613,7 @@ export async function finalizeCheckout(
         const rows = await sql`
           INSERT INTO invoices (
             invoice_number, customer_id, booking_id, amount, subtotal, discount_amount, gst_amount,
-            payment_method, service_details, product_details, invoice_date, due_date,
+            payment_method, status, service_details, product_details, invoice_date, due_date,
             notes, tenant_id, share_token, created_at, updated_at
           ) VALUES (
             ${invoiceNumber},
@@ -616,6 +624,7 @@ export async function finalizeCheckout(
             ${couponDiscount},
             ${gstAmount},
             ${input.payment_method},
+            'paid',
             ${JSON.stringify([...serviceItems, ...packageItems, ...membershipItems])},
             ${JSON.stringify(productItems)},
             ${invoiceDate},

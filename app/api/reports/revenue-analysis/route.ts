@@ -12,26 +12,41 @@ export async function GET(request: Request) {
 
       const { startIso, endIso, days } = parseReportDates(dateRange, startDateParam, endDateParam)
 
-      // Get total revenue and growth
+      // Get total revenue and growth (unified invoices + invoice-less bookings in IST)
       const revenueOverview = await sql`
-        WITH period_revenue AS (
-          SELECT COALESCE(SUM(total_amount), 0) as current_revenue
-          FROM bookings 
-          WHERE status = 'completed'
-            AND tenant_id = ${tenantId}
-            AND DATE(created_at) >= ${startIso}
-            AND DATE(created_at) <= ${endIso}
+        WITH unified_entries AS (
+          SELECT
+            (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date as day,
+            i.amount as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+          UNION ALL
+          SELECT
+            b.booking_date::date as day,
+            b.total_amount as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.status IN ('completed', 'confirmed')
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
+        ),
+        period_revenue AS (
+          SELECT COALESCE(SUM(revenue), 0) as current_revenue FROM unified_entries
         ),
         daily_avg AS (
           SELECT COALESCE(AVG(daily_revenue), 0) as avg_daily
           FROM (
-            SELECT DATE(created_at) as day, SUM(total_amount) as daily_revenue
-            FROM bookings 
-            WHERE status = 'completed'
-              AND tenant_id = ${tenantId}
-              AND DATE(created_at) >= ${startIso}
-              AND DATE(created_at) <= ${endIso}
-            GROUP BY DATE(created_at)
+            SELECT day, SUM(revenue) as daily_revenue
+            FROM unified_entries
+            GROUP BY day
           ) daily_totals
         )
         SELECT 
@@ -47,10 +62,10 @@ export async function GET(request: Request) {
           SELECT COALESCE(SUM(bs.price), 0) as total
           FROM booking_services bs
           JOIN bookings b ON bs.booking_id = b.id
-          WHERE b.status = 'completed'
+          WHERE b.status IN ('completed', 'confirmed')
             AND b.tenant_id = ${tenantId}
-            AND DATE(b.created_at) >= ${startIso}
-            AND DATE(b.created_at) <= ${endIso}
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
         )
         SELECT 
           s.name as service_name,
@@ -64,57 +79,91 @@ export async function GET(request: Request) {
         LEFT JOIN booking_services bs ON s.id = bs.service_id
         LEFT JOIN bookings b ON bs.booking_id = b.id
         CROSS JOIN total_revenue tr
-        WHERE b.status = 'completed'
+        WHERE b.status IN ('completed', 'confirmed')
           AND b.tenant_id = ${tenantId}
           AND s.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startIso}
-          AND DATE(b.created_at) <= ${endIso}
+          AND b.booking_date >= ${startIso}
+          AND b.booking_date <= ${endIso}
         GROUP BY s.id, s.name, tr.total
         ORDER BY revenue DESC
         LIMIT 10
       `
 
-      // Get revenue by payment method
+      // Get revenue by payment method (unified invoices + invoice-less bookings)
       const revenueByPayment = await sql`
-        WITH total_revenue AS (
-          SELECT COALESCE(SUM(total_amount), 0) as total
-          FROM bookings 
-          WHERE status = 'completed'
-            AND tenant_id = ${tenantId}
-            AND DATE(created_at) >= ${startIso}
-            AND DATE(created_at) <= ${endIso}
+        WITH payment_entries AS (
+          SELECT
+            COALESCE(i.payment_method, 'cash') as payment_method,
+            i.amount as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+          UNION ALL
+          SELECT
+            COALESCE(b.payment_method, 'cash') as payment_method,
+            b.total_amount as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.status IN ('completed', 'confirmed')
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
+        ),
+        total_revenue AS (
+          SELECT COALESCE(SUM(revenue), 0) as total FROM payment_entries
         )
         SELECT 
-          COALESCE(payment_method, 'cash') as method,
-          COALESCE(SUM(total_amount), 0) as amount,
+          payment_method as method,
+          COALESCE(SUM(revenue), 0) as amount,
           CASE 
             WHEN tr.total > 0 THEN 
-              ROUND((COALESCE(SUM(total_amount), 0) / tr.total * 100)::numeric, 2)
+              ROUND((COALESCE(SUM(revenue), 0) / tr.total * 100)::numeric, 2)
             ELSE 0 
           END as percentage
-        FROM bookings b
+        FROM payment_entries pe
         CROSS JOIN total_revenue tr
-        WHERE b.status = 'completed'
-          AND b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startIso}
-          AND DATE(b.created_at) <= ${endIso}
         GROUP BY payment_method, tr.total
         ORDER BY amount DESC
       `
 
-      // Get top revenue customers
+      // Get top revenue customers (unified invoices + invoice-less bookings)
       const topCustomers = await sql`
+        WITH customer_entries AS (
+          SELECT
+            i.customer_id,
+            i.amount as revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND (i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+          UNION ALL
+          SELECT
+            b.customer_id,
+            b.total_amount as revenue
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND b.status IN ('completed', 'confirmed')
+            AND b.booking_date >= ${startIso}
+            AND b.booking_date <= ${endIso}
+            AND NOT EXISTS (
+              SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
+            )
+        )
         SELECT 
-          c.full_name,
-          COALESCE(SUM(b.total_amount), 0) as total_spent,
-          COUNT(b.id) as visits
-        FROM customers c
-        LEFT JOIN bookings b ON c.id = b.customer_id
-        WHERE b.status = 'completed'
-          AND c.tenant_id = ${tenantId}
-          AND b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startIso}
-          AND DATE(b.created_at) <= ${endIso}
+          c.full_name as name,
+          COALESCE(SUM(ce.revenue), 0) as total_spent,
+          COUNT(*) as visits
+        FROM customer_entries ce
+        JOIN customers c ON c.id = ce.customer_id AND c.tenant_id = ${tenantId}
         GROUP BY c.id, c.full_name
         ORDER BY total_spent DESC
         LIMIT 10

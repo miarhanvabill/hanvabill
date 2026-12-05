@@ -636,9 +636,13 @@ export async function getStaffCommissionSplits(
           scs.created_at
         FROM staff_commission_splits scs
         JOIN staff st ON scs.staff_id = st.id AND st.tenant_id = ${tenantId}
+        LEFT JOIN invoices i ON scs.invoice_id = i.id AND i.tenant_id = ${tenantId}
         WHERE scs.tenant_id = ${tenantId}
-          AND (${startDate ?? null}::date IS NULL OR scs.created_at >= ${startDate ?? null}::date)
-          AND (${endDate ?? null}::date IS NULL OR scs.created_at < ${endDate ?? null}::date + INTERVAL '1 day')
+          AND scs.split_percentage > 0
+          AND scs.split_percentage < 100
+          AND (i.id IS NULL OR i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+          AND (${startDate ?? null}::date IS NULL OR (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate ?? null}::date)
+          AND (${endDate ?? null}::date IS NULL OR (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate ?? null}::date)
         ORDER BY scs.created_at DESC
         LIMIT 200
       `

@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { ReportDateSelector } from "@/components/reports/report-date-selector"
-import { getDefaultCustomDates } from "@/lib/report-dates"
+import { getDefaultCustomDates, parseReportDates } from "@/lib/report-dates"
 import { downloadCSV } from "@/lib/utils"
 import { Download, ArrowLeft, Star, Users } from "lucide-react"
 import Link from "next/link"
@@ -31,42 +31,8 @@ interface StaffPerformanceData {
 
 // ── Split-revenue helpers ────────────────────────────────────────────────
 function dateRangeToDates(range: string, customStart?: string, customEnd?: string): { startDate?: string; endDate?: string } {
-  if (range === "Custom" && customStart && customEnd) {
-    return { startDate: customStart, endDate: customEnd }
-  }
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, "0")
-  const fmt = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-
-  switch (range) {
-    case "Today":
-      return { startDate: fmt(now), endDate: fmt(now) }
-    case "Yesterday": {
-      const y = new Date(now); y.setDate(y.getDate() - 1)
-      return { startDate: fmt(y), endDate: fmt(y) }
-    }
-    case "Last 7 Days": {
-      const s = new Date(now); s.setDate(s.getDate() - 6)
-      return { startDate: fmt(s), endDate: fmt(now) }
-    }
-    case "Last 30 Days": {
-      const s = new Date(now); s.setDate(s.getDate() - 29)
-      return { startDate: fmt(s), endDate: fmt(now) }
-    }
-    case "Last 3 Months": {
-      const s = new Date(now); s.setMonth(s.getMonth() - 3)
-      return { startDate: fmt(s), endDate: fmt(now) }
-    }
-    case "Last 6 Months": {
-      const s = new Date(now); s.setMonth(s.getMonth() - 6)
-      return { startDate: fmt(s), endDate: fmt(now) }
-    }
-    case "This Year": {
-      return { startDate: `${now.getFullYear()}-01-01`, endDate: fmt(now) }
-    }
-    default:
-      return {}
-  }
+  const { startIso, endIso } = parseReportDates(range, customStart, customEnd)
+  return { startDate: startIso, endDate: endIso }
 }
 
 export default function StaffPerformancePage() {

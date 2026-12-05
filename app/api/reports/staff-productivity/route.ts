@@ -33,7 +33,23 @@ export async function GET(request: Request) {
       `
 
       const staffProductivity = await sql`
-        WITH staff_bookings AS (
+        WITH split_sales AS (
+          SELECT
+            scs.staff_id,
+            COUNT(DISTINCT scs.invoice_id) as bookings_count,
+            COUNT(*) as items_count,
+            COALESCE(SUM(scs.revenue_amount), 0) as revenue_generated
+          FROM staff_commission_splits scs
+          LEFT JOIN invoices i ON scs.invoice_id = i.id AND i.tenant_id = ${tenantId}
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE scs.tenant_id = ${tenantId}
+            AND (i.id IS NULL OR i.status IS NULL OR LOWER(i.status) NOT IN ('cancelled', 'void', 'refunded'))
+            AND (b.id IS NULL OR b.status IS NULL OR b.status != 'cancelled')
+            AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+          GROUP BY scs.staff_id
+        ),
+        legacy_bookings AS (
           SELECT 
             b.staff_id,
             COUNT(DISTINCT b.id) as bookings_count,
@@ -43,9 +59,15 @@ export async function GET(request: Request) {
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
             AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1
+              FROM invoices inv
+              JOIN staff_commission_splits scs2 ON scs2.invoice_id = inv.id
+              WHERE inv.booking_id = b.id AND inv.tenant_id = ${tenantId}
+            )
           GROUP BY b.staff_id
         ),
-        staff_services AS (
+        legacy_services AS (
           SELECT 
             b.staff_id,
             COUNT(bs.id) as services_completed
@@ -55,7 +77,25 @@ export async function GET(request: Request) {
             AND b.booking_date >= ${startIso}
             AND b.booking_date <= ${endIso}
             AND b.status IN ('completed', 'confirmed')
+            AND NOT EXISTS (
+              SELECT 1
+              FROM invoices inv
+              JOIN staff_commission_splits scs2 ON scs2.invoice_id = inv.id
+              WHERE inv.booking_id = b.id AND inv.tenant_id = ${tenantId}
+            )
           GROUP BY b.staff_id
+        ),
+        staff_totals AS (
+          SELECT
+            s.id as staff_id,
+            (COALESCE(sp.bookings_count, 0) + COALESCE(lb.bookings_count, 0)) as bookings_count,
+            (COALESCE(sp.items_count, 0) + COALESCE(ls.services_completed, 0)) as services_completed,
+            (COALESCE(sp.revenue_generated, 0) + COALESCE(lb.revenue_generated, 0)) as revenue_generated
+          FROM staff s
+          LEFT JOIN split_sales sp ON s.id = sp.staff_id
+          LEFT JOIN legacy_bookings lb ON s.id = lb.staff_id
+          LEFT JOIN legacy_services ls ON s.id = ls.staff_id
+          WHERE s.tenant_id = ${tenantId}
         ),
         staff_ratings AS (
           SELECT 
@@ -92,27 +132,26 @@ export async function GET(request: Request) {
           COALESCE(s.role, 'Staff Member') as role,
           COALESCE(
             NULLIF(sh.logged_hours, 0),
-            GREATEST(COALESCE(sb.bookings_count, 0) * 4, 30)
+            GREATEST(COALESCE(st.bookings_count, 0) * 4, 30)
           ) as hours_worked,
-          COALESCE(ss.services_completed, 0) as services_completed,
+          COALESCE(st.services_completed, 0) as services_completed,
           CASE 
-            WHEN COALESCE(sb.bookings_count, 0) > 0 THEN 
-              LEAST(100, ROUND(COALESCE(ss.services_completed, 0) * 100.0 / GREATEST(sb.bookings_count, 1)))
+            WHEN COALESCE(st.bookings_count, 0) > 0 THEN 
+              LEAST(100, ROUND(COALESCE(st.services_completed, 0) * 100.0 / GREATEST(st.bookings_count, 1)))
             ELSE 85 
           END as efficiency_rate,
           COALESCE(sr.customer_rating, 5.0) as customer_rating,
-          COALESCE(sb.revenue_generated, 0) as revenue_generated,
+          COALESCE(st.revenue_generated, 0) as revenue_generated,
           CASE 
-            WHEN COALESCE(ss.services_completed, 0) > 0 THEN
+            WHEN COALESCE(st.services_completed, 0) > 0 THEN
               LEAST(100, (
                 (COALESCE(sr.customer_rating, 5.0) * 10) + 
-                (COALESCE(ss.services_completed, 0) * 2) + 40
+                (COALESCE(st.services_completed, 0) * 2) + 40
               ))
             ELSE 80
           END as productivity_score
         FROM staff s
-        LEFT JOIN staff_bookings sb ON s.id = sb.staff_id
-        LEFT JOIN staff_services ss ON s.id = ss.staff_id
+        LEFT JOIN staff_totals st ON s.id = st.staff_id
         LEFT JOIN staff_ratings sr ON s.id = sr.staff_id
         LEFT JOIN staff_hours sh ON s.id = sh.staff_id
         WHERE s.is_active = true
