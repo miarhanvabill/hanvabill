@@ -1,6 +1,7 @@
 "use server"
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export interface AnalyticsData {
   totalRevenue: number
@@ -70,39 +71,34 @@ export async function getBusinessAnalytics(dateRange: string): Promise<Analytics
     let prevIso: string
     let days: number
 
-    const now = new Date()
+    const today = getISTDateParts()
+    const pad = (n: number) => String(n).padStart(2, "0")
+    const fmtUTC = (d: Date) =>
+      `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`
+    const baseUTC = new Date(Date.UTC(today.year, today.month - 1, today.day))
 
     if (dateRange === "today") {
       days = 1
-      startIso = now.toISOString().split("T")[0]
+      startIso = today.iso
       endIso = startIso
-      
-      const yesterday = new Date(now)
-      yesterday.setDate(now.getDate() - 1)
-      prevIso = yesterday.toISOString().split("T")[0]
+      prevIso = getISTDateParts(-1).iso
     } else if (dateRange === "yesterday") {
       days = 1
-      const yesterday = new Date(now)
-      yesterday.setDate(yesterday.getDate() - 1)
-      startIso = yesterday.toISOString().split("T")[0]
+      startIso = getISTDateParts(-1).iso
       endIso = startIso
-      
-      const dayBefore = new Date(yesterday)
-      dayBefore.setDate(yesterday.getDate() - 1)
-      prevIso = dayBefore.toISOString().split("T")[0]
+      prevIso = getISTDateParts(-2).iso
     } else {
       days = Number.parseInt(dateRange.toString(), 10)
       if (isNaN(days)) days = 30 // fallback
       
-      const endDate = new Date()
-      const startDate = new Date()
-      startDate.setDate(endDate.getDate() - days)
-      startIso = startDate.toISOString().split("T")[0]
-      endIso = endDate.toISOString().split("T")[0]
+      const startDate = new Date(baseUTC)
+      startDate.setUTCDate(startDate.getUTCDate() - days)
+      startIso = fmtUTC(startDate)
+      endIso = today.iso
       
       const prevStart = new Date(startDate)
-      prevStart.setDate(prevStart.getDate() - days)
-      prevIso = prevStart.toISOString().split("T")[0]
+      prevStart.setUTCDate(prevStart.getUTCDate() - days)
+      prevIso = fmtUTC(prevStart)
     }
 
     const fallbackData: AnalyticsData = {
@@ -302,7 +298,7 @@ export async function getBusinessAnalytics(dateRange: string): Promise<Analytics
           JOIN membership_plans mp ON cm.membership_plan_id = mp.id AND mp.tenant_id = ${tenantId}
           WHERE cm.tenant_id = ${tenantId}
             AND cm.status = 'active'
-            AND (cm.end_date IS NULL OR cm.end_date >= CURRENT_DATE)
+            AND (cm.end_date IS NULL OR cm.end_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
         `
         monthlyRecurringRevenue = Number.parseFloat(membershipMrrResult[0]?.mrr || 0)
       } catch (err) {

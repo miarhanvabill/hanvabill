@@ -122,7 +122,8 @@ export async function assignPackageToCustomer(params: {
       const remainingServices = totalServices
 
       const days = params.validityDays || pkgDetails.validity_days || 30
-      const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
+      const { getISTDateParts } = await import("@/lib/report-dates")
+      const expiresAt = getISTDateParts(Number(days)).iso
 
       const result = await sql`
         INSERT INTO customer_packages (
@@ -243,7 +244,7 @@ export async function deductBookingPackageSessions(
         WHERE customer_id = ${customerId} 
           AND tenant_id = ${tenantId}
           AND is_active = true
-          AND (expires_at IS NULL OR expires_at >= CURRENT_DATE)
+          AND (expires_at IS NULL OR expires_at >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
         ORDER BY expires_at ASC NULLS LAST, created_at ASC
       `.catch(() => [])
 

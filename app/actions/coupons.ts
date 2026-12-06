@@ -75,8 +75,8 @@ export async function getAvailableCoupons(): Promise<Coupon[]> {
       FROM coupons
       WHERE tenant_id = ${tenantId}
         AND is_active = true
-        AND valid_from <= CURRENT_DATE
-        AND valid_until >= CURRENT_DATE
+        AND valid_from <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
+        AND valid_until >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         AND (usage_limit IS NULL OR used_count < usage_limit)
       ORDER BY discount_value DESC
     `
@@ -309,12 +309,13 @@ export async function createCoupon(
       ? Number(couponData.max_discount)
       : null;
 
-    const todayStr = new Date().toISOString().split("T")[0];
+    const { getISTDateParts } = await import("@/lib/report-dates");
+    const todayStr = getISTDateParts().iso;
     const validFrom = (couponData.valid_from && typeof couponData.valid_from === "string" && couponData.valid_from.trim())
       ? couponData.valid_from.trim().split("T")[0]
       : todayStr;
 
-    const defaultUntil = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+    const defaultUntil = getISTDateParts(365).iso;
     const validUntil = (couponData.valid_until && typeof couponData.valid_until === "string" && couponData.valid_until.trim())
       ? couponData.valid_until.trim().split("T")[0]
       : defaultUntil;

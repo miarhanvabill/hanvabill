@@ -31,8 +31,8 @@ export async function GET(request: Request) {
             ia.quantity as new_quantity
           FROM inventory_adjustments ia
           LEFT JOIN inventory i ON ia.product_id = i.id AND i.tenant_id = ${tenantId}
-          WHERE DATE(ia.created_at) >= ${startIso}
-          AND DATE(ia.created_at) <= ${endIso}
+          WHERE ((ia.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+          AND ((ia.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
           AND ia.adjustment_type = ${type}
           AND ia.tenant_id = ${tenantId}
           ORDER BY ia.created_at DESC
@@ -54,8 +54,8 @@ export async function GET(request: Request) {
             ia.quantity as new_quantity
           FROM inventory_adjustments ia
           LEFT JOIN inventory i ON ia.product_id = i.id AND i.tenant_id = ${tenantId}
-          WHERE DATE(ia.created_at) >= ${startIso}
-          AND DATE(ia.created_at) <= ${endIso}
+          WHERE ((ia.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+          AND ((ia.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
           AND ia.tenant_id = ${tenantId}
           ORDER BY ia.created_at DESC
         `

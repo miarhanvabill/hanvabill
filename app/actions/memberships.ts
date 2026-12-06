@@ -564,7 +564,7 @@ export async function verifyMembershipData(): Promise<{
         SELECT COUNT(*) as count
         FROM customer_memberships
         WHERE tenant_id = ${tenantId}
-        AND status = 'active' AND end_date < CURRENT_DATE
+        AND status = 'active' AND end_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `
       const expiredActiveRows = expiredActiveResult.rows || expiredActiveResult
       const expiredActiveCount = Number(expiredActiveRows[0]?.count) || 0
@@ -607,7 +607,7 @@ export async function expireOutdatedMemberships(): Promise<{ expiredCount: numbe
         SET status = 'expired', updated_at = CURRENT_TIMESTAMP
         WHERE tenant_id = ${tenantId} 
           AND status = 'active' 
-          AND end_date < CURRENT_DATE
+          AND end_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         RETURNING id
       `
       return { expiredCount: (result.rows || result).length }
@@ -628,7 +628,7 @@ export async function getActiveCustomerMembership(customerId: number): Promise<a
         WHERE tenant_id = ${tenantId} 
           AND customer_id = ${customerId}
           AND status = 'active' 
-          AND end_date < CURRENT_DATE
+          AND end_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `.catch(() => {})
 
       // Ensure both columns exist for full backwards & forwards compatibility
@@ -653,7 +653,7 @@ export async function getActiveCustomerMembership(customerId: number): Promise<a
           cm.frozen_until,
           cm.freeze_reason,
           CASE 
-            WHEN cm.frozen_until IS NOT NULL AND cm.frozen_until >= CURRENT_DATE THEN true
+            WHEN cm.frozen_until IS NOT NULL AND cm.frozen_until >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date THEN true
             ELSE false 
           END as is_frozen
         FROM customer_memberships cm
@@ -661,7 +661,7 @@ export async function getActiveCustomerMembership(customerId: number): Promise<a
         WHERE cm.customer_id = ${customerId} 
         AND cm.tenant_id = ${tenantId}
         AND cm.status = 'active'
-        AND cm.end_date >= CURRENT_DATE
+        AND cm.end_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         ORDER BY cm.created_at DESC
         LIMIT 1
       `.catch(async () => {
@@ -680,7 +680,7 @@ export async function getActiveCustomerMembership(customerId: number): Promise<a
             cm.frozen_until,
             cm.freeze_reason,
             CASE 
-              WHEN cm.frozen_until IS NOT NULL AND cm.frozen_until >= CURRENT_DATE THEN true
+              WHEN cm.frozen_until IS NOT NULL AND cm.frozen_until >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date THEN true
               ELSE false 
             END as is_frozen
           FROM customer_memberships cm
@@ -688,7 +688,7 @@ export async function getActiveCustomerMembership(customerId: number): Promise<a
           WHERE cm.customer_id = ${customerId} 
           AND cm.tenant_id = ${tenantId}
           AND cm.status = 'active'
-          AND cm.end_date >= CURRENT_DATE
+          AND cm.end_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           ORDER BY cm.created_at DESC
           LIMIT 1
         `.catch(() => [])

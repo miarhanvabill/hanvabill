@@ -277,7 +277,7 @@ export async function getAudienceCandidatesInternal(
       LEFT JOIN services s ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
       WHERE b.tenant_id = ${tenantId}
         AND b.status = 'completed'
-        AND DATE(b.booking_date) = CURRENT_DATE - (${days}::text || ' days')::interval
+        AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
         AND c.phone_number IS NOT NULL
       GROUP BY c.id, c.full_name, c.phone_number, b.booking_date
     `;
@@ -303,8 +303,8 @@ export async function getAudienceCandidatesInternal(
       WHERE c.tenant_id = ${tenantId}
         AND c.phone_number IS NOT NULL
       GROUP BY c.id, c.full_name, c.phone_number
-      HAVING MAX(b.booking_date) <= CURRENT_DATE - (${days}::text || ' days')::interval
-         AND MAX(b.booking_date) >= CURRENT_DATE - ((${days} + 30)::text || ' days')::interval
+      HAVING MAX(b.booking_date) <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
+         AND MAX(b.booking_date) >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - ((${days} + 30)::text || ' days')::interval
     `;
   } else if (draft.trigger_type === "days_before_birthday") {
     // Birthday in X days
@@ -313,14 +313,14 @@ export async function getAudienceCandidatesInternal(
         id,
         full_name as name,
         phone_number as phone,
-        CURRENT_DATE as booking_date,
+        (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date as booking_date,
         'Birthday Special' as service_name
       FROM customers
       WHERE tenant_id = ${tenantId}
         AND date_of_birth IS NOT NULL
         AND phone_number IS NOT NULL
-        AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM (CURRENT_DATE + (${days}::text || ' days')::interval))
-        AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM (CURRENT_DATE + (${days}::text || ' days')::interval))
+        AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval))
+        AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval))
     `;
   } else if (draft.trigger_type === "high_spender_followup") {
     // Bookings with total_amount >= minSpend X days ago
@@ -336,7 +336,7 @@ export async function getAudienceCandidatesInternal(
       WHERE b.tenant_id = ${tenantId}
         AND b.status = 'completed'
         AND b.total_amount >= ${minSpend}
-        AND DATE(b.booking_date) = CURRENT_DATE - (${days}::text || ' days')::interval
+        AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
         AND c.phone_number IS NOT NULL
       GROUP BY c.id, c.full_name, c.phone_number, b.booking_date, b.total_amount
     `;
@@ -354,7 +354,7 @@ export async function getAudienceCandidatesInternal(
       JOIN membership_plans mp ON cm.membership_plan_id = mp.id AND mp.tenant_id = ${tenantId}
       WHERE cm.tenant_id = ${tenantId}
         AND cm.status = 'active'
-        AND DATE(cm.end_date) = CURRENT_DATE + (${days}::text || ' days')::interval
+        AND DATE(cm.end_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval
         AND c.phone_number IS NOT NULL
     `.catch(() => []);
   }
@@ -383,7 +383,7 @@ export async function getAudienceCandidatesInternal(
       WHERE tenant_id = ${tenantId}
         AND customer_id = ANY(${customerIds})
         AND status IN ('pending', 'confirmed')
-        AND DATE(booking_date) >= CURRENT_DATE
+        AND DATE(booking_date) >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
     `.catch(() => []);
 
     const upcomingSet = new Set(upcomingBookings.map((b: any) => b.customer_id));

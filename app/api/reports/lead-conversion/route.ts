@@ -28,11 +28,11 @@ export async function GET(request: NextRequest) {
             COALESCE(b.total_amount, 0) as revenue
           FROM customers c
           LEFT JOIN bookings b ON c.id = b.customer_id 
-            AND DATE(b.created_at) >= ${startIso}
-            AND DATE(b.created_at) <= ${endIso}
+            AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
             AND b.tenant_id = ${tenantId}
-          WHERE DATE(c.created_at) >= ${startIso}
-            AND DATE(c.created_at) <= ${endIso}
+          WHERE ((c.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
+            AND ((c.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
             AND c.tenant_id = ${tenantId}
         ),
         source_stats AS (

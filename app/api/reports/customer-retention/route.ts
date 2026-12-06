@@ -33,7 +33,7 @@ export async function GET(request: NextRequest) {
               AVG(b.total_amount) as avg_booking_value
             FROM bookings b
             JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
-            WHERE b.booking_date >= DATE_TRUNC('month', CURRENT_DATE - INTERVAL '12 months') 
+            WHERE b.booking_date >= DATE_TRUNC('month', (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '12 months') 
             AND b.status = 'completed'
             AND b.tenant_id = ${tenantId}
             GROUP BY DATE_TRUNC('month', b.booking_date)

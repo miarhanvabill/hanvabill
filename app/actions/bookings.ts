@@ -4,6 +4,7 @@ import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 import { CSVParser, bookingValidationRules, type CSVParseResult } from "@/lib/csv-parser"
 import { cacheFetch, cacheDel } from "@/lib/cache"
+import { getISTDateParts } from "@/lib/report-dates"
 import { getAvailableSlots } from "./availability"
 
 export interface Booking {
@@ -289,7 +290,7 @@ export async function getBookingStats(startDate?: string, endDate?: string): Pro
       return await cacheFetch(
         `tenant:${tenantId}:bookings:stats:${startDate || "all"}:${endDate || "all"}`, 
         async () => {
-          const today = new Date().toISOString().split("T")[0]
+          const today = getISTDateParts().iso
           const [statsRow] = await sql`
             SELECT
               COUNT(*)::int as total,
@@ -401,10 +402,10 @@ export async function createBooking(formData: FormData) {
         }
       }
 
-      // Validate that booking is not in the past
+      // Validate that booking is not in the past (IST)
       const dateStr = bookingDate.toString()
       const timeStr = bookingTime.toString()
-      const todayStr = new Date().toISOString().split("T")[0]
+      const todayStr = getISTDateParts().iso
       if (dateStr < todayStr) {
         return {
           success: false,
@@ -412,8 +413,14 @@ export async function createBooking(formData: FormData) {
         }
       }
       if (dateStr === todayStr) {
-        const now = new Date()
-        const currentMins = now.getHours() * 60 + now.getMinutes()
+        const nowIST = new Date().toLocaleTimeString("en-GB", {
+          timeZone: "Asia/Kolkata",
+          hour12: false,
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+        const [curH, curM] = nowIST.split(":").map(Number)
+        const currentMins = (curH || 0) * 60 + (curM || 0)
         const [bHours, bMins] = timeStr.split(":").map(Number)
         const bookingMins = (bHours || 0) * 60 + (bMins || 0)
         // Allow a 10-minute grace window for form submission
@@ -1244,14 +1251,20 @@ export async function updateBookingTime(
         return { success: false, message: "Booking not found" }
       }
 
-      // Validate that rescheduled date/time is not in the past
-      const todayStr = new Date().toLocaleDateString("en-CA")
+      // Validate that rescheduled date/time is not in the past (IST)
+      const todayStr = getISTDateParts().iso
       if (newDate < todayStr) {
         return { success: false, message: "Cannot reschedule appointments to a past date." }
       }
       if (newDate === todayStr) {
-        const now = new Date()
-        const currentMins = now.getHours() * 60 + now.getMinutes()
+        const nowIST = new Date().toLocaleTimeString("en-GB", {
+          timeZone: "Asia/Kolkata",
+          hour12: false,
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+        const [curH, curM] = nowIST.split(":").map(Number)
+        const currentMins = (curH || 0) * 60 + (curM || 0)
         const [bHours, bMins] = newTime.split(":").map(Number)
         const bookingMins = (bHours || 0) * 60 + (bMins || 0)
         if (bookingMins < currentMins - 10) {

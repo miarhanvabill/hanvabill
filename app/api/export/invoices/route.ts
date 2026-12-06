@@ -9,11 +9,11 @@ export async function GET(request: Request) {
 
       let dateFilter = sql`TRUE`
       if (range === "today") {
-        dateFilter = sql`i.created_at >= CURRENT_DATE`
+        dateFilter = sql`COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date`
       } else if (range === "month") {
-        dateFilter = sql`i.created_at >= DATE_TRUNC('month', CURRENT_DATE)`
+        dateFilter = sql`COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= DATE_TRUNC('month', (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata'))::date`
       } else if (range === "last30") {
-        dateFilter = sql`i.created_at >= (CURRENT_DATE - INTERVAL '30 days')`
+        dateFilter = sql`COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '30 days')`
       }
 
       const invoices = await sql`

@@ -885,7 +885,7 @@ export async function runAutomationsCronForTenant(
           LEFT JOIN services s ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
           WHERE b.tenant_id = ${tenantId}
             AND b.status IN ('pending', 'confirmed')
-            AND DATE(b.booking_date) = CURRENT_DATE + INTERVAL '1 day'
+            AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + INTERVAL '1 day'
             AND c.phone_number IS NOT NULL
           GROUP BY b.id, b.booking_number, b.booking_date, b.booking_time, b.total_amount, b.status, b.customer_id, c.full_name, c.phone_number, st.name
         `
@@ -951,7 +951,7 @@ export async function runAutomationsCronForTenant(
         LEFT JOIN services s ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
         WHERE b.tenant_id = ${tenantId}
           AND b.status IN ('pending', 'confirmed')
-          AND DATE(b.booking_date) = CURRENT_DATE
+          AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND c.phone_number IS NOT NULL
         GROUP BY b.id, b.booking_number, b.booking_date, b.booking_time, b.total_amount, b.status, b.customer_id, c.full_name, c.phone_number, st.name
       `
@@ -1023,8 +1023,8 @@ export async function runAutomationsCronForTenant(
           WHERE tenant_id = ${tenantId}
             AND date_of_birth IS NOT NULL
             AND phone_number IS NOT NULL
-            AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM CURRENT_DATE)
-            AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM CURRENT_DATE)
+            AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
+            AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
         `
 
         for (const customer of birthdayCustomers) {
@@ -1088,8 +1088,8 @@ export async function runAutomationsCronForTenant(
           WHERE tenant_id = ${tenantId}
             AND date_of_anniversary IS NOT NULL
             AND phone_number IS NOT NULL
-            AND EXTRACT(MONTH FROM date_of_anniversary) = EXTRACT(MONTH FROM CURRENT_DATE)
-            AND EXTRACT(DAY FROM date_of_anniversary) = EXTRACT(DAY FROM CURRENT_DATE)
+            AND EXTRACT(MONTH FROM date_of_anniversary) = EXTRACT(MONTH FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
+            AND EXTRACT(DAY FROM date_of_anniversary) = EXTRACT(DAY FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
         `
 
         for (const customer of anniversaryCustomers) {
@@ -1138,7 +1138,7 @@ export async function runAutomationsCronForTenant(
           WHERE c.tenant_id = ${tenantId}
             AND c.phone_number IS NOT NULL
           GROUP BY c.id, c.full_name, c.phone_number, c.created_at
-          HAVING COALESCE(MAX(b.booking_date), c.created_at::date) < CURRENT_DATE - INTERVAL '45 days'
+          HAVING COALESCE(MAX(b.booking_date), ((c.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '45 days'
           LIMIT 20
         `
 
@@ -1217,7 +1217,7 @@ export async function runAutomationsCronForTenant(
                 LEFT JOIN services s ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
                 WHERE b.tenant_id = ${tenantId}
                   AND b.status = 'completed'
-                  AND DATE(b.booking_date) = CURRENT_DATE - (${days}::text || ' days')::interval
+                  AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
                   AND c.phone_number IS NOT NULL
                 GROUP BY c.id, c.full_name, c.phone_number, b.booking_date
               `.catch(() => [])
@@ -1238,20 +1238,20 @@ export async function runAutomationsCronForTenant(
                 WHERE c.tenant_id = ${tenantId}
                   AND c.phone_number IS NOT NULL
                 GROUP BY c.id, c.full_name, c.phone_number
-                HAVING MAX(b.booking_date) <= CURRENT_DATE - (${days}::text || ' days')::interval
-                   AND MAX(b.booking_date) >= CURRENT_DATE - ((${days} + 30)::text || ' days')::interval
+                HAVING MAX(b.booking_date) <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
+                   AND MAX(b.booking_date) >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - ((${days} + 30)::text || ' days')::interval
               `.catch(() => [])
             } else if (rule.trigger_type === "days_before_birthday") {
               candidates = await sql`
                 SELECT 
                   id, full_name as name, phone_number as phone,
-                  CURRENT_DATE as booking_date, 'Birthday Special' as service_name
+                  (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date as booking_date, 'Birthday Special' as service_name
                 FROM customers
                 WHERE tenant_id = ${tenantId}
                   AND date_of_birth IS NOT NULL
                   AND phone_number IS NOT NULL
-                  AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM (CURRENT_DATE + (${days}::text || ' days')::interval))
-                  AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM (CURRENT_DATE + (${days}::text || ' days')::interval))
+                  AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval))
+                  AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval))
               `.catch(() => [])
             } else if (rule.trigger_type === "high_spender_followup") {
               candidates = await sql`
@@ -1263,7 +1263,7 @@ export async function runAutomationsCronForTenant(
                 WHERE b.tenant_id = ${tenantId}
                   AND b.status = 'completed'
                   AND b.total_amount >= ${minSpend}
-                  AND DATE(b.booking_date) = CURRENT_DATE - (${days}::text || ' days')::interval
+                  AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
                   AND c.phone_number IS NOT NULL
                 GROUP BY c.id, c.full_name, c.phone_number, b.booking_date
               `.catch(() => [])
@@ -1277,7 +1277,7 @@ export async function runAutomationsCronForTenant(
                 JOIN membership_plans mp ON cm.membership_plan_id = mp.id AND mp.tenant_id = ${tenantId}
                 WHERE cm.tenant_id = ${tenantId}
                   AND cm.status = 'active'
-                  AND DATE(cm.end_date) = CURRENT_DATE + (${days}::text || ' days')::interval
+                  AND DATE(cm.end_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval
                   AND c.phone_number IS NOT NULL
               `.catch(() => [])
             }
@@ -1304,7 +1304,7 @@ export async function runAutomationsCronForTenant(
                   WHERE tenant_id = ${tenantId}
                     AND customer_id = ${cand.id}
                     AND status IN ('pending', 'confirmed')
-                    AND DATE(booking_date) >= CURRENT_DATE
+                    AND DATE(booking_date) >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
                   LIMIT 1
                 `.catch(() => [])
                 if (upcoming.length > 0) continue

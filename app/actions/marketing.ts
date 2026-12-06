@@ -103,7 +103,7 @@ function getSegmentFilterSql(criteria: string, sql: any, tenantId: string) {
     return sql`c.id NOT IN (
       SELECT DISTINCT customer_id FROM bookings 
       WHERE tenant_id = ${tenantId} 
-        AND booking_date >= CURRENT_DATE - ${days}::integer 
+        AND booking_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - ${days}::integer 
         AND customer_id IS NOT NULL
     )`
   }
@@ -115,7 +115,7 @@ function getSegmentFilterSql(criteria: string, sql: any, tenantId: string) {
     return sql`c.id IN (
       SELECT DISTINCT customer_id FROM bookings 
       WHERE tenant_id = ${tenantId} 
-        AND booking_date >= CURRENT_DATE - ${days}::integer 
+        AND booking_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - ${days}::integer 
         AND customer_id IS NOT NULL
     )`
   }
@@ -124,7 +124,7 @@ function getSegmentFilterSql(criteria: string, sql: any, tenantId: string) {
   const createdMatch = criteria.match(/^created\s*<\s*(\d+)d$/)
   if (createdMatch) {
     const days = Number(createdMatch[1])
-    return sql`c.created_at >= CURRENT_DATE - ${days}::integer`
+    return sql`((c.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - ${days}::integer`
   }
 
   // 6. By Spend / Total Billing (e.g. "spend > 3000", "spend > 5000", "spend > 1000")

@@ -1,6 +1,7 @@
 "use server"
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export interface DateRange {
   startDate: string
@@ -10,10 +11,9 @@ export interface DateRange {
 export async function getStorePerformanceData(range?: DateRange) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const today = new Date()
-      // Default to last 30 days if no range provided
-      const startDate = range?.startDate || new Date(today.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-      const endDate = range?.endDate || today.toISOString().split('T')[0]
+      // Default to last 30 days in IST if no range provided
+      const startDate = range?.startDate || getISTDateParts(-30).iso
+      const endDate = range?.endDate || getISTDateParts().iso
 
       // Top KPI Cards
       const [kpiRows] = await sql`
@@ -23,8 +23,8 @@ export async function getStorePerformanceData(range?: DateRange) {
           COUNT(DISTINCT customer_id) as unique_customers
         FROM bookings
         WHERE tenant_id = ${tenantId}
-          AND DATE(created_at) >= ${startDate}
-          AND DATE(created_at) <= ${endDate}
+          AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND status IN ('completed', 'confirmed')
       `.catch(() => [{ total_revenue: 0, total_visits: 0, unique_customers: 0 }])
 
@@ -36,16 +36,16 @@ export async function getStorePerformanceData(range?: DateRange) {
       // Growth Chart (Daily Revenue) & Booking Count
       const dailyStats = await sql`
         SELECT 
-          TO_CHAR(DATE(created_at), 'Mon DD') as date,
+          TO_CHAR(((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date, 'Mon DD') as date,
           COALESCE(SUM(total_amount), 0) as revenue,
           COUNT(id) as bookings
         FROM bookings
         WHERE tenant_id = ${tenantId}
-          AND DATE(created_at) >= ${startDate}
-          AND DATE(created_at) <= ${endDate}
+          AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND status IN ('completed', 'confirmed')
-        GROUP BY DATE(created_at)
-        ORDER BY DATE(created_at) ASC
+        GROUP BY ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date
+        ORDER BY ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date ASC
       `.catch(() => [])
 
       // Mock Category Wise Revenue Distribution (since invoice_items doesn't exist)
@@ -65,8 +65,8 @@ export async function getStorePerformanceData(range?: DateRange) {
         JOIN bookings b ON bs.booking_id = b.id
         LEFT JOIN services s ON bs.service_id = s.id
         WHERE b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startDate}
-          AND DATE(b.created_at) <= ${endDate}
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND b.status IN ('completed', 'confirmed')
         GROUP BY s.name
         ORDER BY revenue DESC
@@ -80,8 +80,8 @@ export async function getStorePerformanceData(range?: DateRange) {
         FROM bookings b
         LEFT JOIN customers c ON b.customer_id = c.id
         WHERE b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startDate}
-          AND DATE(b.created_at) <= ${endDate}
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND b.status IN ('completed', 'confirmed')
         GROUP BY c.full_name
         ORDER BY revenue DESC
@@ -96,8 +96,8 @@ export async function getStorePerformanceData(range?: DateRange) {
         FROM bookings b
         LEFT JOIN staff s ON b.staff_id = s.id
         WHERE b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startDate}
-          AND DATE(b.created_at) <= ${endDate}
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND b.status IN ('completed', 'confirmed')
         GROUP BY s.full_name
         ORDER BY revenue DESC
@@ -112,8 +112,8 @@ export async function getStorePerformanceData(range?: DateRange) {
         JOIN bookings b ON bi.booking_id = b.id
         LEFT JOIN products p ON bi.product_id = p.id
         WHERE b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startDate}
-          AND DATE(b.created_at) <= ${endDate}
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND b.status IN ('completed', 'confirmed')
         GROUP BY p.name
         ORDER BY revenue DESC
@@ -128,8 +128,8 @@ export async function getStorePerformanceData(range?: DateRange) {
         JOIN bookings b ON bi.booking_id = b.id
         LEFT JOIN packages p ON bi.package_id = p.id
         WHERE b.tenant_id = ${tenantId}
-          AND DATE(b.created_at) >= ${startDate}
-          AND DATE(b.created_at) <= ${endDate}
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startDate}::date
+          AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endDate}::date
           AND b.status IN ('completed', 'confirmed')
         GROUP BY p.name
         ORDER BY revenue DESC
@@ -139,13 +139,13 @@ export async function getStorePerformanceData(range?: DateRange) {
       // Quarterly Results Table
       const quarterlyResults = await sql`
         SELECT 
-          'Q' || CEIL(EXTRACT(MONTH FROM created_at)/3.0) as quarter,
+          'Q' || CEIL(EXTRACT(MONTH FROM ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata'))/3.0) as quarter,
           COALESCE(SUM(total_amount), 0) as revenue,
           0 as expenses,
           COALESCE(SUM(total_amount), 0) as profit
         FROM bookings
         WHERE tenant_id = ${tenantId}
-          AND EXTRACT(YEAR FROM created_at) = EXTRACT(YEAR FROM CURRENT_DATE)
+          AND EXTRACT(YEAR FROM ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')) = EXTRACT(YEAR FROM (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata'))
         GROUP BY quarter
         ORDER BY quarter
       `.catch(() => [])

@@ -338,7 +338,7 @@ export async function getStaffSession() {
         SELECT check_in_time, check_out_time, status 
         FROM attendance 
         WHERE staff_id = ${session.staffId} 
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         ORDER BY id DESC
         LIMIT 1
       `.catch(() => []),
@@ -479,7 +479,7 @@ export async function getStaffDashboardData() {
         END as working_hours
       FROM attendance
       WHERE staff_id = ${staff.id} 
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY id DESC
       LIMIT 1
     `.catch(() => [])
@@ -491,7 +491,7 @@ export async function getStaffDashboardData() {
       SELECT status, duration_minutes, start_time, end_time
       FROM staff_presence_sessions
       WHERE staff_id = ${staff.id}
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY id ASC
     `.catch(() => [])
 
@@ -532,7 +532,7 @@ export async function getStaffDashboardData() {
       FROM staff_breaks
       WHERE staff_id = ${staff.id}
         AND (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
-        AND (attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR attendance_date = CURRENT_DATE)
+        AND attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         AND end_time IS NULL
       ORDER BY id DESC
       LIMIT 1
@@ -555,7 +555,7 @@ export async function getStaffDashboardData() {
       FROM staff_breaks
       WHERE staff_id = ${staff.id}
         AND (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
-        AND attendance_date = CURRENT_DATE
+        AND attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY start_time ASC
     `.catch(() => [])
 
@@ -575,10 +575,7 @@ export async function getStaffDashboardData() {
       LEFT JOIN invoices i ON scs.invoice_id = i.id AND (i.tenant_id = ${tenantId} OR i.tenant_id::text = ${tenantId}::text)
       WHERE scs.staff_id = ${staff.id}
         AND (scs.tenant_id = ${Number(tenantId)} OR scs.tenant_id::text = ${tenantId}::text)
-        AND (
-          (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-          OR scs.created_at::date = CURRENT_DATE
-        )
+        AND (scs.created_at AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
     `.catch(() => [])
 
     let todayBusinessRevenue = 0
@@ -640,7 +637,6 @@ export async function getStaffDashboardData() {
         AND (b.tenant_id = ${tenantId} OR b.tenant_id::text = ${tenantId}::text OR b.tenant_id = ${Number(tenantId)})
         AND (
           b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-          OR b.booking_date = CURRENT_DATE
           OR TO_CHAR(b.booking_date, 'YYYY-MM-DD') = TO_CHAR(CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD')
         )
         AND LOWER(TRIM(b.status)) IN ('completed', 'done', 'finished')
@@ -688,11 +684,7 @@ export async function getStaffDashboardData() {
       LEFT JOIN services s ON bs.service_id = s.id AND (s.tenant_id = ${tenantId} OR s.tenant_id::text = ${tenantId}::text OR s.tenant_id IS NULL)
       WHERE (b.staff_id = ${staff.id} OR b.staff_id = ${Number(staff.id)} OR b.staff_id::text = ${String(staff.id)})
         AND (b.tenant_id = ${tenantId} OR b.tenant_id::text = ${tenantId}::text OR b.tenant_id = ${Number(tenantId)})
-        AND (
-          b.booking_date > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-          OR b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-          OR b.booking_date >= CURRENT_DATE
-        )
+        AND b.booking_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         AND LOWER(TRIM(b.status)) NOT IN ('cancelled', 'completed')
       GROUP BY b.id, b.booking_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, c.id, c.full_name, c.phone_number
       ORDER BY 
@@ -734,10 +726,7 @@ export async function getStaffDashboardData() {
       FROM bookings b
       WHERE (b.staff_id = ${staff.id} OR b.staff_id = ${Number(staff.id)} OR b.staff_id::text = ${String(staff.id)})
         AND (b.tenant_id = ${tenantId} OR b.tenant_id::text = ${tenantId}::text OR b.tenant_id = ${Number(tenantId)})
-        AND (
-          b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-          OR b.booking_date = CURRENT_DATE
-        )
+        AND b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         AND LOWER(TRIM(b.status)) NOT IN ('cancelled', 'completed')
     `.catch(() => [{ count: 0 }])
 
@@ -983,7 +972,7 @@ export async function markStaffAttendance(
       SELECT id, check_in_time, check_out_time, status, notes
       FROM attendance
       WHERE staff_id = ${staff.id} 
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY id DESC
       LIMIT 1
     `.catch(() => [])
@@ -1058,7 +1047,7 @@ export async function markStaffAttendance(
               END,
               updated_at = NOW()
             WHERE staff_id = ${staff.id} 
-              AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+              AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           `
         }
       }
@@ -1067,7 +1056,7 @@ export async function markStaffAttendance(
       const resolvedAtt = await sql`
         SELECT id FROM attendance 
         WHERE staff_id = ${staff.id} 
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         ORDER BY id DESC LIMIT 1
       `.catch(() => [])
       const attendanceId = resolvedAtt[0]?.id || (existingRows[0] ? existingRows[0].id : null)
@@ -1108,7 +1097,7 @@ export async function markStaffAttendance(
         SET is_currently_in_salon = TRUE,
             last_presence_at = NOW()
         WHERE staff_id = ${staff.id}
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `.catch(() => {})
 
       try {
@@ -1188,7 +1177,7 @@ export async function markStaffAttendance(
               END,
               updated_at = NOW()
             WHERE staff_id = ${staff.id} 
-              AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+              AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           `
         }
       }
@@ -1208,7 +1197,7 @@ export async function markStaffAttendance(
           COALESCE(SUM(CASE WHEN status = 'outside_salon' THEN duration_minutes ELSE 0 END), 0) as total_out_salon
         FROM staff_presence_sessions
         WHERE staff_id = ${staff.id}
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `.catch(() => [{ total_in_salon: 0, total_out_salon: 0 }])
 
       const finalInSalon = Math.round(Number(sumRows[0]?.total_in_salon) || 0)
@@ -1221,7 +1210,7 @@ export async function markStaffAttendance(
             out_of_salon_minutes = ${finalOutSalon},
             last_presence_at = NOW()
         WHERE staff_id = ${staff.id}
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `.catch(() => {})
 
       // Auto-end any active break when checking out
@@ -1229,7 +1218,7 @@ export async function markStaffAttendance(
         UPDATE staff_breaks
         SET end_time = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::time
         WHERE staff_id = ${staff.id}
-          AND (attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR attendance_date = CURRENT_DATE)
+          AND attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND end_time IS NULL
       `.catch(() => {})
 
@@ -1276,7 +1265,7 @@ export async function logStaffBreak(
         SELECT id FROM staff_breaks
         WHERE staff_id = ${staff.id}
           AND (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
-          AND (attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR attendance_date = CURRENT_DATE)
+          AND attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND end_time IS NULL
         LIMIT 1
       `
@@ -1313,7 +1302,7 @@ export async function logStaffBreak(
         UPDATE attendance
         SET is_currently_in_salon = FALSE, last_presence_at = NOW()
         WHERE staff_id = ${staff.id}
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `.catch(() => {})
 
       try {
@@ -1327,7 +1316,7 @@ export async function logStaffBreak(
         SELECT id, start_time FROM staff_breaks
         WHERE staff_id = ${staff.id}
           AND (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text)
-          AND (attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR attendance_date = CURRENT_DATE)
+          AND attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND end_time IS NULL
         ORDER BY id DESC
         LIMIT 1
@@ -1363,7 +1352,7 @@ export async function logStaffBreak(
         UPDATE attendance
         SET is_currently_in_salon = TRUE, last_presence_at = NOW()
         WHERE staff_id = ${staff.id}
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `.catch(() => {})
 
       try {
@@ -1398,7 +1387,7 @@ export async function recordStaffPresencePing(coords?: { lat: number; lng: numbe
       SELECT id, status, check_in_time, check_out_time, in_salon_minutes, out_of_salon_minutes
       FROM attendance
       WHERE staff_id = ${staff.id}
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY id DESC
       LIMIT 1
     `.catch(() => [])
@@ -1421,7 +1410,7 @@ export async function recordStaffPresencePing(coords?: { lat: number; lng: numbe
     const breakRows = await sql`
       SELECT id FROM staff_breaks
       WHERE staff_id = ${staff.id}
-        AND (attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR attendance_date = CURRENT_DATE)
+        AND attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         AND end_time IS NULL
       LIMIT 1
     `.catch(() => [])
@@ -1454,7 +1443,7 @@ export async function recordStaffPresencePing(coords?: { lat: number; lng: numbe
       SELECT id, status, start_time, duration_minutes
       FROM staff_presence_sessions
       WHERE staff_id = ${staff.id}
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         AND end_time IS NULL
       ORDER BY id DESC
       LIMIT 1
@@ -1510,7 +1499,7 @@ export async function recordStaffPresencePing(coords?: { lat: number; lng: numbe
       SELECT status, start_time, end_time, duration_minutes
       FROM staff_presence_sessions
       WHERE staff_id = ${staff.id}
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
     `.catch(() => [])
 
     let liveInMins = 0
@@ -1595,7 +1584,7 @@ export async function getStaffAttendance(month?: string) {
         END as working_hours
       FROM attendance
       WHERE staff_id = ${staff.id} 
-        AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+        AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       ORDER BY id DESC
       LIMIT 1
     `.catch(() => [])
@@ -1611,7 +1600,7 @@ export async function getStaffAttendance(month?: string) {
         SELECT status, duration_minutes, start_time, end_time
         FROM staff_presence_sessions
         WHERE staff_id = ${staff.id}
-          AND (date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR date = CURRENT_DATE)
+          AND date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         ORDER BY id ASC
       `.catch(() => [])
 
@@ -2105,10 +2094,7 @@ export async function getStaffAppointments(date?: string) {
             b.booking_date = ${rawTargetDate}::date
             OR TO_CHAR(b.booking_date, 'YYYY-MM-DD') = ${rawTargetDate}
           ))
-          OR (${rawTargetDate}::text IS NULL AND (
-            b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-            OR b.booking_date = CURRENT_DATE
-          ))
+          OR (${rawTargetDate}::text IS NULL AND b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
         )
       GROUP BY b.id, b.booking_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, c.id, c.full_name, c.phone_number
       ORDER BY b.booking_time ASC

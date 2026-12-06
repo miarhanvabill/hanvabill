@@ -558,7 +558,7 @@ export async function getWhatsAppAnalytics(): Promise<WhatsAppAnalyticsData> {
           FROM whatsapp_messages
           WHERE tenant_id::text = ${tenantId}::text
           AND direction = 'outbound'
-          AND created_at >= CURRENT_DATE
+          AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         `,
         sql`
           SELECT 

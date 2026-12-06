@@ -109,7 +109,7 @@ export async function getGoals(): Promise<{ success: boolean; goals: Goal[]; err
           sg.is_achieved,
           CASE 
             WHEN sg.is_achieved = true THEN 'completed'
-            WHEN sg.end_date < CURRENT_DATE THEN 'overdue'
+            WHEN sg.end_date < (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date THEN 'overdue'
             ELSE 'active'
           END as status,
           COALESCE(sg.notes, sg.goal_type || ' goal for ' || s.name, 'Goal') as description,

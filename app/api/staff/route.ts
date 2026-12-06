@@ -18,7 +18,7 @@ export async function GET(req: Request) {
           SELECT 
             COUNT(*) as total_staff,
             COUNT(CASE WHEN is_active = true THEN 1 END) as active_staff,
-            COUNT(CASE WHEN created_at >= CURRENT_DATE - INTERVAL '30 days' THEN 1 END) as new_this_month
+            COUNT(CASE WHEN ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '30 days' THEN 1 END) as new_this_month
           FROM staff 
           WHERE tenant_id = ${tenantId}
         `

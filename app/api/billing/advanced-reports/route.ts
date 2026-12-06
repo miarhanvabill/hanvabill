@@ -35,8 +35,8 @@ export async function GET(request: Request) {
           COALESCE(SUM(CASE WHEN status IN ('pending', 'sent', 'overdue', 'draft') THEN amount ELSE 0 END), 0)::numeric as pending_amount
         FROM invoices
         WHERE tenant_id = ${tenantId}
-          AND DATE(COALESCE(invoice_date, created_at)) >= ${startIso}
-          AND DATE(COALESCE(invoice_date, created_at)) <= ${endIso}
+          AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+          AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
       `.catch(() => [{}])
 
       // Previous Period Invoices Stats
@@ -48,8 +48,8 @@ export async function GET(request: Request) {
           COALESCE(SUM(CASE WHEN status IN ('pending', 'sent', 'overdue', 'draft') THEN amount ELSE 0 END), 0)::numeric as pending_amount
         FROM invoices
         WHERE tenant_id = ${tenantId}
-          AND DATE(COALESCE(invoice_date, created_at)) >= ${prevStartIso}
-          AND DATE(COALESCE(invoice_date, created_at)) <= ${prevEndIso}
+          AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${prevStartIso}::date
+          AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${prevEndIso}::date
       `.catch(() => [{}])
 
       // Bookings Stats as companion/fallback
@@ -115,30 +115,30 @@ export async function GET(request: Request) {
         if (useDaily) {
           revenueTrendRows = await sql`
             SELECT 
-              TO_CHAR(COALESCE(invoice_date, created_at), 'DD Mon') as period_label,
-              DATE(COALESCE(invoice_date, created_at)) as period_key,
+              TO_CHAR(COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date), 'DD Mon') as period_label,
+              COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) as period_key,
               COALESCE(SUM(CASE WHEN status IN ('paid', 'completed') THEN amount ELSE 0 END), 0)::numeric as revenue,
               COUNT(*)::int as invoices,
               COUNT(CASE WHEN status IN ('paid', 'completed') THEN 1 END)::int as payments
             FROM invoices
             WHERE tenant_id = ${tenantId}
-              AND DATE(COALESCE(invoice_date, created_at)) >= ${startIso}
-              AND DATE(COALESCE(invoice_date, created_at)) <= ${endIso}
+              AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+              AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
             GROUP BY period_label, period_key
             ORDER BY period_key ASC
           `.catch(() => [])
         } else {
           revenueTrendRows = await sql`
             SELECT 
-              TO_CHAR(COALESCE(invoice_date, created_at), 'Mon') as period_label,
-              TO_CHAR(COALESCE(invoice_date, created_at), 'YYYY-MM') as period_key,
+              TO_CHAR(COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date), 'Mon') as period_label,
+              TO_CHAR(COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date), 'YYYY-MM') as period_key,
               COALESCE(SUM(CASE WHEN status IN ('paid', 'completed') THEN amount ELSE 0 END), 0)::numeric as revenue,
               COUNT(*)::int as invoices,
               COUNT(CASE WHEN status IN ('paid', 'completed') THEN 1 END)::int as payments
             FROM invoices
             WHERE tenant_id = ${tenantId}
-              AND DATE(COALESCE(invoice_date, created_at)) >= ${startIso}
-              AND DATE(COALESCE(invoice_date, created_at)) <= ${endIso}
+              AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+              AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
             GROUP BY period_label, period_key
             ORDER BY period_key ASC
           `.catch(() => [])
@@ -196,8 +196,8 @@ export async function GET(request: Request) {
             COUNT(*)::int as count
           FROM invoices
           WHERE tenant_id = ${tenantId}
-            AND DATE(COALESCE(invoice_date, created_at)) >= ${startIso}
-            AND DATE(COALESCE(invoice_date, created_at)) <= ${endIso}
+            AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+            AND COALESCE(invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
           GROUP BY method
           ORDER BY amount DESC
         `.catch(() => [])
@@ -290,7 +290,7 @@ export async function GET(request: Request) {
       if (hasInvoices) {
         overdueRows = await sql`
           SELECT 
-            GREATEST(0, (CURRENT_DATE - DATE(COALESCE(due_date, invoice_date, created_at))))::int as days_overdue,
+            GREATEST(0, ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - COALESCE(due_date::date, invoice_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date)))::int as days_overdue,
             amount::numeric
           FROM invoices
           WHERE tenant_id = ${tenantId}
@@ -301,7 +301,7 @@ export async function GET(request: Request) {
       if (overdueRows.length === 0) {
         overdueRows = await sql`
           SELECT 
-            GREATEST(0, (CURRENT_DATE - DATE(COALESCE(booking_date, created_at))))::int as days_overdue,
+            GREATEST(0, ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - COALESCE(booking_date::date, ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date)))::int as days_overdue,
             total_amount::numeric as amount
           FROM bookings
           WHERE tenant_id = ${tenantId}

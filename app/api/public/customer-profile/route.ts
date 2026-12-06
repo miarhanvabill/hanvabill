@@ -71,7 +71,7 @@ export async function GET(req: NextRequest) {
       JOIN membership_plans mp ON (cm.membership_plan_id = mp.id)
       WHERE cm.customer_id = ${customerId} AND cm.tenant_id = ${tenantId}
         AND cm.status = 'active'
-        AND (cm.end_date IS NULL OR cm.end_date >= CURRENT_DATE)
+        AND (cm.end_date IS NULL OR cm.end_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
     `.catch(async () => {
       return await sql`
         SELECT cm.id, mp.name, mp.description, cm.start_date, cm.end_date, cm.status
@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
         JOIN membership_plans mp ON (cm.plan_id = mp.id)
         WHERE cm.customer_id = ${customerId} AND cm.tenant_id = ${tenantId}
           AND cm.status = 'active'
-          AND (cm.end_date IS NULL OR cm.end_date >= CURRENT_DATE)
+          AND (cm.end_date IS NULL OR cm.end_date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
       `.catch(() => [])
     })
 
@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
       JOIN service_packages sp ON cp.package_id = sp.id
       WHERE cp.customer_id = ${customerId} AND cp.tenant_id = ${tenantId}
         AND cp.is_active = true
-        AND (cp.expires_at IS NULL OR cp.expires_at >= CURRENT_DATE)
+        AND (cp.expires_at IS NULL OR cp.expires_at >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date)
     `.catch(() => [])
 
     const packages = packageRows.map((p: any) => {

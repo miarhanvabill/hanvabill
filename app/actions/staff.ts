@@ -74,7 +74,7 @@ export async function getStaff(): Promise<Staff[]> {
               a.check_in_time,
               a.check_out_time
             FROM staff s
-            LEFT JOIN attendance a ON s.id = a.staff_id AND a.date = CURRENT_DATE AND a.tenant_id = ${tenantId}
+            LEFT JOIN attendance a ON s.id = a.staff_id AND a.date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date AND a.tenant_id = ${tenantId}
             WHERE s.is_active = true 
               AND s.tenant_id = ${tenantId}
             ORDER BY s.name
@@ -94,7 +94,7 @@ export async function getStaff(): Promise<Staff[]> {
               a.check_in_time,
               a.check_out_time
             FROM staff s
-            LEFT JOIN attendance a ON s.id = a.staff_id AND a.date = CURRENT_DATE AND a.tenant_id = ${tenantId}
+            LEFT JOIN attendance a ON s.id = a.staff_id AND a.date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date AND a.tenant_id = ${tenantId}
             WHERE s.is_active = true 
               AND s.tenant_id = ${tenantId}
             ORDER BY s.name
@@ -577,7 +577,7 @@ export async function getStaffTodaysSchedule(staffId: number) {
         FROM bookings b
         LEFT JOIN customers c ON b.customer_id = c.id
         WHERE b.staff_id = ${staffId} 
-          AND b.booking_date = CURRENT_DATE
+          AND b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND b.tenant_id = ${tenantId}
         ORDER BY b.booking_time ASC
       `

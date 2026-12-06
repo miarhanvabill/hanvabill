@@ -2,6 +2,7 @@
 import crypto from 'crypto';
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from "@/lib/customer-validation"
 
 export interface FinalizeCheckoutInput {
@@ -344,7 +345,7 @@ export async function finalizeCheckout(
           WHERE customer_id = ${customerId}
           AND tenant_id = ${tenantId}
           AND status = 'active'
-          AND end_date > CURRENT_DATE
+          AND end_date > (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         `
       }
 
@@ -427,12 +428,13 @@ export async function finalizeCheckout(
           return { success: false, message: `Membership plan ${membershipItem.id} not found` }
         }
 
-        // Create customer membership record with tenant_id and actual duration_months
-        const startDate = new Date().toISOString().split("T")[0]
+        // Create customer membership record with tenant_id and actual duration_months (IST)
+        const istStart = getISTDateParts()
+        const startDate = istStart.iso
         const durationMonths = Number(membershipPlan.duration_months) || 12
-        const endDateObj = new Date()
-        endDateObj.setMonth(endDateObj.getMonth() + durationMonths)
-        const endDate = endDateObj.toISOString().split("T")[0]
+        const endDateObj = new Date(Date.UTC(istStart.year, istStart.month - 1 + durationMonths, istStart.day))
+        const pad = (n: number) => String(n).padStart(2, "0")
+        const endDate = `${endDateObj.getUTCFullYear()}-${pad(endDateObj.getUTCMonth() + 1)}-${pad(endDateObj.getUTCDate())}`
         const amountPaid = Number(membershipItem.price) || Number(membershipPlan.price) || 0
 
         await sql`
@@ -515,7 +517,7 @@ export async function finalizeCheckout(
           
           let expiresAt = null;
           if (pkgDetails.validity_days) {
-            expiresAt = new Date(Date.now() + pkgDetails.validity_days * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
+            expiresAt = getISTDateParts(Number(pkgDetails.validity_days)).iso
           }
 
           try {

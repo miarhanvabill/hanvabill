@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 import { getAuth } from "@clerk/nextjs/server"
 
 export async function GET(request: NextRequest) {
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
       const date = searchParams.get("date") || "today"
 
       let dateFilter = ""
-      const today = new Date().toISOString().split("T")[0]
+      const today = getISTDateParts().iso
 
       switch (date) {
         case "today":
@@ -97,7 +98,7 @@ export async function GET(request: NextRequest) {
           COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending_confirmations,
           COALESCE(SUM(CASE WHEN status IN ('completed', 'confirmed') THEN total_amount ELSE 0 END), 0) as total_revenue_today
         FROM bookings
-        WHERE tenant_id = ${tenantId} AND DATE(booking_date) = CURRENT_DATE
+        WHERE tenant_id = ${tenantId} AND DATE(booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
       `
 
       const stats = statsQuery[0] || {

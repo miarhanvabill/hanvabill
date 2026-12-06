@@ -164,7 +164,7 @@ export async function getDashboardStats() {
         LEFT JOIN customers c ON b.customer_id = c.id
         LEFT JOIN booking_services bs ON b.id = bs.booking_id
         LEFT JOIN services s ON bs.service_id = s.id
-        WHERE b.created_at >= CURRENT_DATE - INTERVAL '7 days'
+        WHERE ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '7 days'
         AND b.tenant_id = ${tenantId}
         ORDER BY b.created_at DESC
         LIMIT 5
@@ -179,7 +179,7 @@ export async function getDashboardStats() {
         FROM services s
         LEFT JOIN booking_services bs ON s.id = bs.service_id
         LEFT JOIN bookings b ON bs.booking_id = b.id
-        WHERE b.created_at >= CURRENT_DATE - INTERVAL '30 days'
+        WHERE ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '30 days'
         AND b.status IN ('completed', 'confirmed')
         AND b.tenant_id = ${tenantId}
         GROUP BY s.id, s.name

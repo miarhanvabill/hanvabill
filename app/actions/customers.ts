@@ -7,7 +7,8 @@ import { auth } from "@clerk/nextjs/server"
 import { CSVParser, customerValidationRules, type CSVParseResult } from "@/lib/csv-parser"
 import { cacheFetch, cacheDel } from "@/lib/cache"
 import { getAuthenticatedSql } from "@/lib/db" // Import from db, not withTenantAuth
-import { withTenantAuth } from "@/lib/withTenantAuth" // Separate import
+import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates" // Separate import
 
 // Remove the old getSql function since we're using withTenantAuth everywhere
 // async function getSql() {
@@ -862,14 +863,15 @@ export async function getCustomerStats(): Promise<CustomerStats> {
     return await cacheFetch(
       `customers:stats:${tenantId}`,
       async () => {
-        const today = new Date().toISOString().split("T")[0]
-        const currentMonth = new Date().getMonth() + 1
-        const currentYear = new Date().getFullYear()
+        const istNow = getISTDateParts()
+        const today = istNow.iso
+        const currentMonth = istNow.month
+        const currentYear = istNow.year
 
         const [totalResult, todayResult, monthResult, avgSpentResult] = await Promise.all([
           sql`SELECT COUNT(*) as count FROM customers WHERE tenant_id = ${tenantId}`,
-          sql`SELECT COUNT(*) as count FROM customers WHERE tenant_id = ${tenantId} AND DATE(created_at) = ${today}`,
-          sql`SELECT COUNT(*) as count FROM customers WHERE tenant_id = ${tenantId} AND EXTRACT(MONTH FROM created_at) = ${currentMonth} AND EXTRACT(YEAR FROM created_at) = ${currentYear}`,
+          sql`SELECT COUNT(*) as count FROM customers WHERE tenant_id = ${tenantId} AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date`,
+          sql`SELECT COUNT(*) as count FROM customers WHERE tenant_id = ${tenantId} AND EXTRACT(MONTH FROM ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')) = ${currentMonth} AND EXTRACT(YEAR FROM ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')) = ${currentYear}`,
           sql`SELECT AVG(total_amount) as avg FROM bookings WHERE tenant_id = ${tenantId} AND status IN ('completed', 'confirmed')`,
         ])
 

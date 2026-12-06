@@ -1,5 +1,6 @@
 "use server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 import { cacheFetch } from "@/lib/cache"
 import type { Booking, BookingStats } from "./bookings"
 
@@ -53,7 +54,7 @@ export async function getBookingsPageData(params?: {
           const dateFilterEnd = endStr ? endStr : "2100-01-01"
           const statusFilter = statusStr && statusStr !== "all" ? statusStr : null
           const searchPattern = searchStr ? `%${searchStr}%` : null
-          const today = new Date().toISOString().split("T")[0]
+          const today = getISTDateParts().iso
 
           // 1. Fast single query for dashboard stats with FILTER aggregates
           const statsPromise = sql`

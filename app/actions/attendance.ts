@@ -498,10 +498,10 @@ export async function getLiveFloorRoster() {
           TO_CHAR(active_bk.booking_time, 'HH12:MI AM') as appointment_time
         FROM staff s
         LEFT JOIN attendance a ON s.id = a.staff_id 
-          AND (a.date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR a.date = CURRENT_DATE)
+          AND a.date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND (a.tenant_id = ${tenantId} OR a.tenant_id::text = ${tenantId}::text OR a.tenant_id IS NULL)
         LEFT JOIN staff_breaks sb ON s.id = sb.staff_id
-          AND (sb.attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR sb.attendance_date = CURRENT_DATE)
+          AND sb.attendance_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND sb.end_time IS NULL
         LEFT JOIN LATERAL (
           SELECT 
@@ -515,7 +515,7 @@ export async function getLiveFloorRoster() {
           LEFT JOIN booking_services bs ON b.id = bs.booking_id
           LEFT JOIN services srv ON bs.service_id = srv.id
           WHERE b.staff_id = s.id
-            AND (b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date OR b.booking_date = CURRENT_DATE)
+            AND b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
             AND LOWER(TRIM(b.status)) IN ('in_progress', 'in_service', 'arrived')
           GROUP BY b.id, c.full_name, b.status, b.booking_time
           ORDER BY 
