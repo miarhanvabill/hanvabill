@@ -281,7 +281,7 @@ function NewSaleContent() {
       </div>
 
       {/* Customer Info Bar */}
-      {selectedCustomer && currentStep !== "customer" && (
+      {selectedCustomer && currentStep !== "customer" && currentStep !== "checkout" && (
         <div className="bg-blue-50 border-b print:hidden">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between py-3">
