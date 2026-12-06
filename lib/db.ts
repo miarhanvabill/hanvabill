@@ -148,6 +148,43 @@ export function getTenantSql(tenantId: string) {
 /**
  * Get an authenticated SQL client with tenant context
  */
+/**
+ * Strict tenant lookup: returns the tenant ID only when the key really matches
+ * a tenant (numeric id, slug, mini-website slug, tenant_key or name).
+ * Unlike getInternalTenantId it never falls back to another tenant and never
+ * creates one. Returns null when nothing matches.
+ */
+const strictTenantIdCache = new Map<string, string>();
+export async function findTenantIdStrict(tenantKey: string): Promise<string | null> {
+  const key = String(tenantKey || "").trim();
+  if (!key) return null;
+  if (strictTenantIdCache.has(key)) return strictTenantIdCache.get(key)!;
+  try {
+    const rows: any[] = /^\d+$/.test(key)
+      ? await baseSql`SELECT id FROM tenants WHERE id = ${Number(key)} LIMIT 1`
+      : await baseSql`
+          SELECT id FROM tenants
+          WHERE LOWER(slug) = LOWER(${key}) OR tenant_key = ${key} OR LOWER(name) = LOWER(${key})
+          ORDER BY (LOWER(slug) = LOWER(${key})) DESC, id ASC
+          LIMIT 1
+        `;
+    let id: string | null = rows.length > 0 ? String(rows[0].id) : null;
+    if (!id) {
+      const mini: any[] = await baseSql`
+        SELECT tenant_id AS id FROM mini_website_settings
+        WHERE LOWER(custom_url_slug) = LOWER(${key})
+        LIMIT 1
+      `.catch(() => []);
+      id = mini.length > 0 ? String(mini[0].id) : null;
+    }
+    if (id) strictTenantIdCache.set(key, id);
+    return id;
+  } catch (error) {
+    console.error("[DB] Strict tenant lookup failed:", error);
+    return null;
+  }
+}
+
 export async function getAuthenticatedSql(tenantKey: string, orgId?: string) {
   const tenantId = await getInternalTenantId(tenantKey, orgId)
   

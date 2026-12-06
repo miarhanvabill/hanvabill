@@ -120,7 +120,17 @@ export async function GET(req: Request) {
     const mode = url.searchParams.get("hub.mode");
     const challenge = url.searchParams.get("hub.challenge");
 
-    // Meta webhook verification handshake
+    // Meta webhook verification handshake.
+    // If WHATSAPP_VERIFY_TOKEN is set, the token Meta sends must match it.
+    const expectedVerifyToken = process.env.WHATSAPP_VERIFY_TOKEN
+    if (
+      mode === "subscribe" &&
+      challenge &&
+      expectedVerifyToken &&
+      url.searchParams.get("hub.verify_token") !== expectedVerifyToken
+    ) {
+      return NextResponse.json({ error: "Verification token mismatch" }, { status: 403 });
+    }
     if (mode === "subscribe" && challenge) {
       console.log("[WhatsApp Webhook] Meta challenge verification accepted");
       return new Response(challenge, {
@@ -144,6 +154,17 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const url = new URL(req.url);
+
+    // Optional shared secret. When WHATSAPP_WEBHOOK_SECRET is set, the provider must send it
+    // as ?secret=... in the webhook URL or in an "x-webhook-secret" header. Unset = no check.
+    const expectedSecret = process.env.WHATSAPP_WEBHOOK_SECRET;
+    if (expectedSecret) {
+      const providedSecret = url.searchParams.get("secret") || req.headers.get("x-webhook-secret") || "";
+      if (providedSecret !== expectedSecret) {
+        console.warn("[WhatsApp Webhook] Rejected request with missing or wrong secret");
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+    }
     let tenantId = url.searchParams.get("tenant_id") || url.searchParams.get("tenant");
     let type = url.searchParams.get("type");
 

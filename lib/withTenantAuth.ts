@@ -1,6 +1,53 @@
 // lib/withTenantAuth.ts
 import { auth, clerkClient } from "@clerk/nextjs/server"
-import { getAuthenticatedSql } from "./db"
+import { getAuthenticatedSql, findTenantIdStrict, sql as baseSql } from "./db"
+
+// Signed-in users who belong to no Clerk organization are resolved through the
+// tenant_users table (by Clerk user id, then by email). They are never silently
+// placed in another salon. Set ALLOW_DEFAULT_TENANT_FALLBACK=true to restore the
+// old "first salon" behaviour in an emergency.
+const userTenantCache = new Map<string, { tenantId: string | null; at: number }>()
+const USER_TENANT_TTL_MS = 5 * 60 * 1000
+
+async function resolveTenantForUser(userId: string): Promise<string | null> {
+  const cached = userTenantCache.get(userId)
+  if (cached && Date.now() - cached.at < USER_TENANT_TTL_MS) return cached.tenantId
+
+  let tenantId: string | null = null
+  try {
+    let rows: any[] = await baseSql`
+      SELECT tenant_id FROM tenant_users
+      WHERE clerk_user_id = ${userId} AND COALESCE(is_active, true) = true
+      ORDER BY id ASC
+      LIMIT 1
+    `.catch(() => [])
+
+    if (rows.length === 0) {
+      const client = await clerkClient()
+      const user = await client.users.getUser(userId).catch(() => null)
+      const emails = (user?.emailAddresses || [])
+        .map((e: any) => String(e?.emailAddress || "").toLowerCase())
+        .filter(Boolean)
+      if (emails.length > 0) {
+        rows = await baseSql`
+          SELECT tenant_id FROM tenant_users
+          WHERE LOWER(email) = ANY(${emails}) AND COALESCE(is_active, true) = true
+          ORDER BY id ASC
+          LIMIT 1
+        `.catch(() => [])
+      }
+    }
+
+    if (rows.length > 0 && rows[0].tenant_id != null) {
+      tenantId = await findTenantIdStrict(String(rows[0].tenant_id))
+    }
+  } catch (err: any) {
+    console.warn("[withTenantAuth] user tenant lookup failed:", err?.message || err)
+  }
+
+  userTenantCache.set(userId, { tenantId, at: Date.now() })
+  return tenantId
+}
 
 export async function withTenantAuth<T>(
   handler: (params: {
@@ -80,6 +127,25 @@ export async function withTenantAuth<T>(
       orgRole === "admin" || 
       claimRole === "org:admin" || 
       claimRole === "admin"
+
+    // A signed-in user with no organization: find their salon via tenant_users.
+    if (!orgId && !orgSlug && process.env.ALLOW_DEFAULT_TENANT_FALLBACK !== "true") {
+      const linkedTenantId = await resolveTenantForUser(userId)
+      if (!linkedTenantId) {
+        console.warn("[withTenantAuth] signed-in user is not linked to any salon:", userId)
+        throw new Error("NO_TENANT_LINKED: This account is not linked to any salon yet. Ask your salon admin to add you.")
+      }
+      const { sql, tenantId } = await getAuthenticatedSql(linkedTenantId)
+      return await handler({
+        sql,
+        tenantKey: linkedTenantId,
+        tenantId,
+        isClerkAdmin: false,
+        clerkOrgRole: orgRole || claimRole || undefined,
+        userId,
+        request,
+      })
+    }
 
     const tenantKey = orgSlug || orgId || "default"
     const { sql, tenantId } = await getAuthenticatedSql(tenantKey, orgId || undefined)

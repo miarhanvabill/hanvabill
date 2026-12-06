@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedSql } from "@/lib/db";
+import { sql as baseSql, findTenantIdStrict } from "@/lib/db";
 
 export const dynamic = 'force-dynamic';
 
@@ -7,7 +7,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   try {
     // Next.js 15: params must be awaited
     const { slug } = await params;
-    const { sql, tenantId } = await getAuthenticatedSql(slug);
+    // Strict lookup: an unknown or mistyped link must not open another salon's page
+    const tenantId = await findTenantIdStrict(slug);
+    const sql = baseSql;
 
     if (!tenantId) {
       return NextResponse.json({ error: "Tenant not found" }, { status: 404 });

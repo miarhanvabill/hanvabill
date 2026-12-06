@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server"
 import { getTenantSql } from "@/lib/db"
+import { rateLimit, getClientIp } from "@/lib/rate-limit"
+
+// "Priya Sharma" -> "Priya S." so a looked-up card doesn't reveal the holder's full name
+function maskName(name: unknown): string | null {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return null
+  return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -10,6 +18,15 @@ export async function GET(req: NextRequest) {
 
     if (!code) {
       return NextResponse.json({ success: false, error: "Gift card code is required" }, { status: 400 })
+    }
+
+    // Limit guessing: 20 lookups per 10 minutes per IP
+    const allowed = await rateLimit(`giftcard-lookup:${getClientIp(req)}`, 20, 600)
+    if (!allowed) {
+      return NextResponse.json(
+        { success: false, error: "Too many attempts. Please wait a few minutes and try again." },
+        { status: 429 },
+      )
     }
 
     const sql = getTenantSql(tenantId || "1")
@@ -60,7 +77,7 @@ export async function GET(req: NextRequest) {
         amount: Number(card.amount || card.initial_amount || 0),
         status: isExpired ? "expired" : card.status,
         expires_at: card.expires_at,
-        customer_name: card.customer_name,
+        customer_name: maskName(card.customer_name),
       },
     })
   } catch (err: any) {

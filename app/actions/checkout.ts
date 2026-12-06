@@ -239,7 +239,31 @@ export async function finalizeCheckout(
         gstAmount = Math.round(((netSubtotal * taxRate) / 100) * 100) / 100
       }
 
-      const giftCardDiscount = input.gift_cards?.reduce((sum, gc) => sum + gc.amount, 0) || 0
+      // Validate gift cards against their real balances before anything is saved.
+      // The browser already caps amounts at the balance; this guards stale or tampered requests.
+      const validatedGiftCards: Array<{ id: number; code: string; amount: number }> = []
+      for (const gc of input.gift_cards || []) {
+        const amt = Math.round((Number(gc?.amount) || 0) * 100) / 100
+        if (!gc?.code || amt <= 0) continue
+        const cardRows = await sql`
+          SELECT id, code, balance FROM gift_cards
+          WHERE UPPER(TRIM(code)) = UPPER(TRIM(${gc.code}))
+          AND tenant_id = ${tenantId}
+          LIMIT 1
+        `
+        if (!cardRows || cardRows.length === 0) {
+          return { success: false, message: `Gift card ${gc.code} was not found. Remove it and try again.` }
+        }
+        const bal = Number(cardRows[0].balance || 0)
+        if (amt > bal + 0.005) {
+          return {
+            success: false,
+            message: `Gift card ${cardRows[0].code} has only ₹${bal.toFixed(2)} left. Update the amount and try again.`,
+          }
+        }
+        validatedGiftCards.push({ id: Number(cardRows[0].id), code: String(cardRows[0].code), amount: amt })
+      }
+      const giftCardDiscount = Math.round(validatedGiftCards.reduce((sum, gc) => sum + gc.amount, 0) * 100) / 100
       const loyaltyDiscount = input.redeem_points || 0
       const amountBeforeRedemptions = taxInclusive ? netSubtotal : (netSubtotal + gstAmount)
       const totalRaw = Math.max(0, amountBeforeRedemptions - giftCardDiscount - loyaltyDiscount)
@@ -357,48 +381,6 @@ export async function finalizeCheckout(
           WHERE UPPER(code) = UPPER(${input.coupon_code})
           AND tenant_id = ${tenantId}
         `
-      }
-
-      // Deduct Gift Card balances if redeemed during checkout & record audit transaction
-      if (input.gift_cards && input.gift_cards.length > 0) {
-        for (const gc of input.gift_cards) {
-          if (gc.code && gc.amount > 0) {
-            try {
-              const cardRows = await sql`
-                SELECT id, code, balance FROM gift_cards 
-                WHERE UPPER(TRIM(code)) = UPPER(TRIM(${gc.code})) 
-                AND tenant_id = ${tenantId}
-                LIMIT 1
-              `
-              if (cardRows && cardRows.length > 0) {
-                const card = cardRows[0]
-                const curBal = Number(card.balance || 0)
-                const deductAmt = Math.min(curBal, Number(gc.amount) || 0)
-                const newBal = Math.max(0, Math.round((curBal - deductAmt) * 100) / 100)
-                const newStatus = newBal <= 0 ? "used" : "active"
-
-                await sql`
-                  UPDATE gift_cards 
-                  SET balance = ${newBal},
-                      status = ${newStatus},
-                      updated_at = NOW()
-                  WHERE id = ${card.id} AND tenant_id = ${tenantId}
-                `
-
-                await sql`
-                  INSERT INTO gift_card_transactions (
-                    tenant_id, gift_card_id, code, type, amount, balance_before, balance_after, customer_id, notes, created_at
-                  ) VALUES (
-                    ${tenantId}, ${card.id}, ${card.code}, 'redeem', ${deductAmt}, ${curBal}, ${newBal}, 
-                    ${customerId || null}, ${'Redeemed in POS Checkout (Invoice #' + invoiceNumber + ')'}, NOW()
-                  )
-                `.catch(() => {})
-              }
-            } catch (err: any) {
-              console.error("Error deducting gift card balance in checkout:", err)
-            }
-          }
-        }
       }
 
       // Auto-deduct sessions from active customer packages if booking has services
@@ -626,6 +608,36 @@ export async function finalizeCheckout(
           ) RETURNING *
         `
         invoice = rows[0]
+      }
+
+      // Deduct gift card balances only after the invoice is saved, so a failed save
+      // never takes money off a card. The UPDATE is conditional, so a card can't go negative.
+      for (const gc of validatedGiftCards) {
+        try {
+          const updated = await sql`
+            UPDATE gift_cards
+            SET balance = ROUND((balance - ${gc.amount})::numeric, 2),
+                status = CASE WHEN ROUND((balance - ${gc.amount})::numeric, 2) <= 0 THEN 'used' ELSE 'active' END,
+                updated_at = NOW()
+            WHERE id = ${gc.id} AND tenant_id = ${tenantId} AND balance >= ${gc.amount - 0.005}
+            RETURNING balance
+          `
+          if (!updated || updated.length === 0) {
+            console.error(`[POS Checkout] Gift card ${gc.code} balance changed before deduction (invoice ${invoiceNumber})`)
+            continue
+          }
+          const balanceAfter = Number(updated[0].balance || 0)
+          await sql`
+            INSERT INTO gift_card_transactions (
+              tenant_id, gift_card_id, code, type, amount, balance_before, balance_after, customer_id, notes, created_at
+            ) VALUES (
+              ${tenantId}, ${gc.id}, ${gc.code}, 'redeem', ${gc.amount}, ${Math.round((balanceAfter + gc.amount) * 100) / 100}, ${balanceAfter},
+              ${customerId || null}, ${'Redeemed in POS Checkout (Invoice #' + invoiceNumber + ')'}, NOW()
+            )
+          `.catch((e: any) => console.error("Error recording gift card transaction:", e))
+        } catch (err: any) {
+          console.error("Error deducting gift card balance in checkout:", err)
+        }
       }
 
       // --- Staff Commission Splits (Services & Retail Products) ---
