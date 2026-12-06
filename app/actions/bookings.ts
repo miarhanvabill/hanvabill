@@ -22,6 +22,9 @@ export interface Booking {
   booking_time: string
   total_amount: number
   status: "completed" | "confirmed" | "cancelled" | "pending"
+  invoice_status?: string | null
+  invoice_number?: string | null
+  payment_method?: string | null
   rating?: number | null // Derived from reviews table
   notes?: string | null
   created_at: string
@@ -61,7 +64,118 @@ function mapBookingResult(booking: any): Booking {
     total_amount: Number(booking.total_amount),
     rating: booking.rating ? Number(booking.rating) : null,
     customer_phone: booking.customer_phone || null,
+    invoice_status: booking.invoice_status || null,
+    invoice_number: booking.invoice_number || null,
+    payment_method: booking.payment_method || null,
   } as Booking
+}
+
+/**
+ * Ensures paid/completed POS or standalone invoices without a booking_id are represented
+ * in `bookings` (completed) and linked 1:1 so they appear on the Bookings page as Paid
+ * without changing revenue deduplication.
+ */
+export async function ensurePaidInvoicesLinkedToBookings(
+  sql: any,
+  tenantId: string | number
+): Promise<boolean> {
+  try {
+    const unlinkedInvoices = await sql`
+      SELECT
+        i.id,
+        i.invoice_number,
+        i.customer_id,
+        i.amount,
+        i.payment_method,
+        i.notes,
+        COALESCE(
+          i.invoice_date::date,
+          ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date
+        )::text AS booking_date,
+        COALESCE(
+          TO_CHAR((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata', 'HH24:MI:SS'),
+          '12:00:00'
+        ) AS booking_time,
+        (
+          SELECT scs.staff_id
+          FROM staff_commission_splits scs
+          WHERE scs.invoice_id = i.id AND scs.tenant_id = ${tenantId}
+          ORDER BY scs.id ASC
+          LIMIT 1
+        ) AS staff_id
+      FROM invoices i
+      WHERE i.tenant_id = ${tenantId}
+        AND i.booking_id IS NULL
+        AND i.customer_id IS NOT NULL
+        AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+      ORDER BY i.id DESC
+      LIMIT 50
+    `.catch(() => [])
+
+    if (!unlinkedInvoices || unlinkedInvoices.length === 0) {
+      return false
+    }
+
+    let linkedAny = false
+    for (const inv of unlinkedInvoices) {
+      const bookingNumber = `INVBK-${inv.id}`
+      const existingByNum = await sql`
+        SELECT id FROM bookings WHERE booking_number = ${bookingNumber} AND tenant_id = ${tenantId} LIMIT 1
+      `.catch(() => [])
+
+      let resolvedBookingId: number | null = existingByNum?.[0]?.id ? Number(existingByNum[0].id) : null
+
+      if (!resolvedBookingId) {
+        const inserted = await sql`
+          INSERT INTO bookings (
+            booking_number, customer_id, staff_id, booking_date, booking_time,
+            total_amount, status, payment_method, notes, tenant_id, created_at, updated_at
+          )
+          VALUES (
+            ${bookingNumber},
+            ${inv.customer_id},
+            ${inv.staff_id || null},
+            ${inv.booking_date},
+            ${inv.booking_time},
+            ${Number(inv.amount) || 0},
+            'completed',
+            ${inv.payment_method || 'cash'},
+            ${inv.notes || null},
+            ${tenantId},
+            NOW(),
+            NOW()
+          )
+          ON CONFLICT (booking_number) DO NOTHING
+          RETURNING id
+        `.catch(() => [])
+
+        if (inserted?.[0]?.id) {
+          resolvedBookingId = Number(inserted[0].id)
+        } else {
+          const conflictRow = await sql`
+            SELECT id FROM bookings WHERE booking_number = ${bookingNumber} AND tenant_id = ${tenantId} LIMIT 1
+          `.catch(() => [])
+          if (conflictRow?.[0]?.id) {
+            resolvedBookingId = Number(conflictRow[0].id)
+          }
+        }
+      }
+
+      if (resolvedBookingId) {
+        await sql`
+          UPDATE invoices
+          SET booking_id = ${resolvedBookingId}, updated_at = NOW()
+          WHERE id = ${inv.id} AND tenant_id = ${tenantId} AND booking_id IS NULL
+        `.catch(() => {})
+        linkedAny = true
+      }
+    }
+
+    return linkedAny
+  } catch (err) {
+    console.warn("[ensurePaidInvoicesLinkedToBookings] non-fatal warning:", err)
+    return false
+  }
 }
 
 export async function invalidateBookingCache(tenantId: string | number, bookingId?: number, customerId?: number, staffId?: number) {
@@ -87,6 +201,11 @@ export async function invalidateBookingCache(tenantId: string | number, bookingI
 export async function getBookings(startDate?: string, endDate?: string, status?: string, search?: string, offset: number = 0, limit: number = 100): Promise<Booking[]> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      const linkedAny = await ensurePaidInvoicesLinkedToBookings(sql, tenantId)
+      if (linkedAny) {
+        await invalidateBookingCache(tenantId)
+      }
+
       const startStr = typeof startDate === 'string' ? startDate : '';
       const endStr = typeof endDate === 'string' ? endDate : '';
       const searchStr = typeof search === 'string' ? search : '';
@@ -101,7 +220,7 @@ export async function getBookings(startDate?: string, endDate?: string, status?:
           const searchPattern = searchStr ? `%${searchStr}%` : null
           const dateFilterStart = startStr ? startStr : '2000-01-01'
           const dateFilterEnd = endStr ? endStr : '2100-01-01'
-          const statusFilter = statusStr && statusStr !== 'all' ? statusStr : null
+          const statusFilter = statusStr && statusStr !== 'all' ? statusStr.toLowerCase() : null
 
           const bookings = await sql`
             SELECT
@@ -109,13 +228,34 @@ export async function getBookings(startDate?: string, endDate?: string, status?:
               b.booking_number,
               b.customer_id,
               b.staff_id,
-              COALESCE(NULLIF(STRING_AGG(s.name, ', '), ''), 'Appointment') AS service_name,
-              st.name AS staff_name,
+              COALESCE(
+                NULLIF(STRING_AGG(DISTINCT s.name, ', '), ''),
+                NULLIF(ARRAY_TO_STRING(ARRAY(
+                  SELECT elem->>'name'
+                  FROM jsonb_array_elements(
+                    (CASE WHEN jsonb_typeof(inv.service_details) = 'array' THEN inv.service_details ELSE '[]'::jsonb END)
+                    || (CASE WHEN jsonb_typeof(inv.product_details) = 'array' THEN inv.product_details ELSE '[]'::jsonb END)
+                  ) elem
+                ), ', '), ''),
+                'Appointment'
+              ) AS service_name,
+              COALESCE(
+                st.name,
+                NULLIF((
+                  SELECT STRING_AGG(DISTINCT st2.name, ', ')
+                  FROM staff_commission_splits scs2
+                  JOIN staff st2 ON scs2.staff_id = st2.id
+                  WHERE scs2.invoice_id = inv.id AND scs2.tenant_id = ${tenantId}
+                ), '')
+              ) AS staff_name,
               c.full_name AS customer_name,
               c.phone_number AS customer_phone,
               b.booking_date,
               b.booking_time,
               b.status,
+              inv.status AS invoice_status,
+              inv.invoice_number AS invoice_number,
+              COALESCE(inv.payment_method, b.payment_method) AS payment_method,
               b.total_amount,
               b.notes,
               b.created_at,
@@ -126,12 +266,33 @@ export async function getBookings(startDate?: string, endDate?: string, status?:
             LEFT JOIN staff st ON b.staff_id = st.id AND st.tenant_id = ${tenantId}
             LEFT JOIN reviews r ON b.id = r.booking_id AND r.tenant_id = ${tenantId}
             LEFT JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
+            LEFT JOIN LATERAL (
+              SELECT i.id, i.invoice_number, i.status, i.payment_method, i.service_details, i.product_details
+              FROM invoices i
+              WHERE i.booking_id = b.id AND i.tenant_id = ${tenantId}
+              ORDER BY i.id DESC
+              LIMIT 1
+            ) inv ON TRUE
             WHERE b.tenant_id = ${tenantId}
-              AND b.booking_date >= ${dateFilterStart}
-              AND b.booking_date <= ${dateFilterEnd}
-              AND (${statusFilter}::text IS NULL OR b.status = ${statusFilter})
-              AND (${searchPattern}::text IS NULL OR c.full_name ILIKE ${searchPattern} OR c.phone_number ILIKE ${searchPattern} OR s.name ILIKE ${searchPattern})
-            GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, b.created_at, r.rating
+              AND b.booking_date::date >= ${dateFilterStart}::date
+              AND b.booking_date::date <= ${dateFilterEnd}::date
+              AND (
+                ${statusFilter}::text IS NULL
+                OR (
+                  ${statusFilter}::text = 'paid'
+                  AND (LOWER(COALESCE(inv.status, '')) IN ('paid', 'completed') OR b.status = 'completed')
+                )
+                OR (${statusFilter}::text <> 'paid' AND b.status = ${statusFilter})
+              )
+              AND (
+                ${searchPattern}::text IS NULL
+                OR c.full_name ILIKE ${searchPattern}
+                OR c.phone_number ILIKE ${searchPattern}
+                OR s.name ILIKE ${searchPattern}
+                OR b.booking_number ILIKE ${searchPattern}
+                OR inv.invoice_number ILIKE ${searchPattern}
+              )
+            GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.payment_method, b.total_amount, b.notes, b.created_at, r.rating, inv.id, inv.status, inv.invoice_number, inv.payment_method, inv.service_details, inv.product_details
             ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
             LIMIT ${limit} OFFSET ${offset}
           `
@@ -347,7 +508,17 @@ export async function getBookingById(id: string): Promise<Booking | null> {
               b.booking_number,
               b.customer_id,
               b.staff_id,
-              COALESCE(NULLIF(STRING_AGG(s.name, ', '), ''), 'Appointment') AS service_name,
+              COALESCE(
+                NULLIF(STRING_AGG(DISTINCT s.name, ', '), ''),
+                NULLIF(ARRAY_TO_STRING(ARRAY(
+                  SELECT elem->>'name'
+                  FROM jsonb_array_elements(
+                    (CASE WHEN jsonb_typeof(inv.service_details) = 'array' THEN inv.service_details ELSE '[]'::jsonb END)
+                    || (CASE WHEN jsonb_typeof(inv.product_details) = 'array' THEN inv.product_details ELSE '[]'::jsonb END)
+                  ) elem
+                ), ', '), ''),
+                'Appointment'
+              ) AS service_name,
               st.name AS staff_name,
               c.full_name AS customer_name,
               c.phone_number AS customer_phone,
@@ -355,6 +526,9 @@ export async function getBookingById(id: string): Promise<Booking | null> {
               b.booking_time,
               b.total_amount,
               b.status,
+              inv.status AS invoice_status,
+              inv.invoice_number AS invoice_number,
+              COALESCE(inv.payment_method, b.payment_method) AS payment_method,
               r.rating,
               b.notes,
               b.created_at
@@ -364,8 +538,15 @@ export async function getBookingById(id: string): Promise<Booking | null> {
             LEFT JOIN staff st ON b.staff_id = st.id AND st.tenant_id = ${tenantId}
             LEFT JOIN reviews r ON b.id = r.booking_id AND r.tenant_id = ${tenantId}
             LEFT JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
+            LEFT JOIN LATERAL (
+              SELECT i.id, i.invoice_number, i.status, i.payment_method, i.service_details, i.product_details
+              FROM invoices i
+              WHERE i.booking_id = b.id AND i.tenant_id = ${tenantId}
+              ORDER BY i.id DESC
+              LIMIT 1
+            ) inv ON TRUE
             WHERE b.id = ${id} AND b.tenant_id = ${tenantId}
-            GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, b.created_at, r.rating
+            GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.payment_method, b.total_amount, b.notes, b.created_at, r.rating, inv.status, inv.invoice_number, inv.payment_method, inv.service_details, inv.product_details
           `
           if (!booking) return null
           return mapBookingResult(booking)

@@ -259,7 +259,7 @@ export async function finalizeCheckout(
               updated_at = NOW()
           WHERE id = ${bookingId} AND tenant_id = ${tenantId}
         `;
-      } else if (serviceItems.length > 0) {
+      } else if (input.items.length > 0) {
         const catalogServiceItems = serviceItems.filter((item) => !isCustomQuickItem(item))
         if (catalogServiceItems.length > 0) {
           const serviceIds = catalogServiceItems.map((item) => item.id)
@@ -283,15 +283,13 @@ export async function finalizeCheckout(
 
         // Generate booking number
         const bookingNumber = `BK${Date.now()}${Math.floor(Math.random() * 1000)}`
-        const dateIST = new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
-        // Convert MM/DD/YYYY to YYYY-MM-DD
-        const [month, day, year] = dateIST.split('/');
-        const formattedDateIST = `${year}-${month}-${day}`;
-        const bookingDate = input.booking_date || formattedDateIST
+        const formattedDateIST = getISTDateParts().iso
+        const bookingDate = input.booking_date || input.invoice_date || formattedDateIST
         const nowIST = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
         const bookingTime = input.booking_time || nowIST
+        const primaryStaffId = serviceItems[0]?.staff_id || input.items[0]?.staff_id || null
 
-        // Create booking for service items only with tenant_id
+        // Create booking for this POS checkout with tenant_id
         const [booking] = await sql`
           INSERT INTO bookings (
             booking_number, customer_id, staff_id, booking_date, booking_time, 
@@ -299,7 +297,7 @@ export async function finalizeCheckout(
           ) VALUES (
             ${bookingNumber},
             ${customerId},
-            ${serviceItems[0]?.staff_id || null},
+            ${primaryStaffId},
             ${bookingDate},
             ${bookingTime},
             ${total},
@@ -338,7 +336,7 @@ export async function finalizeCheckout(
 
       }
 
-      if (bookingId) {
+      if (bookingId && serviceItems.length > 0) {
         // Increment membership usage for this checkout
         await sql`
           UPDATE customer_memberships

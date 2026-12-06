@@ -625,6 +625,9 @@ function AppointmentsSection({
                         </div>
                         <div className="flex items-center gap-3">
                           <Badge className={getStatusColor(appointment.status)}>{appointment.status}</Badge>
+                          {(appointment.invoice_status === "paid" || appointment.invoice_status === "completed" || appointment.status === "completed") && (
+                            <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">Paid</Badge>
+                          )}
                           <span className="font-semibold">{formatCurrency(appointment.total_amount)}</span>
                         </div>
                       </div>
@@ -642,6 +645,7 @@ function AppointmentsSection({
 function StatusFilterButtons({ currentStatus, onStatusChange }: { currentStatus: string; onStatusChange: (status: string) => void }) {
   const statusOptions = [
     { value: "all", label: "All Status" },
+    { value: "paid", label: "Paid" },
     { value: "pending", label: "Pending" },
     { value: "confirmed", label: "Confirmed" },
     { value: "completed", label: "Completed" },
@@ -1004,9 +1008,19 @@ export default function BookingsClient({
                         <CardContent className="p-4">
                           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                             <div className="flex-1">
-                              <div className="flex items-center gap-2 mb-2">
+                              <div className="flex items-center flex-wrap gap-2 mb-2">
                                 <h3 className="font-semibold">{booking.customer_name || "Guest Customer"}</h3>
                                 <Badge className={getStatusColor(booking.status)}>{booking.status}</Badge>
+                                {(booking.invoice_status === "paid" || booking.invoice_status === "completed" || booking.status === "completed") && (
+                                  <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
+                                    Paid{booking.payment_method ? ` • ${String(booking.payment_method).toUpperCase()}` : ""}
+                                  </Badge>
+                                )}
+                                {booking.invoice_number && (
+                                  <span className="text-xs text-muted-foreground font-mono">
+                                    #{booking.invoice_number}
+                                  </span>
+                                )}
                               </div>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-muted-foreground">
                                 <div className="flex items-center gap-1">

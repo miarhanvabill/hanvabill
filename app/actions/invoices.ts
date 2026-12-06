@@ -3,7 +3,9 @@ import { sql as baseSql } from "@/lib/db"
 import { unstable_noStore as noStore } from "next/cache"
 
 import { withTenantAuth } from '@/lib/withTenantAuth';
+import { revalidatePath } from "next/cache"
 import { ensureNoDraftInvoices } from '@/lib/invoice-status';
+import { invalidateBookingCache } from '@/app/actions/bookings';
 import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from '@/lib/customer-validation';
 
 export interface InvoiceData {
@@ -85,6 +87,9 @@ export async function createInvoice(data: InvoiceData) {
           )
           RETURNING *
         `
+        await invalidateBookingCache(tenantId, undefined, Number(data.customer_id))
+        revalidatePath("/bookings")
+        revalidatePath("/invoices")
         return { success: true, invoice: rows[0], message: "Invoice created successfully" }
       } catch {
         // Fallback if table doesn't have metadata/share_token
@@ -100,6 +105,9 @@ export async function createInvoice(data: InvoiceData) {
           )
           RETURNING *
         `
+        await invalidateBookingCache(tenantId, undefined, Number(data.customer_id))
+        revalidatePath("/bookings")
+        revalidatePath("/invoices")
         return { success: true, invoice: rows[0], message: "Invoice created successfully (fallback)" }
       }
     } catch (error) {
@@ -383,8 +391,11 @@ export async function updateInvoice(id: string, data: Partial<InvoiceData>) {
 export async function deleteInvoice(id: string) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const rows = await sql`DELETE FROM invoices WHERE id = ${id} AND tenant_id = ${tenantId} RETURNING id`
+      const rows = await sql`DELETE FROM invoices WHERE id = ${id} AND tenant_id = ${tenantId} RETURNING id, booking_id, customer_id`
       if (rows.length === 0) return { success: false, message: "Invoice not found" }
+      await invalidateBookingCache(tenantId, rows[0].booking_id ? Number(rows[0].booking_id) : undefined, rows[0].customer_id ? Number(rows[0].customer_id) : undefined)
+      revalidatePath("/bookings")
+      revalidatePath("/invoices")
       return { success: true, message: "Invoice deleted successfully" }
     } catch (error) {
       console.error("Error deleting invoice:", error)

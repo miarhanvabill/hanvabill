@@ -47,6 +47,9 @@ interface BookingDetails {
   booking_time: string
   total_amount: number
   status: "completed" | "confirmed" | "cancelled" | "pending"
+  invoice_status?: string | null
+  invoice_number?: string | null
+  payment_method?: string | null
   rating?: number | null
   notes?: string | null
   created_at: string
@@ -159,7 +162,18 @@ export default function BookingDetailsPage() {
 
   const handleCheckoutComplete = async (invoice: any) => {
     try {
-      await handleStatusUpdate("confirmed")
+      await handleStatusUpdate("completed")
+      setBooking((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: "completed",
+              invoice_status: "paid",
+              invoice_number: invoice?.invoice_number || prev.invoice_number || null,
+              payment_method: invoice?.payment_method || prev.payment_method || null,
+            }
+          : prev
+      )
       setShowCheckout(false)
       toast.success("Payment completed successfully!")
     } catch (error) {
@@ -419,10 +433,15 @@ export default function BookingDetailsPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="text-center">
+                <div className="flex items-center justify-center gap-2">
                   <Badge className={`${getStatusColor(booking.status)} capitalize text-sm px-3 py-1`}>
                     {booking.status.replace("-", " ")}
                   </Badge>
+                  {(booking.invoice_status === "paid" || booking.invoice_status === "completed" || booking.status === "completed") && (
+                    <Badge className="bg-emerald-100 text-emerald-800 text-sm px-3 py-1">
+                      Paid
+                    </Badge>
+                  )}
                 </div>
                 <div className="space-y-3 text-sm">
                   <div className="flex justify-between">
