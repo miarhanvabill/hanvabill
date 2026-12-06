@@ -92,6 +92,7 @@ export default function CreateCustomer() {
           description: "Customer created successfully",
         })
         router.push("/customers")
+        router.refresh()
       } else {
         throw new Error((result as any).message || (result as any).error || "Failed to create customer")
       }

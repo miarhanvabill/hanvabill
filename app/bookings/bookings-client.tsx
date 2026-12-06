@@ -19,6 +19,7 @@ import { useRouter, useSearchParams } from "next/navigation"
 import { BulkUploadModal } from "@/components/bulk-upload-modal"
 import { bookingTemplate } from "@/lib/csv-templates"
 import { useCustomerLookup } from "@/hooks/use-customer-lookup"
+import { getISTDateParts } from "@/lib/report-dates"
 
 function QuickBookModal({ onBookingCreated }: { onBookingCreated?: () => void }) {
   const router = useRouter()
@@ -31,7 +32,7 @@ function QuickBookModal({ onBookingCreated }: { onBookingCreated?: () => void })
     customerPhone: "",
     customerEmail: "",
     selectedServiceId: "",
-    bookingDate: new Date().toLocaleDateString("en-CA"),
+    bookingDate: getISTDateParts().iso,
     bookingTime: "",
     totalAmount: "",
     status: "pending",
@@ -130,7 +131,7 @@ function QuickBookModal({ onBookingCreated }: { onBookingCreated?: () => void })
           customerPhone: "",
           customerEmail: "",
           selectedServiceId: "",
-          bookingDate: new Date().toLocaleDateString("en-CA"),
+          bookingDate: getISTDateParts().iso,
           bookingTime: "",
           totalAmount: "",
           status: "pending",
@@ -442,11 +443,13 @@ function QuickBookModal({ onBookingCreated }: { onBookingCreated?: () => void })
 function AppointmentsSection({
   bookings,
   onStatusUpdate,
+  onBookingCreated,
 }: {
   bookings: any[]
   onStatusUpdate: (id: number, status: string) => void
+  onBookingCreated?: () => void
 }) {
-  const todayStr = new Date().toLocaleDateString("en-CA")
+  const todayStr = getISTDateParts().iso
   const pendingAppointments = bookings.filter((b) => b.status === "pending")
   const confirmedAppointments = bookings.filter((b) => b.status === "confirmed")
   const todayAppointments = bookings.filter((b) => b.booking_date === todayStr)
@@ -538,7 +541,7 @@ function AppointmentsSection({
             Customer Booking Portal
           </Button>
         </Link>
-        <QuickBookModal />
+        <QuickBookModal onBookingCreated={onBookingCreated} />
       </div>
 
       {/* Pending Confirmations */}
@@ -595,7 +598,7 @@ function AppointmentsSection({
                 <Link href="/bookings/customer-schedule">
                   <Button>Customer Booking Portal</Button>
                 </Link>
-                <QuickBookModal />
+                <QuickBookModal onBookingCreated={onBookingCreated} />
               </div>
             </div>
           ) : (
@@ -682,10 +685,12 @@ export default function BookingsClient({
   const [currentPage, setCurrentPage] = useState(1)
   const [showBulkUpload, setShowBulkUpload] = useState(false)
 
-  // Default date range (current month)
-  const now = new Date()
-  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1).toLocaleDateString("en-CA")
-  const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toLocaleDateString("en-CA")
+  // Default date range (current month in IST)
+  const istNow = getISTDateParts()
+  const pad2 = (n: number) => String(n).padStart(2, "0")
+  const lastDayOfMonth = new Date(Date.UTC(istNow.year, istNow.month, 0)).getUTCDate()
+  const currentMonthStart = `${istNow.year}-${pad2(istNow.month)}-01`
+  const currentMonthEnd = `${istNow.year}-${pad2(istNow.month)}-${pad2(lastDayOfMonth)}`
 
   const [currentStartDate, setCurrentStartDate] = useState(searchParams.startDate || currentMonthStart)
   const [currentEndDate, setCurrentEndDate] = useState(searchParams.endDate || currentMonthEnd)
@@ -1150,7 +1155,11 @@ export default function BookingsClient({
           </TabsContent>
 
           <TabsContent value="appointments" className="space-y-6">
-            <AppointmentsSection bookings={bookings} onStatusUpdate={handleStatusUpdate} />
+            <AppointmentsSection
+              bookings={bookings}
+              onStatusUpdate={handleStatusUpdate}
+              onBookingCreated={() => loadData(currentPage, pageSize)}
+            />
           </TabsContent>
         </Tabs>
       </div>

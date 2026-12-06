@@ -1,13 +1,14 @@
 "use server"
 import { sql } from "@/lib/db"
 import { withTenantAuth } from "@/lib/withTenantAuth"
-import { cacheFetch } from "@/lib/cache"
+import { cacheFetch, getCacheVersion } from "@/lib/cache"
 import type { Customer } from "./customers"
 
 export async function getCustomersPaginated(search: string = "", offset: number = 0, limit: number = 50): Promise<{ data: Customer[], total: number }> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
+    const ver = await getCacheVersion(`customers:${tenantId}`)
     return await cacheFetch(
-      `customers:paginated:${tenantId}:${search}:${offset}:${limit}`,
+      `customers:paginated:${tenantId}:v${ver}:${search}:${offset}:${limit}`,
       async () => {
         // Get total count
         const countResult = await sql`
@@ -48,7 +49,7 @@ export async function getCustomersPaginated(search: string = "", offset: number 
           ${search ? sql`AND (c.full_name ILIKE ${'%' + search + '%'} OR c.phone_number ILIKE ${'%' + search + '%'} OR c.email ILIKE ${'%' + search + '%'})` : sql``}
           GROUP BY c.id, c.full_name, c.phone_number, c.email, c.address, c.gender, c.date_of_birth, c.date_of_anniversary, c.sms_number, c.code, c.instagram_handle, c.lead_source, c.notes, c.tags, c.preferred_staff_id,
             c.referred_by_customer_id, c.wallet_balance, c.created_at, c.updated_at
-          ORDER BY c.created_at DESC
+          ORDER BY c.created_at DESC, c.id DESC
           LIMIT ${limit} OFFSET ${offset}
         `
 

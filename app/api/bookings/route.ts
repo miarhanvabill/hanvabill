@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
-import { Redis } from "@upstash/redis"
+import { cacheFetch, getCacheVersion } from "@/lib/cache"
+import { invalidateBookingCache } from "@/app/actions/bookings"
 
-const redis = process.env.KV_REST_API_URL
-  ? new Redis({
-      url: process.env.KV_REST_API_URL!,
-      token: process.env.KV_REST_API_TOKEN!,
-    })
-  : null
+export const dynamic = "force-dynamic"
 
 export async function POST(req: Request) {
   return await withTenantAuth(async ({ sql, tenantId }, user) => {
@@ -72,12 +68,12 @@ export async function POST(req: Request) {
       }
 
       // Invalidate tenant-scoped caches
-      if (redis) {
-        await redis.del(`tenant:${tenantId}:bookings:list`)
-        await redis.del(`tenant:${tenantId}:dashboard:stats`)
-      }
+      await invalidateBookingCache(tenantId, Number(rows[0].id), Number(customer_id), staff_id ? Number(staff_id) : undefined)
 
-      return NextResponse.json({ success: true, booking: rows[0] }, { status: 201 })
+      return NextResponse.json(
+        { success: true, booking: rows[0] },
+        { status: 201, headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      )
     } catch (error: any) {
       console.error("[v0] Booking creation error:", error)
 
@@ -93,39 +89,36 @@ export async function POST(req: Request) {
 export async function GET(req: Request) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      // Try Redis cache first
-      if (redis) {
-        const cached = await redis.get(`tenant:${tenantId}:bookings:list`)
-        if (cached) {
-          return NextResponse.json({ bookings: cached })
-        }
-      }
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
+      const rows = await cacheFetch(
+        `tenant:${tenantId}:bookings:list:v${ver}`,
+        async () => {
+          return await sql`
+            SELECT 
+              b.*, 
+              c.full_name as customer_name, 
+              s.name as service_name, 
+              st.name as staff_name
+            FROM bookings b
+            LEFT JOIN customers c 
+              ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
+            LEFT JOIN booking_services bs ON b.id = bs.booking_id
+            LEFT JOIN services s 
+              ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
+            LEFT JOIN staff st 
+              ON b.staff_id = st.id AND st.tenant_id = ${tenantId}
+            WHERE b.tenant_id = ${tenantId}
+            ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
+            LIMIT 100
+          `
+        },
+        180
+      )
 
-      const rows = await sql`
-        SELECT 
-          b.*, 
-          c.full_name as customer_name, 
-          s.name as service_name, 
-          st.name as staff_name
-        FROM bookings b
-        LEFT JOIN customers c 
-          ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
-        LEFT JOIN booking_services bs ON b.id = bs.booking_id
-        LEFT JOIN services s 
-          ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
-        LEFT JOIN staff st 
-          ON b.staff_id = st.id AND st.tenant_id = ${tenantId}
-        WHERE b.tenant_id = ${tenantId}
-        ORDER BY b.booking_date DESC, b.booking_time DESC
-        LIMIT 100
-      `
-
-      // Cache for 5 minutes
-      if (redis) {
-        await redis.setex(`tenant:${tenantId}:bookings:list`, 300, rows)
-      }
-
-      return NextResponse.json({ bookings: rows })
+      return NextResponse.json(
+        { bookings: rows },
+        { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+      )
     } catch (error: any) {
       console.error("[v0] Bookings fetch error:", error)
 

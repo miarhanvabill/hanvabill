@@ -253,8 +253,8 @@ export async function topUpWallet(
         WHERE id = ${numCustomerId} AND tenant_id = ${tenantId}
       `
 
-      await cacheDel(`customer:${tenantId}:${numCustomerId}`)
-      await cacheDel(`customers:${tenantId}:all`)
+      const { invalidateCustomerCache } = await import("./customers")
+      await invalidateCustomerCache(tenantId, String(numCustomerId))
       revalidatePath(`/customers/${numCustomerId}`)
       revalidatePath("/manage/wallet")
       revalidatePath("/customers")
@@ -325,8 +325,8 @@ export async function debitWallet(
         WHERE id = ${numCustomerId} AND tenant_id = ${tenantId}
       `
 
-      await cacheDel(`customer:${tenantId}:${numCustomerId}`)
-      await cacheDel(`customers:${tenantId}:all`)
+      const { invalidateCustomerCache } = await import("./customers")
+      await invalidateCustomerCache(tenantId, String(numCustomerId))
       revalidatePath(`/customers/${numCustomerId}`)
       revalidatePath("/manage/wallet")
       revalidatePath("/customers")
@@ -386,6 +386,8 @@ export async function refundToWallet(
       `
 
       await cacheDel(`customer:${tenantId}:${numCustomerId}`)
+      const { invalidateCustomerCache } = await import("./customers")
+      await invalidateCustomerCache(tenantId, String(numCustomerId))
       revalidatePath(`/customers/${numCustomerId}`)
       revalidatePath("/manage/wallet")
 
@@ -492,6 +494,8 @@ export async function verifyWalletBalanceIntegrity(customerId: number | string):
         WHERE id = ${numCustomerId} AND tenant_id = ${tenantId}
       `
       await cacheDel(`customer:${tenantId}:${numCustomerId}`)
+      const { invalidateCustomerCache } = await import("./customers")
+      await invalidateCustomerCache(tenantId, String(numCustomerId))
       reconciled = true
     }
 

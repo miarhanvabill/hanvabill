@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { getBookingsPageData } from "@/app/actions/bookings-paginated"
+import { getISTDateParts } from "@/lib/report-dates"
 import BookingsClient from "./bookings-client"
 
 export const dynamic = "force-dynamic"
@@ -14,9 +15,11 @@ export default async function BookingsPage({
       ? await searchParams
       : ((searchParams as any) || {})
 
-  const now = new Date()
-  const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1).toLocaleDateString("en-CA")
-  const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0).toLocaleDateString("en-CA")
+  const istNow = getISTDateParts()
+  const pad2 = (n: number) => String(n).padStart(2, "0")
+  const lastDayOfMonth = new Date(Date.UTC(istNow.year, istNow.month, 0)).getUTCDate()
+  const currentMonthStart = `${istNow.year}-${pad2(istNow.month)}-01`
+  const currentMonthEnd = `${istNow.year}-${pad2(istNow.month)}-${pad2(lastDayOfMonth)}`
 
   const startDate = resolvedParams.startDate || currentMonthStart
   const endDate = resolvedParams.endDate || currentMonthEnd

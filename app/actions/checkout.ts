@@ -1,6 +1,7 @@
 "use server"
 import crypto from 'crypto';
 
+import { revalidatePath } from "next/cache"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getISTDateParts } from "@/lib/report-dates"
 import { CUSTOMER_REQUIRED_MESSAGE, isUnknownCustomerName } from "@/lib/customer-validation"
@@ -1098,6 +1099,28 @@ export async function finalizeCheckout(
         }
       } catch (cashSyncErr) {
         console.warn("Cash drawer sync error during checkout:", cashSyncErr)
+      }
+
+      // Invalidate booking & customer caches so new/updated records reflect immediately everywhere
+      try {
+        const [{ invalidateBookingCache }, { invalidateCustomerCache }] = await Promise.all([
+          import("./bookings"),
+          import("./customers"),
+        ])
+        await Promise.all([
+          invalidateBookingCache(tenantId, bookingId || undefined, customerId, serviceItems[0]?.staff_id || undefined),
+          invalidateCustomerCache(tenantId, String(customerId)),
+        ])
+        revalidatePath("/")
+        revalidatePath("/bookings")
+        revalidatePath("/appointments")
+        revalidatePath("/bookings/calendar")
+        revalidatePath("/customers")
+        revalidatePath(`/customers/${customerId}`)
+        revalidatePath("/invoices")
+        revalidatePath("/reports")
+      } catch (cacheErr) {
+        console.warn("Cache invalidation warning during checkout:", cacheErr)
       }
 
       return {

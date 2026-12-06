@@ -1143,9 +1143,8 @@ export async function processFirstTimeReferralOnCheckout({
 
     // Cache clearing & revalidations
     try {
-      const { cacheDel } = await import("@/lib/cache")
-      await cacheDel(`customer:${resolvedTenantId}:${referrerId}`)
-      await cacheDel(`customers:${resolvedTenantId}:all`)
+      const { invalidateCustomerCache } = await import("./customers")
+      await invalidateCustomerCache(resolvedTenantId, String(referrerId))
     } catch {}
 
     revalidatePath("/customers")

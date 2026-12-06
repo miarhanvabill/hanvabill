@@ -2,6 +2,10 @@ import { type NextRequest, NextResponse } from "next/server"
 import { getCustomers, getCustomerStats, searchCustomers, getCustomerByPhone, createCustomerData } from "@/app/actions/customers"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 
+export const dynamic = "force-dynamic"
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, no-cache, must-revalidate" }
+
 export async function GET(request: NextRequest) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
@@ -12,19 +16,25 @@ export async function GET(request: NextRequest) {
 
       if (phone) {
         const customer = await getCustomerByPhone(phone)
-        return NextResponse.json({
-          success: true,
-          customer,
-        })
+        return NextResponse.json(
+          {
+            success: true,
+            customer,
+          },
+          { headers: NO_STORE_HEADERS },
+        )
       }
 
       if (search) {
         const customers = await searchCustomers(search)
-        return NextResponse.json({
-          success: true,
-          customers,
-          count: customers.length,
-        })
+        return NextResponse.json(
+          {
+            success: true,
+            customers,
+            count: customers.length,
+          },
+          { headers: NO_STORE_HEADERS },
+        )
       }
 
       // The getCustomers function now automatically uses tenant context
@@ -41,7 +51,7 @@ export async function GET(request: NextRequest) {
         response.stats = stats
       }
 
-      return NextResponse.json(response)
+      return NextResponse.json(response, { headers: NO_STORE_HEADERS })
     } catch (error: any) {
       console.error("Error in customers API:", error)
       return NextResponse.json(

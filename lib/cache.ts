@@ -68,6 +68,37 @@ export async function cacheDel(key: string): Promise<void> {
 }
 
 /**
+ * Read a monotonic cache-busting version for a scoped namespace (e.g. "customers:123").
+ * Returning 1 on error or missing key keeps cache keys consistent and O(1) to invalidate.
+ */
+export async function getCacheVersion(scope: string): Promise<number> {
+  if (!redis) return 1;
+  try {
+    const val = await redis.get<number | string>(`cache:ver:${scope}`);
+    const parsed = Number(val);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
+  } catch (error) {
+    console.warn(`[Cache] Error reading version for ${scope}:`, error);
+    return 1;
+  }
+}
+
+/**
+ * Atomically bump the cache-busting version for a scoped namespace.
+ * Invalidates all parameterized keys (search, pagination, filters, stats) in a single O(1) Redis call.
+ */
+export async function bumpCacheVersion(scope: string): Promise<number> {
+  if (!redis) return 1;
+  try {
+    const next = await redis.incr(`cache:ver:${scope}`);
+    return Number(next) || 1;
+  } catch (error) {
+    console.warn(`[Cache] Error bumping version for ${scope}:`, error);
+    return 1;
+  }
+}
+
+/**
  * Simple cache wrapper: check cache first, otherwise fetch + store
  */
 export async function cacheFetch<T>(

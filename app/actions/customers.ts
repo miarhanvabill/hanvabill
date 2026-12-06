@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache"
 import { auth } from "@clerk/nextjs/server"
 
 import { CSVParser, customerValidationRules, type CSVParseResult } from "@/lib/csv-parser"
-import { cacheFetch, cacheDel } from "@/lib/cache"
+import { cacheFetch, cacheDel, getCacheVersion, bumpCacheVersion } from "@/lib/cache"
 import { getAuthenticatedSql } from "@/lib/db" // Import from db, not withTenantAuth
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getISTDateParts } from "@/lib/report-dates" // Separate import
@@ -58,8 +58,9 @@ export interface UpdateCustomerState {
 // ✅ Updated to use new withTenantAuth signature
 export async function getCustomers(search?: string, offset: number = 0, limit: number = 100): Promise<Customer[]> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
+    const ver = await getCacheVersion(`customers:${tenantId}`)
     return await cacheFetch(
-      `customers:all:${tenantId}:${search || ""}:${offset}:${limit}`,
+      `customers:all:${tenantId}:v${ver}:${search || ""}:${offset}:${limit}`,
       async () => {
         const customers = await sql`
           SELECT 
@@ -90,7 +91,7 @@ export async function getCustomers(search?: string, offset: number = 0, limit: n
           ${search ? sql`AND (c.full_name ILIKE ${'%' + search + '%'} OR c.phone_number ILIKE ${'%' + search + '%'} OR c.email ILIKE ${'%' + search + '%'})` : sql``}
           GROUP BY c.id, c.full_name, c.phone_number, c.email, c.address, c.gender, c.date_of_birth, c.date_of_anniversary, c.sms_number, c.code, c.instagram_handle, c.lead_source, c.notes, c.tags, c.preferred_staff_id,
             c.referred_by_customer_id, c.wallet_balance, c.created_at, c.updated_at
-          ORDER BY c.created_at DESC
+          ORDER BY c.created_at DESC, c.id DESC
           LIMIT ${limit} OFFSET ${offset}
         `
 
@@ -117,8 +118,9 @@ export async function getCustomer(id: string): Promise<Customer | null> {
       return null
     }
 
+    const ver = await getCacheVersion(`customers:${tenantId}`)
     return await cacheFetch(
-      `customer:${tenantId}:${id}`,
+      `customer:${tenantId}:v${ver}:${id}`,
       async () => {
         const customers = await sql`
           SELECT 
@@ -179,8 +181,9 @@ export async function searchCustomers(query: string): Promise<Customer[]> {
     const digits = searchQuery.replace(/\D/g, "")
     const last10 = digits.length >= 10 ? digits.slice(-10) : digits
 
+    const ver = await getCacheVersion(`customers:${tenantId}`)
     return await cacheFetch(
-      `customers:search:${tenantId}:${searchQuery.toLowerCase()}`,
+      `customers:search:${tenantId}:v${ver}:${searchQuery.toLowerCase()}`,
       async () => {
         const customers = await sql`
           SELECT 
@@ -258,8 +261,9 @@ export async function getCustomerByPhone(phone: string): Promise<Customer | null
 
     const last10 = digits.length >= 10 ? digits.slice(-10) : digits
 
+    const ver = await getCacheVersion(`customers:${tenantId}`)
     return await cacheFetch(
-      `customer:phone:${tenantId}:${last10 || trimmed}`,
+      `customer:phone:${tenantId}:v${ver}:${last10 || trimmed}`,
       async () => {
         const customers = await sql`
           SELECT 
@@ -325,22 +329,15 @@ export async function getCustomerByPhone(phone: string): Promise<Customer | null
   })
 }
 
-async function invalidateCustomerCache(tenantId: string, customerId?: string) {
+export async function invalidateCustomerCache(tenantId: string | number, customerId?: string) {
   try {
-    const baseKey = `customers:${tenantId}`
-
-    await cacheDel(`${baseKey}:all`)
-    await cacheDel(`${baseKey}:stats`)
+    await bumpCacheVersion(`customers:${tenantId}`)
+    await cacheDel(`customers:stats:${tenantId}`)
+    await cacheDel(`customers:${tenantId}:all`)
+    await cacheDel(`customers:${tenantId}:stats`)
     if (customerId) {
       await cacheDel(`customer:${tenantId}:${customerId}`)
-      await cacheDel(`${baseKey}:customer:${customerId}`)
-    }
-    // Invalidate search cache patterns
-    const keys = await cacheFetch('keys', async () => [] as string[]);
-    for (const key of keys) {
-      if (typeof key === "string" && (key.startsWith(`${baseKey}:search:`) || key.startsWith(`customers:all:${tenantId}`) || key.startsWith(`customers:paginated:${tenantId}`))) {
-        await cacheDel(key);
-      }
+      await cacheDel(`customers:${tenantId}:customer:${customerId}`)
     }
   } catch (error) {
     console.error("Error invalidating customer cache:", error)
@@ -860,8 +857,9 @@ export async function deleteCustomer(id: string): Promise<{ success: boolean; me
 
 export async function getCustomerStats(): Promise<CustomerStats> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
+    const ver = await getCacheVersion(`customers:${tenantId}`)
     return await cacheFetch(
-      `customers:stats:${tenantId}`,
+      `customers:stats:${tenantId}:v${ver}`,
       async () => {
         const istNow = getISTDateParts()
         const today = istNow.iso

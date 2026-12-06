@@ -15,6 +15,7 @@ import Link from "next/link"
 import { BulkUploadModal } from "@/components/bulk-upload-modal"
 import { customerTemplate } from "@/lib/csv-templates"
 import { toast } from "@/hooks/use-toast"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([])
@@ -60,10 +61,10 @@ export default function CustomersPage() {
 
         // Compute overall business stats when there is no active search filter
         if (!query.trim()) {
-          const now = new Date()
+          const istNow = getISTDateParts()
           const newMonthCount = data.filter((c) => {
-            const created = new Date(c.created_at)
-            return created.getMonth() === now.getMonth() && created.getFullYear() === now.getFullYear()
+            const created = getISTDateParts(new Date(c.created_at))
+            return created.month === istNow.month && created.year === istNow.year
           }).length
           const activeCount = data.filter((c) => (c.total_bookings || 0) > 0).length
           const revenue = data.reduce((sum, c) => sum + (c.total_spent || 0), 0)

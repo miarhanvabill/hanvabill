@@ -1,7 +1,7 @@
 "use server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getISTDateParts } from "@/lib/report-dates"
-import { cacheFetch } from "@/lib/cache"
+import { cacheFetch, getCacheVersion } from "@/lib/cache"
 import type { Booking, BookingStats } from "./bookings"
 
 function mapBookingResult(booking: any): Booking {
@@ -45,7 +45,8 @@ export async function getBookingsPageData(params?: {
       const offset = Number(params?.offset) || 0
       const limit = Number(params?.limit) || 50
 
-      const cacheKey = `tenant:${tenantId}:bookings:page_data:${startStr || "all"}:${endStr || "all"}:${statusStr || "all"}:${searchStr || "none"}:${offset}:${limit}`
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
+      const cacheKey = `tenant:${tenantId}:bookings:page_data:v${ver}:${startStr || "all"}:${endStr || "all"}:${statusStr || "all"}:${searchStr || "none"}:${offset}:${limit}`
 
       return await cacheFetch(
         cacheKey,
@@ -103,7 +104,7 @@ export async function getBookingsPageData(params?: {
                   AND b.booking_date >= ${dateFilterStart}
                   AND b.booking_date <= ${dateFilterEnd}
                   AND (${statusFilter}::text IS NULL OR b.status = ${statusFilter})
-                ORDER BY b.booking_date DESC, b.booking_time DESC
+                ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
                 LIMIT ${limit} OFFSET ${offset}
               )
               SELECT
@@ -132,7 +133,7 @@ export async function getBookingsPageData(params?: {
               FROM paged_bookings pb
               LEFT JOIN customers c ON pb.customer_id = c.id AND c.tenant_id = ${tenantId}
               LEFT JOIN staff st ON pb.staff_id = st.id AND st.tenant_id = ${tenantId}
-              ORDER BY pb.booking_date DESC, pb.booking_time DESC
+              ORDER BY pb.booking_date DESC, pb.booking_time DESC, pb.id DESC
             `
           } else {
             // SEARCH PATH: Filter by customer name, phone, booking number, or service
@@ -176,7 +177,7 @@ export async function getBookingsPageData(params?: {
                 SELECT b.id, b.booking_number, b.customer_id, b.staff_id, b.booking_date, b.booking_time, b.total_amount, b.status, b.notes, b.created_at
                 FROM bookings b
                 JOIN filtered_bookings fb ON b.id = fb.id
-                ORDER BY b.booking_date DESC, b.booking_time DESC
+                ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
                 LIMIT ${limit} OFFSET ${offset}
               )
               SELECT
@@ -205,7 +206,7 @@ export async function getBookingsPageData(params?: {
               FROM paged_bookings pb
               LEFT JOIN customers c ON pb.customer_id = c.id AND c.tenant_id = ${tenantId}
               LEFT JOIN staff st ON pb.staff_id = st.id AND st.tenant_id = ${tenantId}
-              ORDER BY pb.booking_date DESC, pb.booking_time DESC
+              ORDER BY pb.booking_date DESC, pb.booking_time DESC, pb.id DESC
             `
           }
 

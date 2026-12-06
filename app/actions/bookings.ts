@@ -3,7 +3,7 @@
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 import { CSVParser, bookingValidationRules, type CSVParseResult } from "@/lib/csv-parser"
-import { cacheFetch, cacheDel } from "@/lib/cache"
+import { cacheFetch, cacheDel, getCacheVersion, bumpCacheVersion } from "@/lib/cache"
 import { getISTDateParts } from "@/lib/report-dates"
 import { getAvailableSlots } from "./availability"
 
@@ -64,9 +64,11 @@ function mapBookingResult(booking: any): Booking {
   } as Booking
 }
 
-async function invalidateBookingCache(tenantId: string | number, bookingId?: number, customerId?: number, staffId?: number) {
+export async function invalidateBookingCache(tenantId: string | number, bookingId?: number, customerId?: number, staffId?: number) {
   try {
+    await bumpCacheVersion(`bookings:${tenantId}`)
     await cacheDel(`tenant:${tenantId}:bookings:all`)
+    await cacheDel(`tenant:${tenantId}:bookings:list`)
     await cacheDel(`tenant:${tenantId}:bookings:stats`)
     if (bookingId) {
       await cacheDel(`tenant:${tenantId}:booking:${bookingId}`)
@@ -90,7 +92,8 @@ export async function getBookings(startDate?: string, endDate?: string, status?:
       const searchStr = typeof search === 'string' ? search : '';
       const statusStr = typeof status === 'string' ? status : '';
 
-      const cacheKey = `tenant:${tenantId}:bookings:${startStr || "all"}:${endStr || "all"}:${statusStr || "all"}:${searchStr || "none"}`
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
+      const cacheKey = `tenant:${tenantId}:bookings:v${ver}:${startStr || "all"}:${endStr || "all"}:${statusStr || "all"}:${searchStr || "none"}:${offset}:${limit}`
 
       return await cacheFetch(
         cacheKey,
@@ -129,7 +132,7 @@ export async function getBookings(startDate?: string, endDate?: string, status?:
               AND (${statusFilter}::text IS NULL OR b.status = ${statusFilter})
               AND (${searchPattern}::text IS NULL OR c.full_name ILIKE ${searchPattern} OR c.phone_number ILIKE ${searchPattern} OR s.name ILIKE ${searchPattern})
             GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, b.created_at, r.rating
-            ORDER BY b.booking_date DESC, b.booking_time DESC
+            ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
             LIMIT ${limit} OFFSET ${offset}
           `
           return bookings.map(mapBookingResult)
@@ -287,8 +290,9 @@ export async function getBookingCheckoutDetails(bookingId: string | number) {
 export async function getBookingStats(startDate?: string, endDate?: string): Promise<BookingStats> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
       return await cacheFetch(
-        `tenant:${tenantId}:bookings:stats:${startDate || "all"}:${endDate || "all"}`, 
+        `tenant:${tenantId}:bookings:stats:v${ver}:${startDate || "all"}:${endDate || "all"}`, 
         async () => {
           const today = getISTDateParts().iso
           const [statsRow] = await sql`
@@ -333,8 +337,9 @@ export async function getBookingStats(startDate?: string, endDate?: string): Pro
 export async function getBookingById(id: string): Promise<Booking | null> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
       return await cacheFetch(
-        `tenant:${tenantId}:booking:${id}`,
+        `tenant:${tenantId}:booking:v${ver}:${id}`,
         async () => {
           const [booking] = await sql`
             SELECT
@@ -488,6 +493,8 @@ export async function createBooking(formData: FormData) {
             RETURNING id
           `
           finalCustomerId = Number(newCustomer.id)
+          const { invalidateCustomerCache } = await import("./customers")
+          await invalidateCustomerCache(tenantId, String(finalCustomerId))
         }
       } else {
         return {
@@ -730,6 +737,8 @@ export async function createBooking(formData: FormData) {
       revalidatePath("/")
       revalidatePath("/bookings")
       revalidatePath("/appointments")
+      revalidatePath("/bookings/calendar")
+      revalidatePath("/customers")
       revalidatePath(`/customers/${finalCustomerId}`)
 
       return {
@@ -875,10 +884,18 @@ export async function bulkUploadBookings(
         }
       }
 
+      if (insertedCount > 0) {
+        await invalidateBookingCache(tenantId)
+        const { invalidateCustomerCache } = await import("./customers")
+        await invalidateCustomerCache(tenantId)
+      }
+
       // Revalidate paths to refresh the UI
       revalidatePath("/")
       revalidatePath("/bookings")
       revalidatePath("/appointments")
+      revalidatePath("/bookings/calendar")
+      revalidatePath("/customers")
 
       const allErrors = [...parseResult.errors, ...errors]
 
@@ -1055,8 +1072,9 @@ export async function deleteBooking(bookingId: number) {
 export async function getBookingsByCustomerId(customerId: string): Promise<Booking[]> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
       return await cacheFetch(
-        `tenant:${tenantId}:bookings:customer:${customerId}`,
+        `tenant:${tenantId}:bookings:customer:v${ver}:${customerId}`,
         async () => {
           const bookings = await sql`
             SELECT
@@ -1083,7 +1101,7 @@ export async function getBookingsByCustomerId(customerId: string): Promise<Booki
             LEFT JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
             WHERE b.customer_id = ${customerId} AND b.tenant_id = ${tenantId}
             GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, b.created_at, r.rating
-            ORDER BY b.booking_date DESC, b.booking_time DESC
+            ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
           `
           return bookings.map(mapBookingResult)
         },
@@ -1132,8 +1150,9 @@ export async function getInvoicesByCustomerId(customerId: string): Promise<Invoi
 export async function getBookingsByStaffId(staffId: string): Promise<Booking[]> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
+      const ver = await getCacheVersion(`bookings:${tenantId}`)
       return await cacheFetch(
-        `tenant:${tenantId}:bookings:staff:${staffId}`,
+        `tenant:${tenantId}:bookings:staff:v${ver}:${staffId}`,
         async () => {
           const bookings = await sql`
             SELECT
@@ -1160,7 +1179,7 @@ export async function getBookingsByStaffId(staffId: string): Promise<Booking[]> 
             LEFT JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
             WHERE b.staff_id = ${staffId} AND b.tenant_id = ${tenantId}
             GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, st.name, c.full_name, c.phone_number, b.booking_date, b.booking_time, b.status, b.total_amount, b.notes, b.created_at, r.rating
-            ORDER BY b.booking_date DESC, b.booking_time DESC
+            ORDER BY b.booking_date DESC, b.booking_time DESC, b.id DESC
           `
           return bookings.map(mapBookingResult)
         },
@@ -1207,7 +1226,7 @@ export async function getCalendarBookings(date: string): Promise<CalendarBooking
         LEFT JOIN invoices inv ON b.id = inv.booking_id AND inv.tenant_id = ${tenantId}
         WHERE b.booking_date = ${date} AND b.tenant_id = ${tenantId}
         GROUP BY b.id, b.booking_number, b.customer_id, b.staff_id, b.resource_id, b.booking_date, b.booking_time, b.total_amount, b.status, b.notes, b.created_at, c.full_name, c.phone_number, st.name
-        ORDER BY b.booking_time ASC
+        ORDER BY b.booking_time ASC, b.id ASC
       `
       
       return JSON.parse(JSON.stringify(bookings.map((booking: any) => ({

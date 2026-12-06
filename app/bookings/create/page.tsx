@@ -193,6 +193,7 @@ export default function CreateBookingPage() {
           description: result.message || "Booking created successfully!",
         })
         router.push("/bookings")
+        router.refresh()
       } else {
         throw new Error(result.message || "Failed to create booking")
       }

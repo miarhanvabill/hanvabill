@@ -2199,11 +2199,8 @@ export async function updateAppointmentStatus(
 
     // Invalidate caches safely without crashing
     try {
-      const { cacheDel } = await import("@/lib/cache")
-      await cacheDel(`tenant:${tenantId}:bookings:all`)
-      await cacheDel(`tenant:${tenantId}:bookings:stats`)
-      await cacheDel(`tenant:${tenantId}:bookings:staff:${staff.id}`)
-      await cacheDel(`tenant:${tenantId}:booking:${bookingId}`)
+      const { invalidateBookingCache } = await import("./bookings")
+      await invalidateBookingCache(tenantId, bookingId, undefined, staff.id)
     } catch {}
 
     // Safely revalidate staff-facing paths ONLY (never admin paths like /bookings or /attendance which require Clerk auth)
