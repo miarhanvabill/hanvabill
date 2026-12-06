@@ -7,7 +7,7 @@
 export const FONADA_AI_API_URL = "https://app.fonada.ai/functions/v1/whatsapp_campaign_creator"
 export const FONADA_AI_TEMPLATES_URL = "https://app.fonada.ai/functions/v1/whatsapp_templates"
 export const FONADA_AI_MESSAGE_SENDER_URL = "https://app.fonada.ai/functions/v1/whatsapp_message_sender"
-export const FONADA_AI_DEFAULT_TOKEN = "fsk_fa674b9a167787e48b2b29f48939a4570fe02efc1a4ec012c9f60bacc76bc250"
+export const FONADA_AI_DEFAULT_TOKEN = process.env.FONADA_AI_API_TOKEN || ""
 export const FONADA_AI_HANVA_ACCOUNT_ID = "78c079e7-c500-4678-99c4-1ac8b51d5637"
 export const FONADA_AI_HANVA_PHONE = "917965373459"
 export const FONADA_AI_HANVA_WABA_ID = "2514260429084344"

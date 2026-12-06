@@ -2,7 +2,7 @@ const { Pool } = require('@neondatabase/serverless');
 const fs = require('fs');
 const path = require('path');
 
-const DB_URL = process.env.DATABASE_URL || "postgresql://neondb_owner:npg_zL01wFmKjDce@ep-muddy-pine-a1a7s3e4-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require";
+const DB_URL = process.env.DATABASE_URL;
 
 async function run() {
   const pool = new Pool({ connectionString: DB_URL });

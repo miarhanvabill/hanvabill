@@ -4,7 +4,7 @@ const path = require('path');
 
 async function run() {
   const pool = new Pool({
-    connectionString: "postgresql://neondb_owner:npg_zL01wFmKjDce@ep-muddy-pine-a1a7s3e4-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+    connectionString: process.env.DATABASE_URL
   });
   
   const sqlContent = fs.readFileSync(path.join(__dirname, '061-add-composite-indexes.sql'), 'utf-8');

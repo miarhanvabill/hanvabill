@@ -1,5 +1,5 @@
 const { neon } = require('@neondatabase/serverless');
-const sql = neon("postgresql://billing_user:1234@localhost:5432/billing_db");
+const sql = neon(process.env.DATABASE_URL);
 async function main() {
   try {
     const res = await sql`SELECT 1 as num`;
