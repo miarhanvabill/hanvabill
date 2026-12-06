@@ -22,6 +22,7 @@ import { getBusinessSettings } from "@/app/actions/settings"
 import { getActiveCustomerMembership } from "@/app/actions/memberships"
 import { addToQueue } from "@/lib/offline/idb-queue"
 import { CUSTOMER_REQUIRED_MESSAGE, isValidCheckoutCustomer } from "@/lib/customer-validation"
+import { getISTDateParts } from "@/lib/report-dates"
 import { toast } from "sonner"
 
 export interface ProductConsumptionItem {
@@ -526,7 +527,7 @@ function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId
             : `${customer.id}-${Date.now()}-${Math.random().toString(36).slice(2)}`
       }
 
-      const today = new Date().toISOString().split("T")[0]
+      const today = getISTDateParts().iso
       const sourceStr = isWalkInSource ? "Walk-In" : customerSource;
       const splitDetail = paymentMethod === "split" 
         ? `[Split Payment: Cash ₹${splitCashAmount} + ${splitSecondMethod.toUpperCase()} ₹${Math.max(0, Math.round((total - splitCashAmount) * 100) / 100)}]`

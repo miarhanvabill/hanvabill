@@ -17,15 +17,15 @@ export async function GET(request: NextRequest) {
       const dailyRevenue = await sql`
         WITH unified_entries AS (
           SELECT
-            (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date as sale_date,
+            COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) as sale_date,
             i.amount as revenue
           FROM invoices i
           LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
           WHERE i.tenant_id = ${tenantId}
             AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
           UNION ALL
           SELECT
             b.booking_date::date as sale_date,

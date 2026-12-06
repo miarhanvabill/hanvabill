@@ -45,8 +45,8 @@ export async function GET(request: Request) {
               WHERE i.tenant_id = ${tenantId}
                 AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
                 AND (b.id IS NULL OR b.status = 'completed')
-                AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
-                AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+                AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+                AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
               UNION ALL
               SELECT
                 b.customer_id,
@@ -129,7 +129,7 @@ export async function GET(request: Request) {
                 i.id,
                 c.full_name as customer_name,
                 i.amount as total,
-                TO_CHAR((i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date, 'YYYY-MM-DD') as date,
+                TO_CHAR(COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date), 'YYYY-MM-DD') as date,
                 COALESCE(b.status, i.status, 'paid') as status,
                 COALESCE(
                   NULLIF(ARRAY_TO_STRING(ARRAY(
@@ -155,8 +155,8 @@ export async function GET(request: Request) {
               WHERE i.tenant_id = ${tenantId}
                 AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
                 AND (b.id IS NULL OR b.status = 'completed')
-                AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
-                AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+                AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+                AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
 
               UNION ALL
 

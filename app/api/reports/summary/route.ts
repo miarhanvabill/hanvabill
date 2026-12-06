@@ -33,8 +33,8 @@ export async function GET(request: Request) {
           WHERE i.tenant_id = ${tenantId}
             AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${startIso}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${endIso}::date
         `.catch(() => [{ revenue: 0 }]),
         sql`
           SELECT COALESCE(SUM(b.total_amount), 0) as revenue
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
       const customerData = await sql`
         SELECT 
           COUNT(*) as total_customers,
-          COUNT(CASE WHEN (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date THEN 1 END) as new_customers
+          COUNT(CASE WHEN ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${startIso}::date AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${endIso}::date THEN 1 END) as new_customers
         FROM customers
         WHERE tenant_id = ${tenantId}
       `

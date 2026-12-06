@@ -30,7 +30,7 @@ export async function getDashboardStats() {
           WHERE i.tenant_id = ${tenantId}
             AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) = ${today}::date
         `.catch(() => [{ revenue: 0 }]),
 
         sql`
@@ -47,7 +47,7 @@ export async function getDashboardStats() {
         sql`
           SELECT COUNT(*) as count 
           FROM bookings 
-          WHERE (booking_date = ${today} OR (booking_date IS NULL AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
+          WHERE (booking_date = ${today} OR (booking_date IS NULL AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
             AND (status IS NULL OR status != 'cancelled')
             AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
@@ -55,7 +55,7 @@ export async function getDashboardStats() {
         sql`
           SELECT COUNT(*) as count 
           FROM customers 
-          WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
+          WHERE ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date
             AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
 
@@ -63,7 +63,7 @@ export async function getDashboardStats() {
           SELECT COUNT(DISTINCT service_id) as count 
           FROM booking_services bs
           JOIN bookings b ON bs.booking_id = b.id
-          WHERE (b.booking_date = ${today} OR (b.booking_date IS NULL AND (b.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
+          WHERE (b.booking_date = ${today} OR (b.booking_date IS NULL AND ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date = ${today}::date))
             AND b.status = 'completed'
             AND b.tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
@@ -78,8 +78,8 @@ export async function getDashboardStats() {
           WHERE i.tenant_id = ${tenantId}
             AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${currentMonthStart}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${today}::date
         `.catch(() => [{ revenue: 0 }]),
 
         sql`
@@ -99,7 +99,7 @@ export async function getDashboardStats() {
           FROM bookings 
           WHERE (
               (booking_date >= ${currentMonthStart} AND booking_date <= ${today})
-              OR (booking_date IS NULL AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date)
+              OR (booking_date IS NULL AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date)
             )
             AND (status IS NULL OR status != 'cancelled')
             AND tenant_id = ${tenantId}
@@ -108,8 +108,8 @@ export async function getDashboardStats() {
         sql`
           SELECT COUNT(*) as count 
           FROM customers 
-          WHERE (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
-            AND (created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
+          WHERE ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= ${currentMonthStart}::date
+            AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
             AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
       ])
@@ -123,8 +123,8 @@ export async function getDashboardStats() {
           WHERE i.tenant_id = ${tenantId}
             AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
             AND (b.id IS NULL OR b.status = 'completed')
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date >= ${lastMonthStart}::date
-            AND (i.created_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Kolkata')::date <= ${lastMonthEnd}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${lastMonthStart}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${lastMonthEnd}::date
         `.catch(() => [{ revenue: 0 }]),
 
         sql`
