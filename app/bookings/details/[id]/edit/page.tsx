@@ -14,8 +14,17 @@ import { getBookingById, getBookingServices, updateBooking } from "@/app/actions
 import { getCustomers } from "@/app/actions/customers"
 import { getStaff } from "@/app/actions/staff"
 import { getServices } from "@/app/actions/services"
-import { ArrowLeft, Save, Calendar, User, IndianRupee, Scissors } from "lucide-react"
+import { ArrowLeft, Save, Calendar, User, Scissors } from "lucide-react"
 import { toast } from "sonner"
+
+function toDateInputValue(value: unknown): string {
+  if (!value) return ""
+  const str = String(value).trim()
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str
+  const parsed = new Date(str)
+  if (Number.isNaN(parsed.getTime())) return ""
+  return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+}
 
 interface BookingDetails {
   id: number
@@ -82,8 +91,8 @@ export default function EditBookingPage() {
           customer_id: bookingData.customer_id.toString(),
           staff_id: bookingData.staff_id ? bookingData.staff_id.toString() : "",
           service_id: initialServiceId,
-          booking_date: bookingData.booking_date,
-          booking_time: bookingData.booking_time,
+          booking_date: toDateInputValue(bookingData.booking_date),
+          booking_time: (bookingData.booking_time || "").slice(0, 5),
           total_amount: bookingData.total_amount.toString(),
           status: bookingData.status,
           notes: bookingData.notes || "",
@@ -168,43 +177,45 @@ export default function EditBookingPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen">
+    <div className="flex-1 flex flex-col min-h-screen bg-gray-50">
       {/* Header */}
-      <div className="bg-white border-b px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Edit Booking {booking.booking_number}</h1>
-            <p className="text-gray-600">Modify booking details and information</p>
+      <header className="bg-white border-b px-6 py-4">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 truncate">
+              Edit Booking {booking.booking_number}
+            </h1>
+            <p className="text-sm text-gray-500 mt-0.5">
+              Modify booking details and appointment information
+            </p>
           </div>
-          <div className="flex items-center space-x-2">
-            <Button variant="outline" onClick={() => router.back()}>
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
-            </Button>
-          </div>
+          <Button variant="outline" onClick={() => router.back()} className="shrink-0">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back
+          </Button>
         </div>
-      </div>
+      </header>
 
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-4xl mx-auto">
+      <main className="flex-1 p-6">
+        <div className="max-w-7xl mx-auto">
           <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Customer and Staff Selection */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center">
-                    <User className="h-5 w-5 mr-2" />
+            {/* Customer and Booking Details */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+              <Card className="h-full flex flex-col shadow-sm">
+                <CardHeader className="pb-4">
+                  <CardTitle className="flex items-center text-base font-semibold">
+                    <User className="h-4 w-4 mr-2 text-gray-500" />
                     Customer Details
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
+                <CardContent className="space-y-4 flex-1">
+                  <div className="space-y-1.5">
                     <Label htmlFor="customer">Customer *</Label>
                     <Select
                       value={formData.customer_id}
                       onValueChange={(value) => handleInputChange("customer_id", value)}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="customer" className="w-full">
                         <SelectValue placeholder="Select customer" />
                       </SelectTrigger>
                       <SelectContent>
@@ -217,13 +228,13 @@ export default function EditBookingPage() {
                     </Select>
                   </div>
 
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="staff">Assigned Staff</Label>
-                    <Select 
-                      value={formData.staff_id || "unassigned"} 
+                    <Select
+                      value={formData.staff_id || "unassigned"}
                       onValueChange={(value) => handleInputChange("staff_id", value === "unassigned" ? "" : value)}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="staff" className="w-full">
                         <SelectValue placeholder="Select staff member" />
                       </SelectTrigger>
                       <SelectContent>
@@ -239,40 +250,42 @@ export default function EditBookingPage() {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center">
-                    <Calendar className="h-5 w-5 mr-2" />
+              <Card className="h-full flex flex-col shadow-sm">
+                <CardHeader className="pb-4">
+                  <CardTitle className="flex items-center text-base font-semibold">
+                    <Calendar className="h-4 w-4 mr-2 text-gray-500" />
                     Booking Details
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
-                    <Label htmlFor="booking_date">Date *</Label>
-                    <Input
-                      id="booking_date"
-                      type="date"
-                      value={formData.booking_date}
-                      onChange={(e) => handleInputChange("booking_date", e.target.value)}
-                      required
-                    />
+                <CardContent className="space-y-4 flex-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="booking_date">Date *</Label>
+                      <Input
+                        id="booking_date"
+                        type="date"
+                        value={formData.booking_date}
+                        onChange={(e) => handleInputChange("booking_date", e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="booking_time">Time *</Label>
+                      <Input
+                        id="booking_time"
+                        type="time"
+                        value={formData.booking_time}
+                        onChange={(e) => handleInputChange("booking_time", e.target.value)}
+                        required
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <Label htmlFor="booking_time">Time *</Label>
-                    <Input
-                      id="booking_time"
-                      type="time"
-                      value={formData.booking_time}
-                      onChange={(e) => handleInputChange("booking_time", e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="status">Status</Label>
                     <Select value={formData.status} onValueChange={(value) => handleInputChange("status", value)}>
-                      <SelectTrigger>
+                      <SelectTrigger id="status" className="w-full">
                         <SelectValue placeholder="Select status" />
                       </SelectTrigger>
                       <SelectContent>
@@ -288,16 +301,16 @@ export default function EditBookingPage() {
             </div>
 
             {/* Service and Payment Details */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Scissors className="h-5 w-5 mr-2" />
+            <Card className="shadow-sm">
+              <CardHeader className="pb-4">
+                <CardTitle className="flex items-center text-base font-semibold">
+                  <Scissors className="h-4 w-4 mr-2 text-gray-500" />
                   Service & Payment Details
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="service">Service</Label>
                     <Select
                       value={formData.service_id || "none"}
@@ -310,7 +323,7 @@ export default function EditBookingPage() {
                         }
                       }}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="service" className="w-full">
                         <SelectValue placeholder="Select service" />
                       </SelectTrigger>
                       <SelectContent>
@@ -324,7 +337,7 @@ export default function EditBookingPage() {
                     </Select>
                   </div>
 
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="total_amount">Total Amount (₹)</Label>
                     <Input
                       id="total_amount"
@@ -337,7 +350,7 @@ export default function EditBookingPage() {
                   </div>
                 </div>
 
-                <div>
+                <div className="space-y-1.5">
                   <Label htmlFor="notes">Special Notes</Label>
                   <Textarea
                     id="notes"
@@ -350,18 +363,16 @@ export default function EditBookingPage() {
               </CardContent>
             </Card>
 
-            {/* Action Buttons */}
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex justify-end space-x-4">
-                  <Button type="button" variant="outline" onClick={() => router.back()}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={saving}>
-                    <Save className="h-4 w-4 mr-2" />
-                    {saving ? "Saving..." : "Save Changes"}
-                  </Button>
-                </div>
+            {/* Action Bar */}
+            <Card className="shadow-sm">
+              <CardContent className="px-6 py-4 flex items-center justify-end gap-3">
+                <Button type="button" variant="outline" onClick={() => router.back()}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={saving}>
+                  <Save className="h-4 w-4 mr-2" />
+                  {saving ? "Saving..." : "Save Changes"}
+                </Button>
               </CardContent>
             </Card>
           </form>
