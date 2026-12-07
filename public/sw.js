@@ -86,16 +86,24 @@ self.addEventListener("fetch", (event) => {
   if (method === "GET") {
     event.respondWith(
       (async () => {
+        let res
         try {
-          const res = await fetch(req.clone())
-          if (res.ok) {
-            const clone = res.clone()
-            const cache = await caches.open("offline-api-cache")
-            await cache.put(req, clone)
-            return res
-          }
-          throw new Error("Bad response")
+          res = await fetch(req.clone())
         } catch (err) {
+          res = null
+        }
+        if (res) {
+          // The server answered. Pass every answer through unchanged (404, 401, 429 ...),
+          // so the app shows the real message. Only successful answers are cached.
+          if (res.ok) {
+            try {
+              const cache = await caches.open("offline-api-cache")
+              await cache.put(req, res.clone())
+            } catch {}
+          }
+          return res
+        }
+        {
           const cache = await caches.open("offline-api-cache")
           const cachedRes = await cache.match(req)
           if (cachedRes) return cachedRes
@@ -115,11 +123,16 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
+      let res
       try {
-        const res = await fetch(req.clone())
-        if (!res.ok) throw new Error(`${res.status} ${res.statusText}`)
-        return res
+        res = await fetch(req.clone())
       } catch (err) {
+        res = null
+      }
+      // The server answered (even with an error): return it as-is. Only a real network
+      // failure is queued for later, so rejected requests are never replayed.
+      if (res) return res
+      {
         // Network failure or explicitly offline: queue into IndexedDB
         let body
         try {
