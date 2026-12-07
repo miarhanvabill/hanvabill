@@ -188,7 +188,7 @@ function MultiStaffSplitHistory({ dateRange, customStartDate, customEndDate }: {
 
 // ── Main page ─────────────────────────────────────────────────────────────
 export default function StaffCommissionPage() {
-  const [dateRange, setDateRange] = useState("This Month")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

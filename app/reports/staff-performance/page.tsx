@@ -36,7 +36,7 @@ function dateRangeToDates(range: string, customStart?: string, customEnd?: strin
 }
 
 export default function StaffPerformancePage() {
-  const [dateRange, setDateRange] = useState("Last 30 Days")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)
