@@ -494,38 +494,44 @@ function AppointmentsSection({
     <div className="space-y-4">
       {/* Compact Today Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <Card className="shadow-sm">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Pending Confirmations</span>
-              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Pending Confirmations</p>
+              <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400 mt-0.5">
+                {pendingAppointments.length}
+              </p>
             </div>
-            <div className="mt-1.5 text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
-              {pendingAppointments.length}
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-sm">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Confirmed Today</span>
-              <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            </div>
-            <div className="mt-1.5 text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
-              {confirmedAppointments.length}
+            <div className="h-9 w-9 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
             </div>
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">Today&apos;s Revenue</span>
-              <IndianRupee className="w-4 h-4 text-muted-foreground" />
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Confirmed Today</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400 mt-0.5">
+                {confirmedAppointments.length}
+              </p>
             </div>
-            <div className="mt-1.5 text-2xl font-bold tracking-tight text-foreground">
-              {formatCurrency(todayAppointments.reduce((sum, apt) => sum + (Number(apt.total_amount) || 0), 0))}
+            <div className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle className="w-4 h-4" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Today&apos;s Revenue</p>
+              <p className="text-2xl font-bold tracking-tight text-foreground mt-0.5">
+                {formatCurrency(todayAppointments.reduce((sum, apt) => sum + (Number(apt.total_amount) || 0), 0))}
+              </p>
+            </div>
+            <div className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-4 h-4" />
             </div>
           </CardContent>
         </Card>
@@ -533,7 +539,7 @@ function AppointmentsSection({
 
       {/* Pending Confirmations */}
       {pendingAppointments.length > 0 && (
-        <Card className="shadow-sm">
+        <Card className="py-0 gap-0 shadow-sm">
           <CardHeader className="py-3.5 px-4 sm:px-5 border-b">
             <CardTitle className="flex items-center gap-2 text-base font-semibold">
               <Clock className="w-4 h-4 text-amber-600" />
@@ -575,7 +581,7 @@ function AppointmentsSection({
       )}
 
       {/* Today&apos;s Schedule */}
-      <Card className="shadow-sm">
+      <Card className="py-0 gap-0 shadow-sm">
         <CardHeader className="py-3.5 px-4 sm:px-5 border-b">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <CardTitle className="text-base font-semibold">
@@ -888,54 +894,54 @@ export default function BookingsClient({
       <div className="space-y-4">
         {/* Compact Stats Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <Card className="shadow-sm">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Total Bookings</span>
-                <Calendar className="h-4 w-4 text-muted-foreground" />
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Total Bookings</p>
+                <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.total}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">All time</p>
               </div>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold tracking-tight">{stats.total}</span>
-                <span className="text-[11px] text-muted-foreground">All time</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="shadow-sm">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Today&apos;s Bookings</span>
-                <Clock className="h-4 w-4 text-muted-foreground" />
-              </div>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold tracking-tight">{stats.today}</span>
-                <span className="text-[11px] text-muted-foreground">Scheduled today</span>
+              <div className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0">
+                <Calendar className="h-4 w-4" />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="shadow-sm">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Pending</span>
-                <Filter className="h-4 w-4 text-muted-foreground" />
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Today&apos;s Bookings</p>
+                <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.today}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Scheduled today</p>
               </div>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold tracking-tight">{stats.pending}</span>
-                <span className="text-[11px] text-muted-foreground">Awaiting confirm</span>
+              <div className="h-9 w-9 rounded-lg bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <Clock className="h-4 w-4" />
               </div>
             </CardContent>
           </Card>
 
-          <Card className="shadow-sm">
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-muted-foreground">Revenue</span>
-                <IndianRupee className="h-4 w-4 text-muted-foreground" />
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Pending</p>
+                <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.pending}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Awaiting confirm</p>
               </div>
-              <div className="mt-1.5 flex items-baseline justify-between gap-2">
-                <span className="text-2xl font-bold tracking-tight">{formatCurrency(stats.revenue)}</span>
-                <span className="text-[11px] text-muted-foreground">Completed</span>
+              <div className="h-9 w-9 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                <Filter className="h-4 w-4" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Revenue</p>
+                <p className="text-2xl font-bold tracking-tight mt-0.5">{formatCurrency(stats.revenue)}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Completed</p>
+              </div>
+              <div className="h-9 w-9 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                <IndianRupee className="h-4 w-4" />
               </div>
             </CardContent>
           </Card>
@@ -960,7 +966,7 @@ export default function BookingsClient({
           </TabsList>
 
           <TabsContent value="overview" className="space-y-4">
-            <Card className="shadow-sm">
+            <Card className="py-0 gap-0 shadow-sm">
               <CardContent className="p-4 sm:p-5 space-y-4">
                 {/* Status Pills + Loading Indicator */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
