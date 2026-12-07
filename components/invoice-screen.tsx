@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { CheckCircle, Download, Printer as Print, Share, Plus, User, CreditCard, MessageCircle } from "lucide-react"
+import { toast } from "sonner"
 import { downloadInvoicePDF, printInvoice } from "@/lib/invoice-actions"
 import { getBusinessSettings } from "@/app/actions/settings"
 import { InvoiceTemplate } from "@/components/invoice-template"
@@ -118,7 +119,7 @@ export function InvoiceScreen({ invoice, onStartNewSale }: InvoiceScreenProps) {
 
     } catch (error) {
       console.error("Error downloading invoice:", error)
-      alert("Failed to download invoice. Please try again.")
+      toast.error("Couldn't download the invoice. Please try again.")
     } finally {
       setDownloading(false)
     }
@@ -151,7 +152,7 @@ export function InvoiceScreen({ invoice, onStartNewSale }: InvoiceScreenProps) {
       // Fallback for browsers that don't support Web Share API
       const urlToShare = invoice.share_token ? `${window.location.origin}/inv/${invoice.share_token}` : window.location.href;
       navigator.clipboard.writeText(urlToShare)
-      alert("Invoice link copied to clipboard!")
+      toast.success("Invoice link copied")
     }
   }
 

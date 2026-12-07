@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardContent } from "@/components/ui/card"
-import { Search, Plus, User, Phone, Mail, ArrowLeft, Sparkles } from "lucide-react"
+import { Search, Plus, User, Phone, Mail, ArrowLeft, Sparkles, ChevronDown, ChevronUp } from "lucide-react"
 import { getCustomers, createCustomerData, getOrCreateWalkInCustomer, type Customer } from "@/app/actions/customers"
 import { getCachedCustomers, saveCachedCustomers, addCachedCustomer, addToQueue } from "@/lib/offline/idb-queue"
 import { isUnknownCustomerName } from "@/lib/customer-validation"
@@ -30,6 +30,10 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
   const autoOpenedPhoneRef = useRef<string>("")
   const isSearchingServerRef = useRef<boolean>(false)
   const fullNameInputRef = useRef<HTMLInputElement>(null)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [showMoreDetails, setShowMoreDetails] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const lastServerSearchRef = useRef<string>("")
 
   // New customer form state
   const [newCustomer, setNewCustomer] = useState({
@@ -78,6 +82,43 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
     })
     setFilteredCustomers(filtered)
   }, [customers, searchTerm])
+
+  // Highlight the first result whenever the search changes
+  useEffect(() => {
+    setActiveIndex(0)
+  }, [searchTerm])
+
+  // Name search: when nothing matches in the loaded list, also search the server,
+  // so customers beyond the first 100 can be found by name.
+  useEffect(() => {
+    if (!isOpen || showCreateForm) return
+    const term = searchTerm.trim()
+    if (term.length < 2 || !/[a-zA-Z]/.test(term)) return
+    if (typeof navigator !== "undefined" && !navigator.onLine) return
+    const lower = term.toLowerCase()
+    const localHits = customers.filter((c) => c.full_name?.toLowerCase().includes(lower)).length
+    if (localHits >= 5) return
+    if (lastServerSearchRef.current === lower) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      try {
+        lastServerSearchRef.current = lower
+        const serverCustomers = await getCustomers(term, 0, 25)
+        if (cancelled || !Array.isArray(serverCustomers) || serverCustomers.length === 0) return
+        setCustomers((prev) => {
+          const existingIds = new Set(prev.map((c) => c.id))
+          const newMatches = serverCustomers.filter((c) => !existingIds.has(c.id))
+          return newMatches.length ? [...prev, ...newMatches] : prev
+        })
+      } catch (err) {
+        console.warn("[CustomerModal] Name search warning:", err)
+      }
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [searchTerm, isOpen, showCreateForm, customers])
 
   // 10-digit phone detection: auto-open create customer popup if not found
   useEffect(() => {
@@ -219,7 +260,7 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
       phoneToFill = cleanDigits
     }
 
-    const nameToFill = !cleanDigits && searchTerm.trim() ? searchTerm.trim() : ""
+    const nameToFill = !cleanDigits && searchTerm.trim() ? searchTerm.trim().toUpperCase() : ""
 
     setNewCustomer((prev) => ({
       ...prev,
@@ -340,6 +381,7 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
   const handleClose = () => {
     setSearchTerm("")
     setShowCreateForm(false)
+    setShowMoreDetails(false)
     autoOpenedPhoneRef.current = ""
     setNewCustomer({
       full_name: "",
@@ -389,9 +431,35 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
               <div className="relative">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search customers by name, phone, or email..."
+                  placeholder="Type name or mobile number, then press Enter"
+                  aria-label="Search customers by name, phone, or email"
                   value={searchTerm}
                   onChange={(e) => handleSearchChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                      e.preventDefault()
+                      if (filteredCustomers.length === 0) return
+                      const next =
+                        e.key === "ArrowDown"
+                          ? Math.min(activeIndex + 1, filteredCustomers.length - 1)
+                          : Math.max(activeIndex - 1, 0)
+                      setActiveIndex(next)
+                      listRef.current
+                        ?.querySelector<HTMLElement>(`[data-index="${next}"]`)
+                        ?.scrollIntoView({ block: "nearest" })
+                      return
+                    }
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      if (!searchTerm.trim()) return
+                      const picked = filteredCustomers[activeIndex] || filteredCustomers[0]
+                      if (picked) {
+                        handleSelectCustomer(picked)
+                      } else {
+                        handleOpenCreateForm()
+                      }
+                    }
+                  }}
                   className="pl-10"
                   autoFocus
                 />
@@ -415,7 +483,7 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
               </div>
 
               {/* Customer List */}
-              <div className="space-y-2 max-h-96 overflow-y-auto">
+              <div ref={listRef} className="space-y-2 max-h-96 overflow-y-auto">
                 {loading ? (
                   <div className="text-center py-8">
                     <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto"></div>
@@ -441,9 +509,16 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                     )}
                   </div>
                 ) : (
-                  filteredCustomers.map((customer) => (
-                    <Card key={customer.id} className="cursor-pointer hover:bg-slate-50 border-slate-200 transition-colors">
-                      <CardContent className="p-3.5" onClick={() => handleSelectCustomer(customer)}>
+                  filteredCustomers.map((customer, index) => (
+                    <Card
+                      key={customer.id}
+                      data-index={index}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      className={`py-0 gap-0 cursor-pointer hover:bg-slate-50 border-slate-200 transition-colors ${
+                        searchTerm.trim() && index === activeIndex ? "ring-2 ring-slate-900 bg-slate-50" : ""
+                      }`}
+                    >
+                      <CardContent className="px-3.5 py-2.5" onClick={() => handleSelectCustomer(customer)}>
                         <div className="flex items-center justify-between">
                           <div className="space-y-1">
                             <h3 className="font-semibold text-sm text-slate-900">{customer.full_name}</h3>
@@ -459,7 +534,7 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                             )}
                           </div>
                           <Button size="sm" variant="outline" className="text-xs">
-                            Select
+                            {searchTerm.trim() && index === activeIndex ? "Enter ↵" : "Select"}
                           </Button>
                         </div>
                       </CardContent>
@@ -490,8 +565,14 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                     id="full_name"
                     ref={fullNameInputRef}
                     value={newCustomer.full_name}
-                    onChange={(e) => setNewCustomer({ ...newCustomer, full_name: e.target.value })}
-                    placeholder="Enter customer name"
+                    onChange={(e) => {
+                      // Customer names are always stored in CAPITAL letters
+                      const upper = e.target.value.toUpperCase()
+                      setNewCustomer((prev) => ({ ...prev, full_name: upper }))
+                    }}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    placeholder="CUSTOMER NAME"
                     className="text-xs"
                     required
                   />
@@ -514,6 +595,18 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                 </div>
               </div>
 
+              <button
+                type="button"
+                onClick={() => setShowMoreDetails((v) => !v)}
+                aria-expanded={showMoreDetails}
+                className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1"
+              >
+                {showMoreDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                {showMoreDetails ? "Hide extra details" : "Add email, address, gender or birthday (optional)"}
+              </button>
+
+              {showMoreDetails && (
+                <div className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="email" className="text-xs font-semibold text-slate-700">Email Address</Label>
                 <Input
@@ -563,6 +656,8 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                   />
                 </div>
               </div>
+                </div>
+              )}
 
               <div className="flex gap-2 pt-2 border-t border-slate-100">
                 <Button type="button" variant="outline" onClick={() => setShowCreateForm(false)} className="flex-1 text-xs">

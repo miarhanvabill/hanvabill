@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -219,204 +220,6 @@ function applyEditedCartTotal(items: CartItem[], targetTotal: number): CartItem[
   })
 }
 
-// Local fallbacks if item APIs return nothing (keeps UI usable)
-const FALLBACK_SERVICES: Service[] = [
-  {
-    id: 1,
-    name: "Haircut & Styling",
-    price: 500,
-    duration_minutes: 45,
-    category: "Hair",
-    description: "Professional haircut with styling",
-  },
-  {
-    id: 2,
-    name: "Hair Coloring",
-    price: 1500,
-    duration_minutes: 120,
-    category: "Hair",
-    description: "Full hair coloring service",
-  },
-  {
-    id: 3,
-    name: "Facial Treatment",
-    price: 800,
-    duration_minutes: 60,
-    category: "Skincare",
-    description: "Deep cleansing facial treatment",
-  },
-  {
-    id: 4,
-    name: "Manicure",
-    price: 300,
-    duration_minutes: 30,
-    category: "Nails",
-    description: "Basic manicure service",
-  },
-  {
-    id: 5,
-    name: "Pedicure",
-    price: 400,
-    duration_minutes: 45,
-    category: "Nails",
-    description: "Basic pedicure service",
-  },
-  {
-    id: 6,
-    name: "Full Body Massage",
-    price: 1200,
-    duration_minutes: 90,
-    category: "Massage",
-    description: "Relaxing full body massage",
-  },
-  {
-    id: 7,
-    name: "Eyebrow Threading",
-    price: 150,
-    duration_minutes: 15,
-    category: "Beauty",
-    description: "Eyebrow shaping and threading",
-  },
-  {
-    id: 8,
-    name: "Bridal Makeup",
-    price: 2500,
-    duration_minutes: 180,
-    category: "Makeup",
-    description: "Complete bridal makeup package",
-  },
-  {
-    id: 9,
-    name: "Hair Wash & Blow Dry",
-    price: 250,
-    duration_minutes: 30,
-    category: "Hair",
-    description: "Professional hair wash and blow dry",
-  },
-  {
-    id: 10,
-    name: "Deep Conditioning Treatment",
-    price: 600,
-    duration_minutes: 45,
-    category: "Hair",
-    description: "Intensive hair conditioning treatment",
-  },
-]
-
-const FALLBACK_PRODUCTS: Product[] = [
-  { id: 101, name: "Shampoo 250ml", price: 299, category_name: "Hair", stock_quantity: 12 },
-  { id: 102, name: "Face Serum 30ml", price: 799, category_name: "Skincare", stock_quantity: 6 },
-  { id: 103, name: "Nail Polish", price: 199, category_name: "Beauty", stock_quantity: 20 },
-]
-
-const FALLBACK_PACKAGES: Pkg[] = [
-  {
-    id: 201,
-    name: "Bridal Beauty Package",
-    package_price: 4500,
-    original_price: 6100,
-    category: "Bridal",
-    servicesCount: 4,
-    description: "Complete bridal makeover package for your special day",
-    features: ["Pre-bridal consultation", "Hair styling & makeup", "Nail art & manicure", "Complimentary touch-up kit"],
-    benefits: [
-      "Save ₹1,600 compared to individual services",
-      "Priority booking guarantee",
-      "Free trial session included",
-    ],
-    duration: "4-5 hours",
-    validityDays: 30,
-    icon: "crown",
-  },
-  {
-    id: 202,
-    name: "Relaxation Spa Package",
-    package_price: 3800,
-    original_price: 4800,
-    category: "Spa",
-    servicesCount: 3,
-    description: "Ultimate relaxation experience with premium spa treatments",
-    features: [
-      "Full body massage (90 min)",
-      "Facial treatment with mask",
-      "Aromatherapy session",
-      "Complimentary herbal tea",
-    ],
-    benefits: ["Save ₹1,000 on combined services", "Extended relaxation time", "Premium organic products used"],
-    duration: "3-4 hours",
-    validityDays: 60,
-    icon: "heart",
-  },
-  {
-    id: 203,
-    name: "Hair Makeover Package",
-    package_price: 3200,
-    original_price: 3700,
-    category: "Hair",
-    servicesCount: 3,
-    description: "Complete hair transformation with cutting-edge techniques",
-    features: [
-      "Consultation & hair analysis",
-      "Cut, color & styling",
-      "Deep conditioning treatment",
-      "Take-home care kit",
-    ],
-    benefits: ["Save ₹500 on individual services", "Professional hair analysis", "3-month maintenance support"],
-    duration: "2-3 hours",
-    validityDays: 45,
-    icon: "zap",
-  },
-  {
-    id: 204,
-    name: "Glow Up Package",
-    package_price: 2500,
-    original_price: 2970,
-    category: "Skincare",
-    servicesCount: 4,
-    description: "Achieve radiant, glowing skin with our signature treatments",
-    features: ["Deep cleansing facial", "Exfoliation & mask treatment", "Eyebrow shaping", "Moisturizing therapy"],
-    benefits: ["Save ₹470 on combined treatments", "Visible results in one session", "Customized skincare routine"],
-    duration: "2.5 hours",
-    validityDays: 30,
-    icon: "sparkles",
-  },
-]
-
-const FALLBACK_MEMBERSHIPS: Membership[] = [
-  {
-    id: 301,
-    name: "Gold Membership",
-    price: 4999,
-    category: "Membership",
-    validityDays: 180,
-    description: "Premium membership with exclusive benefits and priority access",
-    features: [
-      "20% discount on all services",
-      "15% discount on products",
-      "Priority booking",
-      "Free monthly consultation",
-    ],
-    benefits: ["Save up to ₹2,000 monthly", "Skip waiting times", "Exclusive member events"],
-    icon: "star",
-  },
-  {
-    id: 302,
-    name: "Platinum Membership",
-    price: 8999,
-    category: "Membership",
-    validityDays: 365,
-    description: "Ultimate luxury membership with maximum savings and perks",
-    features: [
-      "30% discount on all services",
-      "25% discount on products",
-      "Complimentary monthly service",
-      "Personal beauty consultant",
-    ],
-    benefits: ["Save up to ₹4,000 monthly", "Dedicated consultant", "VIP treatment experience"],
-    icon: "crown",
-  },
-]
-
 export function ServiceSelectionScreen({
   customer,
   cartItems,
@@ -438,6 +241,7 @@ export function ServiceSelectionScreen({
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedCategory, setSelectedCategory] = useState<string>("all")
   const [loading, setLoading] = useState(true)
+  const searchInputRef = useRef<HTMLInputElement>(null)
 
   // Per-card staff selection
   const [selectedStaffMembers, setSelectedStaffMembers] = useState<Record<string, Array<{id: number; name: string; split_percentage: number}>>>({})
@@ -490,6 +294,7 @@ export function ServiceSelectionScreen({
 
   const load = async () => {
     // 1. Immediately hydrate from local offline cache
+    let hadCache = false
     try {
       const [cachedSvcs, cachedProds, cachedPkgs, cachedMems, cachedStaff] = await Promise.all([
         getCachedData<any[]>("services"),
@@ -498,7 +303,10 @@ export function ServiceSelectionScreen({
         getCachedData<any[]>("memberships"),
         getCachedData<any[]>("staff"),
       ])
-      if (Array.isArray(cachedSvcs) && cachedSvcs.length > 0) setServices(cachedSvcs)
+      if (Array.isArray(cachedSvcs) && cachedSvcs.length > 0) {
+        setServices(cachedSvcs)
+        hadCache = true
+      }
       if (Array.isArray(cachedProds) && cachedProds.length > 0) setProducts(cachedProds)
       if (Array.isArray(cachedPkgs) && cachedPkgs.length > 0) setPackages(cachedPkgs)
       if (Array.isArray(cachedMems) && cachedMems.length > 0) setMemberships(cachedMems)
@@ -511,12 +319,14 @@ export function ServiceSelectionScreen({
       return
     }
 
-    setLoading(true)
+    // Show the saved list straight away; refresh it in the background.
+    setLoading(!hadCache)
     try {
+      // null = request failed (keep what we have); [] = the salon really has none
       const fetchJSON = (url: string) =>
         fetch(url)
-          .then((r) => (r.ok ? r.json() : []))
-          .catch(() => [])
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null)
 
       const [svcRes, prodRes, pkgRes, memRes, staffRes] = await Promise.allSettled([
         fetchJSON("/api/services"),
@@ -526,17 +336,22 @@ export function ServiceSelectionScreen({
         fetchJSON("/api/staff"), // real DB staff via server action
       ])
 
-      const svc = svcRes.status === "fulfilled" ? svcRes.value : []
-      const prod = prodRes.status === "fulfilled" ? prodRes.value : []
-      const pkg = pkgRes.status === "fulfilled" ? pkgRes.value : []
-      const mem = memRes.status === "fulfilled" ? memRes.value : []
-      const stf = staffRes.status === "fulfilled" ? staffRes.value : []
+      const svc = svcRes.status === "fulfilled" ? svcRes.value : null
+      const prod = prodRes.status === "fulfilled" ? prodRes.value : null
+      const pkg = pkgRes.status === "fulfilled" ? pkgRes.value : null
+      const mem = memRes.status === "fulfilled" ? memRes.value : null
+      const stf = staffRes.status === "fulfilled" ? staffRes.value : null
 
-      // Items (with graceful fallbacks and normalized fields)
-      const svcs = Array.isArray(svc) && svc.length ? svc : FALLBACK_SERVICES
-      const prds = Array.isArray(prod) && prod.length ? prod : FALLBACK_PRODUCTS
-      const rawPkgs = Array.isArray(pkg) && pkg.length ? pkg : FALLBACK_PACKAGES
-      const rawMems = Array.isArray(mem) && mem.length ? mem : FALLBACK_MEMBERSHIPS
+      // Never show made-up demo items: an empty list stays empty, and a failed
+      // request keeps the last saved list.
+      const failed = [svc, prod, pkg, mem].some((v) => !Array.isArray(v))
+      if (failed) {
+        toast.error("Couldn't refresh the item list. Showing the last saved list. Tap Retry load to try again.")
+      }
+      const svcs: any[] | null = Array.isArray(svc) ? svc : null
+      const prds: any[] | null = Array.isArray(prod) ? prod : null
+      const rawPkgs: any[] = Array.isArray(pkg) ? pkg : []
+      const rawMems: any[] = Array.isArray(mem) ? mem : []
 
       const pkgs = rawPkgs.map((p: any) => ({
         ...p,
@@ -558,21 +373,26 @@ export function ServiceSelectionScreen({
         }
       })
 
-      setServices(svcs)
-      setProducts(prds)
-      setPackages(pkgs)
-      setMemberships(mems)
+      if (svcs) {
+        setServices(svcs)
+        saveCachedData("services", svcs)
+      }
+      if (prds) {
+        setProducts(prds)
+        saveCachedData("products", prds)
+      }
+      if (Array.isArray(pkg)) {
+        setPackages(pkgs)
+        saveCachedData("packages", pkgs)
+      }
+      if (Array.isArray(mem)) {
+        setMemberships(mems)
+        saveCachedData("memberships", mems)
+      }
 
-      // Persist to local offline cache
-      if (svcs?.length) saveCachedData("services", svcs)
-      if (prds?.length) saveCachedData("products", prds)
-      if (pkgs?.length) saveCachedData("packages", pkgs)
-      if (mems?.length) saveCachedData("memberships", mems)
-
-      console.log("[v0] Raw staff API response:", stf)
 
       // Handle both direct array and wrapped response formats
-      let staffArray = []
+      let staffArray: any[] = []
       if (Array.isArray(stf)) {
         staffArray = stf
       } else if (stf && Array.isArray(stf.staff)) {
@@ -582,22 +402,20 @@ export function ServiceSelectionScreen({
       }
 
       const normalizedStaff: Staff[] = staffArray
-        .map((row: any) => {
-          console.log("[v0] Processing staff row:", row)
-          return {
-            id: Number(row.id),
-            name: s(row.name),
-          }
-        })
-        .filter((r) => Number.isFinite(r.id) && r.name.length > 0)
+        .map((row: any) => ({
+          id: Number(row.id),
+          name: s(row.name),
+        }))
+        .filter((r: Staff) => Number.isFinite(r.id) && r.name.length > 0)
 
-      console.log("[v0] Normalized staff data:", normalizedStaff)
-      setStaff(normalizedStaff)
-      if (normalizedStaff?.length) saveCachedData("staff", normalizedStaff)
+      if (stf !== null) {
+        setStaff(normalizedStaff)
+        if (normalizedStaff?.length) saveCachedData("staff", normalizedStaff)
+      }
 
       console.log("[ServiceSelection] loaded counts:", {
-        services: svcs.length,
-        products: prds.length,
+        services: svcs?.length ?? "kept",
+        products: prds?.length ?? "kept",
         packages: pkgs.length,
         memberships: mems.length,
         staff: normalizedStaff.length,
@@ -1392,9 +1210,42 @@ export function ServiceSelectionScreen({
               <div className="relative">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search services, products, packages, or amount (e.g. 200)..."
+                  ref={searchInputRef}
+                  autoFocus
+                  placeholder="Search and press Enter to add the top match"
+                  aria-label="Search services, products, packages, or amount"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" && searchTerm) {
+                      e.preventDefault()
+                      setSearchTerm("")
+                      return
+                    }
+                    if (e.key !== "Enter" || !searchTerm.trim()) return
+                    e.preventDefault()
+                    // Add the first match: current tab first, then other tabs
+                    const lists: Record<ItemKind, any[]> = {
+                      service: filteredServices,
+                      product: filteredProducts,
+                      package: filteredPackages,
+                      membership: filteredMemberships,
+                    }
+                    const order: ItemKind[] = [
+                      itemType,
+                      ...(["service", "product", "package", "membership"] as ItemKind[]).filter((k) => k !== itemType),
+                    ]
+                    const kind = order.find((k) => lists[k].length > 0)
+                    if (!kind) {
+                      toast.error(`No match for "${searchTerm.trim()}"`)
+                      return
+                    }
+                    const top = lists[kind][0]
+                    addToCart(kind, top)
+                    toast.success(`Added ${top?.name || "item"}`, { duration: 1500 })
+                    setSearchTerm("")
+                    searchInputRef.current?.focus()
+                  }}
                   className="pl-10 pr-9"
                 />
                 {searchTerm && (
