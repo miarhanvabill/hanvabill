@@ -247,7 +247,7 @@ export function CustomerProfileDisplay({
 
       <main className="flex-1 p-6 bg-gray-50">
         <div className="max-w-7xl mx-auto space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             <div className="lg:col-span-1 space-y-6">
               <Card>
                 <CardHeader className="text-center">
@@ -264,7 +264,7 @@ export function CustomerProfileDisplay({
                     </AvatarFallback>
                   </Avatar>
                   <CardTitle className="text-xl">{customer.full_name}</CardTitle>
-                  <Badge className={getStatusColor("active")}>Active</Badge>
+                  <div className="flex justify-center mt-1"><Badge className={getStatusColor("active")}>Active</Badge></div>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-3">
@@ -407,75 +407,82 @@ export function CustomerProfileDisplay({
               )}
             </div>
 
-            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-2 gap-4">
-              <Card className="shadow-sm">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-green-700 flex items-center">
-                    <IndianRupee className="h-4 w-4 mr-2" />
-                    Total Spent
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{formatCurrency(totalSpent)}</div>
-                  <p className="text-xs text-muted-foreground">Lifetime value</p>
-                </CardContent>
-              </Card>
-              <Card className="shadow-sm">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-blue-700 flex items-center">
-                    <Calendar className="h-4 w-4 mr-2" />
-                    Total Visits
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold">{totalVisits}</div>
-                  <p className="text-xs text-muted-foreground">Service appointments</p>
-                </CardContent>
-              </Card>
-              <Card className="shadow-sm">
-                <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                  <CardTitle className="text-sm font-medium text-purple-700 flex items-center">
-                    <Wallet className="h-4 w-4 mr-2" />
-                    Digital Wallet
-                  </CardTitle>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-7 px-2 text-xs text-purple-700 border-purple-200 hover:bg-purple-50"
-                    onClick={() => setIsTopUpDialogOpen(true)}
-                  >
-                    <Plus className="h-3 w-3 mr-1" />
-                    Top-up
-                  </Button>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold text-purple-900">
-                    {formatCurrency(walletData?.balance ?? customer.wallet_balance ?? 0)}
+            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
+              <Card variant="neumorphic">
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-green-700">Total Spent</p>
+                    <p className="text-2xl font-bold tracking-tight mt-0.5">{formatCurrency(totalSpent)}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Lifetime value</p>
                   </div>
-                  <p className="text-xs text-muted-foreground">Available balance</p>
+                  <div className="h-9 w-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                    <IndianRupee className="h-4 w-4" />
+                  </div>
                 </CardContent>
               </Card>
-              <Card className="shadow-sm">
-                <CardHeader className="pb-2 flex flex-row items-center justify-between">
-                  <CardTitle className="text-sm font-medium text-orange-700 flex items-center">
-                    <Gift className="h-4 w-4 mr-2" />
-                    Loyalty Points
-                  </CardTitle>
-                  {loyaltyData?.tier_name && (
-                    <Badge variant="secondary" className="bg-orange-100 text-orange-800 text-xs">
-                      {loyaltyData.tier_name}
-                    </Badge>
-                  )}
-                </CardHeader>
-                <CardContent>
-                  <div className="text-2xl font-bold text-orange-900">
-                    {loyaltyData?.current_points !== undefined ? loyaltyData.current_points : Math.floor(totalSpent / 100)}
+
+              <Card variant="neumorphic">
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-blue-700">Total Visits</p>
+                    <p className="text-2xl font-bold tracking-tight mt-0.5">{totalVisits}</p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Service appointments</p>
                   </div>
-                  <p className="text-xs text-muted-foreground">
-                    {loyaltyData?.earn_multiplier && loyaltyData.earn_multiplier > 1
-                      ? `${loyaltyData.earn_multiplier}x earn rate`
-                      : "Reward points"}
-                  </p>
+                  <div className="h-9 w-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                    <Calendar className="h-4 w-4" />
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card variant="neumorphic">
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-purple-700">Digital Wallet</p>
+                    <p className="text-2xl font-bold tracking-tight text-purple-900 mt-0.5">
+                      {formatCurrency(walletData?.balance ?? customer.wallet_balance ?? 0)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">Available balance</p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <div className="h-9 w-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                      <Wallet className="h-4 w-4" />
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2 text-[11px] text-purple-700 border-purple-200 bg-white/80 hover:bg-purple-50"
+                      onClick={() => setIsTopUpDialogOpen(true)}
+                    >
+                      <Plus className="h-3 w-3 mr-1" />
+                      Top-up
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card variant="neumorphic">
+                <CardContent className="p-4 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-medium text-orange-700">Loyalty Points</p>
+                      {loyaltyData?.tier_name && (
+                        <Badge variant="secondary" className="bg-orange-100 text-orange-800 text-[10px] px-1.5 py-0">
+                          {loyaltyData.tier_name}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="text-2xl font-bold tracking-tight text-orange-900 mt-0.5">
+                      {loyaltyData?.current_points !== undefined ? loyaltyData.current_points : Math.floor(totalSpent / 100)}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground mt-0.5">
+                      {loyaltyData?.earn_multiplier && loyaltyData.earn_multiplier > 1
+                        ? `${loyaltyData.earn_multiplier}x earn rate`
+                        : "Reward points"}
+                    </p>
+                  </div>
+                  <div className="h-9 w-9 rounded-lg bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                    <Gift className="h-4 w-4" />
+                  </div>
                 </CardContent>
               </Card>
             </div>
