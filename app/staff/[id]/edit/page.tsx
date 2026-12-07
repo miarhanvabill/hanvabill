@@ -156,28 +156,23 @@ function EditStaffForm({ staff }: { staff: Staff }) {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-gray-50">
-      <header className="bg-white border-b px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 min-w-0">
-            <Link href={`/staff/${staff.id}`} className="shrink-0">
-              <Button variant="outline" size="sm" className="gap-1.5">
-                <ArrowLeft className="h-4 w-4" />
-                Back to Profile
-              </Button>
-            </Link>
-            <div className="min-w-0">
-              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 truncate">
-                Edit Staff Member
-              </h1>
-              <p className="text-sm text-gray-500 truncate">Update {staff.name}&apos;s information</p>
-            </div>
+    <div className="max-w-7xl mx-auto space-y-5">
+      <div className="bg-white border rounded-xl px-5 py-4 flex items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-center gap-4 min-w-0">
+          <Link href={`/staff/${staff.id}`} className="shrink-0">
+            <Button variant="outline" size="sm" className="gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back to Profile
+            </Button>
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 truncate">
+              Edit Staff Member
+            </h1>
+            <p className="text-sm text-gray-500 truncate">Update {staff.name}&apos;s information</p>
           </div>
         </div>
-      </header>
-
-      <main className="flex-1 p-6">
-        <div className="max-w-7xl mx-auto">
+      </div>
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Main Form */}
@@ -531,8 +526,6 @@ function EditStaffForm({ staff }: { staff: Staff }) {
             </div>
           </div>
         </form>
-        </div>
-      </main>
     </div>
   )
 }
@@ -573,7 +566,7 @@ export default function EditStaffPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 p-6">
+      <div className="p-2">
         <div className="max-w-7xl mx-auto">
           <div className="animate-pulse">
             <div className="h-8 bg-gray-200 rounded w-1/4 mb-6"></div>

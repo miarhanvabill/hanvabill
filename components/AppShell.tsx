@@ -51,7 +51,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isPublic) {
     return (
-      <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
+      <div className="flex h-screen overflow-hidden bg-gray-50 dark:bg-gray-900">
         <main className="flex-1 overflow-y-auto">
           {children}
         </main>
@@ -90,7 +90,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </ErrorBoundary>
       </div>
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
         <div className="print:hidden w-full">
           <ErrorBoundary
             fallback={
@@ -102,7 +102,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <Header />
           </ErrorBoundary>
         </div>
-        <main className="flex-1 overflow-auto p-6 bg-gray-50 dark:bg-gray-900 print:bg-white print:p-0 print:overflow-visible">
+        <main className="flex-1 min-h-0 overflow-y-auto p-6 bg-gray-50 dark:bg-gray-900 print:bg-white print:p-0 print:overflow-visible">
           <ErrorBoundary
             fallback={
               <div className="p-8 text-center">
