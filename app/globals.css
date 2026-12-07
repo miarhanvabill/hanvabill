@@ -564,21 +564,24 @@
 }
 
 .neu-card {
-  background: rgb(223, 225, 235);
-  border-radius: 20px;
-  border: none;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid rgba(226, 232, 240, 0.9);
   box-shadow:
-    inset 0px 26px 26px rgba(34, 34, 34, 0.14),
-    inset 0px -26px 26px rgba(255, 255, 255, 0.95),
-    1px 1px 2px #ffffff,
-    -1px -1px 2px rgba(68, 68, 68, 0.14);
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 4px 12px rgba(15, 23, 42, 0.03);
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.neu-card:hover {
+  border-color: rgba(203, 213, 225, 1);
+  box-shadow:
+    0 2px 4px rgba(15, 23, 42, 0.05),
+    0 8px 20px rgba(15, 23, 42, 0.05);
 }
 
 .dark .neu-card {
-  background: rgb(42, 44, 52);
-  box-shadow:
-    inset 0px 26px 26px rgba(0, 0, 0, 0.45),
-    inset 0px -26px 26px rgba(255, 255, 255, 0.06),
-    1px 1px 2px rgba(255, 255, 255, 0.06),
-    -1px -1px 2px rgba(0, 0, 0, 0.45);
+  background: rgb(37, 37, 42);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }

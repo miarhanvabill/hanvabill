@@ -232,18 +232,20 @@ export function CustomerProfileDisplay({
 
   return (
     <div className="flex-1 flex flex-col">
-      <div className="px-6 py-4 border-b bg-white flex items-center justify-between">
-        <Link href="/customers" className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:underline">
-          <ArrowLeft className="h-4 w-4" />
-          Back to Customers
-        </Link>
-        <Button asChild size="sm">
-          <Link href={`/customers/${customer.id}/edit`}>
-            <Edit className="h-4 w-4 mr-2" />
-            Edit Profile
+      <header className="px-6 py-4 border-b bg-white">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <Link href="/customers" className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-gray-900">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Customers
           </Link>
-        </Button>
-      </div>
+          <Button asChild size="sm">
+            <Link href={`/customers/${customer.id}/edit`}>
+              <Edit className="h-4 w-4 mr-2" />
+              Edit Profile
+            </Link>
+          </Button>
+        </div>
+      </header>
 
       <main className="flex-1 p-6 bg-gray-50">
         <div className="max-w-7xl mx-auto space-y-6">
@@ -407,7 +409,8 @@ export function CustomerProfileDisplay({
               )}
             </div>
 
-            <div className="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 content-start">
+            <div className="lg:col-span-2 space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Card variant="neumorphic">
                 <CardContent className="p-4 flex items-center justify-between gap-3">
                   <div>
@@ -485,11 +488,11 @@ export function CustomerProfileDisplay({
                   </div>
                 </CardContent>
               </Card>
-            </div>
-          </div>
+              </div>
 
-          <Card>
-            <Tabs defaultValue="bookings" className="w-full">
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardContent className="p-4 sm:p-5">
+                  <Tabs defaultValue="bookings" className="w-full">
               <TabsList className="grid w-full grid-cols-6">
                 <TabsTrigger value="bookings" className="flex items-center gap-2">
                   <Calendar className="h-4 w-4" />
@@ -911,8 +914,11 @@ export function CustomerProfileDisplay({
                   </div>
                 </div>
               </TabsContent>
-            </Tabs>
-          </Card>
+                  </Tabs>
+                </CardContent>
+              </Card>
+            </div>
+          </div>
         </div>
       </main>
 
