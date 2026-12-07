@@ -156,34 +156,38 @@ function EditStaffForm({ staff }: { staff: Staff }) {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
-            <Link href={`/staff/${staff.id}`}>
-              <Button variant="outline">
-                <ArrowLeft className="h-4 w-4 mr-2" />
+    <div className="flex-1 flex flex-col min-h-screen bg-gray-50">
+      <header className="bg-white border-b px-6 py-4">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+          <div className="flex items-center gap-4 min-w-0">
+            <Link href={`/staff/${staff.id}`} className="shrink-0">
+              <Button variant="outline" size="sm" className="gap-1.5">
+                <ArrowLeft className="h-4 w-4" />
                 Back to Profile
               </Button>
             </Link>
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900">Edit Staff Member</h1>
-              <p className="text-gray-600">Update {staff.name}'s information</p>
+            <div className="min-w-0">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 truncate">
+                Edit Staff Member
+              </h1>
+              <p className="text-sm text-gray-500 truncate">Update {staff.name}&apos;s information</p>
             </div>
           </div>
         </div>
+      </header>
 
+      <main className="flex-1 p-6">
+        <div className="max-w-7xl mx-auto">
         <form onSubmit={handleSubmit}>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Main Form */}
             <div className="lg:col-span-2 space-y-6">
               {/* Basic Information */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Basic Information</CardTitle>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
+                  <CardTitle className="text-base font-semibold">Basic Information</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="p-5 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <Label htmlFor="name">Full Name *</Label>
@@ -225,7 +229,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                         onChange={(e) => handleInputChange("date_of_birth", e.target.value)}
                       />
                     </div>
-                    <div>
+                    <div className="md:col-span-2 space-y-1.5">
                       <Label htmlFor="avatar_url">Avatar URL</Label>
                       <Input
                         id="avatar_url"
@@ -249,11 +253,11 @@ function EditStaffForm({ staff }: { staff: Staff }) {
               </Card>
 
               {/* Employment Details */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Employment Details</CardTitle>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
+                  <CardTitle className="text-base font-semibold">Employment Details</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="p-5 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <Label htmlFor="position">Position *</Label>
@@ -262,13 +266,17 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                           <SelectValue placeholder="Select position" />
                         </SelectTrigger>
                         <SelectContent>
+                          <SelectItem value="manager">Manager</SelectItem>
+                          <SelectItem value="senior-stylist">Senior Stylist</SelectItem>
+                          <SelectItem value="stylist">Stylist</SelectItem>
+                          <SelectItem value="junior-stylist">Junior Stylist</SelectItem>
+                          <SelectItem value="receptionist">Receptionist</SelectItem>
+                          <SelectItem value="cleaner">Cleaner</SelectItem>
                           <SelectItem value="Hair Stylist">Hair Stylist</SelectItem>
                           <SelectItem value="Barber">Barber</SelectItem>
                           <SelectItem value="Nail Technician">Nail Technician</SelectItem>
                           <SelectItem value="Esthetician">Esthetician</SelectItem>
                           <SelectItem value="Massage Therapist">Massage Therapist</SelectItem>
-                          <SelectItem value="Receptionist">Receptionist</SelectItem>
-                          <SelectItem value="Manager">Manager</SelectItem>
                           <SelectItem value="Assistant">Assistant</SelectItem>
                         </SelectContent>
                       </Select>
@@ -314,11 +322,11 @@ function EditStaffForm({ staff }: { staff: Staff }) {
               </Card>
 
               {/* Compensation */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Compensation</CardTitle>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
+                  <CardTitle className="text-base font-semibold">Compensation</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="p-5 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <Label htmlFor="salary">Monthly Salary (₹)</Label>
@@ -372,12 +380,12 @@ function EditStaffForm({ staff }: { staff: Staff }) {
               </Card>
 
               {/* Staff Portal Access */}
-              <Card>
-                <CardHeader>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Smartphone className="w-5 h-5 text-indigo-600" />
-                      <CardTitle>Staff Portal Access</CardTitle>
+                      <CardTitle className="text-base font-semibold">Staff Portal Access</CardTitle>
                     </div>
                     <div className="flex items-center space-x-2">
                       <Switch
@@ -391,7 +399,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="p-5 space-y-4">
                   <p className="text-sm text-gray-500">
                     Grant this staff member access to their personal portal at <span className="font-mono text-indigo-600">staff.biz.hanva.in</span> to record attendance, view client schedules, and track commission earnings.
                   </p>
@@ -446,11 +454,11 @@ function EditStaffForm({ staff }: { staff: Staff }) {
               </Card>
 
               {/* Specialties & Notes */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Additional Information</CardTitle>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
+                  <CardTitle className="text-base font-semibold">Additional Information</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="p-5 space-y-4">
                   <div>
                     <Label htmlFor="specialties">Specialties</Label>
                     <Input
@@ -478,9 +486,9 @@ function EditStaffForm({ staff }: { staff: Staff }) {
             {/* Sidebar */}
             <div className="space-y-6">
               {/* Actions */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Actions</CardTitle>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
+                  <CardTitle className="text-base font-semibold">Actions</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <Button type="submit" className="w-full" disabled={isPending}>
@@ -497,9 +505,9 @@ function EditStaffForm({ staff }: { staff: Staff }) {
               </Card>
 
               {/* Current Status */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Current Status</CardTitle>
+              <Card className="py-0 gap-0 shadow-sm">
+                <CardHeader className="px-5 py-3.5 border-b">
+                  <CardTitle className="text-base font-semibold">Current Status</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
                   <div className="flex justify-between">
@@ -523,7 +531,8 @@ function EditStaffForm({ staff }: { staff: Staff }) {
             </div>
           </div>
         </form>
-      </div>
+        </div>
+      </main>
     </div>
   )
 }
@@ -565,7 +574,7 @@ export default function EditStaffPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-4xl mx-auto">
+        <div className="max-w-7xl mx-auto">
           <div className="animate-pulse">
             <div className="h-8 bg-gray-200 rounded w-1/4 mb-6"></div>
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
