@@ -189,6 +189,11 @@
     height: 100%;
     overflow: auto;
   }
+  html:has(.app-shell-locked),
+  body:has(.app-shell-locked) {
+    height: 100%;
+    overflow: hidden;
+  }
 }
 
 /* Fix scrolling issues */
