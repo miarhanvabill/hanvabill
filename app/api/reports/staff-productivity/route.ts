@@ -10,7 +10,7 @@ export async function GET(request: Request) {
       console.log("[v0] Starting staff productivity data fetch...")
 
       const { searchParams } = new URL(request.url)
-      const dateRange = searchParams.get("dateRange") || "This Month"
+      const dateRange = searchParams.get("dateRange") || "Today"
       const startDateParam = searchParams.get("startDate")
       const endDateParam = searchParams.get("endDate")
 

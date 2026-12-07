@@ -6,7 +6,7 @@ export async function GET(request: NextRequest) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
       const { searchParams } = new URL(request.url)
-      const dateRange = searchParams.get("dateRange") || "Last 6 Months"
+      const dateRange = searchParams.get("dateRange") || "Today"
       const startDateParam = searchParams.get("startDate")
       const endDateParam = searchParams.get("endDate")
 

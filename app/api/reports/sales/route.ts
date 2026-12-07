@@ -8,7 +8,7 @@ export async function GET(request: Request) {
     try {
       await ensureNoDraftInvoices(sql, tenantId)
       const { searchParams } = new URL(request.url)
-      const dateRange = searchParams.get("dateRange") || "This Month"
+      const dateRange = searchParams.get("dateRange") || "Today"
       const categoryFilter = searchParams.get("category") || "all"
       const startDateParam = searchParams.get("startDate")
       const endDateParam = searchParams.get("endDate")
