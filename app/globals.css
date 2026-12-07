@@ -562,3 +562,23 @@
   background-color: #ffffff !important;
   border-color: #2260d8 !important;
 }
+
+.neu-card {
+  background: rgb(223, 225, 235);
+  border-radius: 20px;
+  border: none;
+  box-shadow:
+    inset 0px 26px 26px rgba(34, 34, 34, 0.14),
+    inset 0px -26px 26px rgba(255, 255, 255, 0.95),
+    1px 1px 2px #ffffff,
+    -1px -1px 2px rgba(68, 68, 68, 0.14);
+}
+
+.dark .neu-card {
+  background: rgb(42, 44, 52);
+  box-shadow:
+    inset 0px 26px 26px rgba(0, 0, 0, 0.45),
+    inset 0px -26px 26px rgba(255, 255, 255, 0.06),
+    1px 1px 2px rgba(255, 255, 255, 0.06),
+    -1px -1px 2px rgba(0, 0, 0, 0.45);
+}

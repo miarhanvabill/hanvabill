@@ -494,7 +494,7 @@ function AppointmentsSection({
     <div className="space-y-4">
       {/* Compact Today Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Pending Confirmations</p>
@@ -508,7 +508,7 @@ function AppointmentsSection({
           </CardContent>
         </Card>
 
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Confirmed Today</p>
@@ -522,7 +522,7 @@ function AppointmentsSection({
           </CardContent>
         </Card>
 
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Today&apos;s Revenue</p>
@@ -894,7 +894,7 @@ export default function BookingsClient({
       <div className="space-y-4">
         {/* Compact Stats Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <Card className="py-0 gap-0 shadow-sm">
+          <Card variant="neumorphic">
             <CardContent className="p-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Total Bookings</p>
@@ -907,7 +907,7 @@ export default function BookingsClient({
             </CardContent>
           </Card>
 
-          <Card className="py-0 gap-0 shadow-sm">
+          <Card variant="neumorphic">
             <CardContent className="p-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Today&apos;s Bookings</p>
@@ -920,7 +920,7 @@ export default function BookingsClient({
             </CardContent>
           </Card>
 
-          <Card className="py-0 gap-0 shadow-sm">
+          <Card variant="neumorphic">
             <CardContent className="p-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Pending</p>
@@ -933,7 +933,7 @@ export default function BookingsClient({
             </CardContent>
           </Card>
 
-          <Card className="py-0 gap-0 shadow-sm">
+          <Card variant="neumorphic">
             <CardContent className="p-4 flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Revenue</p>

@@ -234,7 +234,7 @@ export default function CustomersPage() {
 
       {/* Compact Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Total Customers</p>
@@ -246,7 +246,7 @@ export default function CustomersPage() {
           </CardContent>
         </Card>
 
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">New This Month</p>
@@ -265,7 +265,7 @@ export default function CustomersPage() {
           </CardContent>
         </Card>
 
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Active Customers</p>
@@ -279,7 +279,7 @@ export default function CustomersPage() {
           </CardContent>
         </Card>
 
-        <Card className="py-0 gap-0 shadow-sm">
+        <Card variant="neumorphic">
           <CardContent className="p-4 flex items-center justify-between gap-3">
             <div>
               <p className="text-xs font-medium text-muted-foreground">Total Revenue</p>
