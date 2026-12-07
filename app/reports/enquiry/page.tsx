@@ -41,7 +41,7 @@ interface EnquiryStats {
 export default function EnquiryReportPage() {
   const [enquiries, setEnquiries] = useState<EnquiryReportData[]>([])
   const [stats, setStats] = useState<EnquiryStats | null>(null)
-  const [dateRange, setDateRange] = useState("This Month")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

@@ -25,7 +25,7 @@ interface BookingData {
 }
 
 export default function BookingReportPage() {
-  const [dateRange, setDateRange] = useState("Last 7 Days")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

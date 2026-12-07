@@ -23,7 +23,7 @@ interface PaymentSourceData {
 
 export default function PaymentSourcePage() {
   const [paymentData, setPaymentData] = useState<PaymentSourceData[]>([])
-  const [dateRange, setDateRange] = useState("This Month")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

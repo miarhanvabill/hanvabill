@@ -39,7 +39,7 @@ interface SalesStats {
 export default function SalesReportPage() {
   const [salesData, setSalesData] = useState<SalesData[]>([])
   const [stats, setStats] = useState<SalesStats | null>(null)
-  const [dateRange, setDateRange] = useState("This Month")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

@@ -30,7 +30,7 @@ interface RevenueStats {
 export default function RevenueAnalysisPage() {
   const [revenueData, setRevenueData] = useState<RevenueData[]>([])
   const [stats, setStats] = useState<RevenueStats | null>(null)
-  const [dateRange, setDateRange] = useState("Last 6 Months")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

@@ -29,7 +29,7 @@ interface RetentionStats {
 export default function CustomerRetentionPage() {
   const [retentionData, setRetentionData] = useState<RetentionData[]>([])
   const [stats, setStats] = useState<RetentionStats | null>(null)
-  const [dateRange, setDateRange] = useState("Last 6 Months")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

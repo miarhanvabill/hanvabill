@@ -20,7 +20,7 @@ interface DailyRevenueData {
 }
 
 export default function DailyRevenuePage() {
-  const [dateRange, setDateRange] = useState("Last 7 Days")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

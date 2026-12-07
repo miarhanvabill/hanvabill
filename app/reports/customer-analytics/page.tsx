@@ -41,7 +41,7 @@ interface CustomerAnalyticsData {
 }
 
 export default function CustomerAnalyticsPage() {
-  const [dateRange, setDateRange] = useState("Last 30 Days")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)

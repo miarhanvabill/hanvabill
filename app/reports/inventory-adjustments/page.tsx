@@ -30,7 +30,7 @@ interface InventoryAdjustment {
 
 export default function InventoryAdjustmentsPage() {
   const [adjustments, setAdjustments] = useState<InventoryAdjustment[]>([])
-  const [dateRange, setDateRange] = useState("Last 30 Days")
+  const [dateRange, setDateRange] = useState("Today")
   const defaultDates = getDefaultCustomDates()
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)
