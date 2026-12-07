@@ -828,38 +828,26 @@ export default function BookingsClient({
   }
 
   return (
-    <div className="p-6">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-5">
       {/* Top Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Bookings</h1>
-          <p className="text-sm text-muted-foreground">Manage your salon bookings</p>
+          <h1 className="text-2xl font-bold tracking-tight">Bookings</h1>
+          <p className="text-sm text-muted-foreground">Manage your salon bookings and schedule</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link href="/bookings/customer-schedule">
-            <Button variant="outline" className="gap-2">
+            <Button variant="outline" size="sm" className="gap-1.5">
               <Calendar className="w-4 h-4" />
               Customer View
             </Button>
           </Link>
-          <Button onClick={() => setShowBulkUpload(true)} variant="outline">
-            <Upload className="w-4 h-4 mr-2" />
+          <Button onClick={() => setShowBulkUpload(true)} variant="outline" size="sm" className="gap-1.5">
+            <Upload className="w-4 h-4" />
             Bulk Upload
           </Button>
-          <Link href="/bookings/calendar">
-            <Button variant="outline" className="gap-2">
-              <Activity className="w-4 h-4 text-emerald-500 animate-pulse" />
-              LivePulse
-            </Button>
-          </Link>
-          <Link href="/bookings/waitlist">
-            <Button variant="outline" className="gap-2 bg-yellow-50 hover:bg-yellow-100 text-yellow-700 border-yellow-200 dark:bg-yellow-950/30 dark:text-yellow-400 dark:border-yellow-900/40">
-              <Clock className="w-4 h-4" />
-              Waitlist
-            </Button>
-          </Link>
           <Link href="/bookings/create">
-            <Button className="gap-2">
+            <Button size="sm" className="gap-1.5">
               <Plus className="w-4 h-4" />
               Create Booking
             </Button>
@@ -878,56 +866,64 @@ export default function BookingsClient({
         entityType="bookings"
       />
 
-      <div className="space-y-6">
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Bookings</CardTitle>
-              <Calendar className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.total}</div>
-              <p className="text-xs text-muted-foreground">All time bookings</p>
+      <div className="space-y-4">
+        {/* Compact Stats Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <Card className="shadow-sm">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Total Bookings</span>
+                <Calendar className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-bold tracking-tight">{stats.total}</span>
+                <span className="text-[11px] text-muted-foreground">All time</span>
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Today's Bookings</CardTitle>
-              <Clock className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.today}</div>
-              <p className="text-xs text-muted-foreground">Bookings for today</p>
+          <Card className="shadow-sm">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Today&apos;s Bookings</span>
+                <Clock className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-bold tracking-tight">{stats.today}</span>
+                <span className="text-[11px] text-muted-foreground">Scheduled today</span>
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Pending Confirmations</CardTitle>
-              <Filter className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.pending}</div>
-              <p className="text-xs text-muted-foreground">Awaiting confirmation</p>
+          <Card className="shadow-sm">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Pending</span>
+                <Filter className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-bold tracking-tight">{stats.pending}</span>
+                <span className="text-[11px] text-muted-foreground">Awaiting confirm</span>
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Revenue</CardTitle>
-              <IndianRupee className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{formatCurrency(stats.revenue)}</div>
-              <p className="text-xs text-muted-foreground">From completed bookings</p>
+          <Card className="shadow-sm">
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Revenue</span>
+                <IndianRupee className="h-4 w-4 text-muted-foreground" />
+              </div>
+              <div className="mt-1.5 flex items-baseline justify-between gap-2">
+                <span className="text-2xl font-bold tracking-tight">{formatCurrency(stats.revenue)}</span>
+                <span className="text-[11px] text-muted-foreground">Completed</span>
+              </div>
             </CardContent>
           </Card>
         </div>
 
         {/* Tabs */}
-        <Tabs defaultValue={searchParams.tab || "overview"} className="space-y-6">
+        <Tabs defaultValue={searchParams.tab || "overview"} className="space-y-4">
           <TabsList className="grid w-full grid-cols-4">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="appointments">Appointments</TabsTrigger>
@@ -944,34 +940,28 @@ export default function BookingsClient({
             </Link>
           </TabsList>
 
-          <TabsContent value="overview" className="space-y-6">
-            <Card>
-              <CardHeader>
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                  <div>
-                    <CardTitle>Bookings</CardTitle>
-                    <p className="text-sm text-muted-foreground">Manage your salon bookings</p>
-                  </div>
+          <TabsContent value="overview" className="space-y-4">
+            <Card className="shadow-sm">
+              <CardContent className="p-4 sm:p-5 space-y-4">
+                {/* Status Pills + Loading Indicator */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <StatusFilterButtons currentStatus={currentStatus} onStatusChange={handleStatusFilter} />
                   {loading && (
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       Updating...
                     </div>
                   )}
                 </div>
-              </CardHeader>
-              <CardContent>
-                {/* Status Filter Buttons */}
-                <StatusFilterButtons currentStatus={currentStatus} onStatusChange={handleStatusFilter} />
 
                 {/* Filter Form */}
-                <form onSubmit={handleFilterSubmit} className="flex flex-col sm:flex-row gap-4 mb-6">
+                <form onSubmit={handleFilterSubmit} className="flex flex-col sm:flex-row gap-3">
                   <div className="flex-1">
                     <div className="relative">
-                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
+                      <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground h-4 w-4" />
                       <Input
                         placeholder="Search customers, phone numbers, booking ID..."
-                        className="pl-10"
+                        className="pl-9 h-9"
                         value={currentSearch}
                         onChange={(e) => setCurrentSearch(e.target.value)}
                       />
@@ -982,123 +972,197 @@ export default function BookingsClient({
                       type="date"
                       value={currentStartDate}
                       onChange={(e) => setCurrentStartDate(e.target.value)}
-                      className="w-full sm:w-[145px]"
+                      className="w-full sm:w-[140px] h-9"
                       title="Start Date"
                     />
-                    <span className="text-muted-foreground text-sm">to</span>
+                    <span className="text-muted-foreground text-xs">to</span>
                     <Input
                       type="date"
                       value={currentEndDate}
                       onChange={(e) => setCurrentEndDate(e.target.value)}
-                      className="w-full sm:w-[145px]"
+                      className="w-full sm:w-[140px] h-9"
                       title="End Date"
                     />
                   </div>
-                  <Button type="submit" disabled={loading}>
-                    {loading ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                  <Button type="submit" size="sm" className="h-9 px-4" disabled={loading}>
+                    {loading ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
                     Apply Filters
                   </Button>
                 </form>
 
-                {/* Bookings List */}
-                <div className="space-y-4">
-                  {bookings.length > 0 ? (
-                    bookings.map((booking) => (
-                      <Card key={booking.id} className="hover:shadow-md transition-shadow">
-                        <CardContent className="p-4">
-                          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                            <div className="flex-1">
-                              <div className="flex items-center flex-wrap gap-2 mb-2">
-                                <h3 className="font-semibold">{booking.customer_name || "Guest Customer"}</h3>
+                {/* Bookings Table / List */}
+                {bookings.length > 0 ? (
+                  <>
+                    {/* Desktop Table */}
+                    <div className="hidden md:block rounded-lg border overflow-hidden bg-white dark:bg-card">
+                      <table className="w-full text-sm">
+                        <thead className="bg-muted/50 border-b text-xs text-muted-foreground">
+                          <tr>
+                            <th className="text-left font-medium px-4 py-2.5">Customer</th>
+                            <th className="text-left font-medium px-4 py-2.5">Services &amp; Staff</th>
+                            <th className="text-left font-medium px-4 py-2.5">Date &amp; Time</th>
+                            <th className="text-left font-medium px-4 py-2.5">Status</th>
+                            <th className="text-right font-medium px-4 py-2.5">Amount</th>
+                            <th className="text-right font-medium px-4 py-2.5">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y">
+                          {bookings.map((booking) => {
+                            const isPaid =
+                              booking.invoice_status === "paid" ||
+                              booking.invoice_status === "completed" ||
+                              booking.status === "completed"
+                            return (
+                              <tr key={booking.id} className="hover:bg-muted/30 transition-colors">
+                                <td className="px-4 py-3 align-top">
+                                  <div className="font-medium text-foreground">
+                                    {booking.customer_name || "Guest Customer"}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                                    <Phone className="h-3 w-3 shrink-0" />
+                                    {booking.customer_phone || "No phone"}
+                                  </div>
+                                  {booking.notes && (
+                                    <div
+                                      className="text-[11px] text-muted-foreground mt-0.5 truncate max-w-[200px] italic"
+                                      title={booking.notes}
+                                    >
+                                      {booking.notes}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 align-top max-w-[260px]">
+                                  <div
+                                    className="text-foreground truncate"
+                                    title={booking.service_names || booking.service_name || "General Service"}
+                                  >
+                                    {booking.service_names || booking.service_name || "General Service"}
+                                  </div>
+                                  <div className="text-xs text-muted-foreground mt-0.5">
+                                    Staff: {booking.staff_names || booking.staff_name || "Unassigned"}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 align-top whitespace-nowrap">
+                                  <div className="text-foreground">{formatDate(booking.booking_date)}</div>
+                                  <div className="text-xs text-muted-foreground mt-0.5">
+                                    {formatTime(booking.booking_time)}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 align-top">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <Badge className={getStatusColor(booking.status)}>{booking.status}</Badge>
+                                    {isPaid && (
+                                      <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
+                                        Paid{booking.payment_method ? ` • ${String(booking.payment_method).toUpperCase()}` : ""}
+                                      </Badge>
+                                    )}
+                                  </div>
+                                  {booking.invoice_number && (
+                                    <div className="text-[11px] text-muted-foreground font-mono mt-1">
+                                      #{booking.invoice_number}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 align-top text-right font-semibold whitespace-nowrap">
+                                  {formatCurrency(booking.total_amount)}
+                                </td>
+                                <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <Link href={`/bookings/details/${booking.id}`}>
+                                      <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+                                        View
+                                      </Button>
+                                    </Link>
+                                    <Link href={`/bookings/details/${booking.id}/edit`}>
+                                      <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+                                        Edit
+                                      </Button>
+                                    </Link>
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Mobile Compact List */}
+                    <div className="md:hidden divide-y rounded-lg border bg-white dark:bg-card">
+                      {bookings.map((booking) => {
+                        const isPaid =
+                          booking.invoice_status === "paid" ||
+                          booking.invoice_status === "completed" ||
+                          booking.status === "completed"
+                        return (
+                          <div key={booking.id} className="p-3.5 space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="font-semibold text-sm truncate">
+                                  {booking.customer_name || "Guest Customer"}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  {booking.customer_phone || "No phone"} • {formatDate(booking.booking_date)}{" "}
+                                  {formatTime(booking.booking_time)}
+                                </div>
+                              </div>
+                              <div className="font-semibold text-sm shrink-0">
+                                {formatCurrency(booking.total_amount)}
+                              </div>
+                            </div>
+                            <div className="text-xs text-muted-foreground truncate">
+                              {booking.service_names || booking.service_name || "General Service"} •{" "}
+                              {booking.staff_names || booking.staff_name || "Unassigned"}
+                            </div>
+                            <div className="flex items-center justify-between gap-2 pt-1">
+                              <div className="flex flex-wrap items-center gap-1">
                                 <Badge className={getStatusColor(booking.status)}>{booking.status}</Badge>
-                                {(booking.invoice_status === "paid" || booking.invoice_status === "completed" || booking.status === "completed") && (
+                                {isPaid && (
                                   <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
                                     Paid{booking.payment_method ? ` • ${String(booking.payment_method).toUpperCase()}` : ""}
                                   </Badge>
                                 )}
-                                {booking.invoice_number && (
-                                  <span className="text-xs text-muted-foreground font-mono">
-                                    #{booking.invoice_number}
-                                  </span>
-                                )}
                               </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm text-muted-foreground">
-                                <div className="flex items-center gap-1">
-                                  <Phone className="h-3 w-3" />
-                                  {booking.customer_phone || "No phone"}
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <Calendar className="h-3 w-3" />
-                                  {formatDate(booking.booking_date)}
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <Clock className="h-3 w-3" />
-                                  {formatTime(booking.booking_time)}
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <IndianRupee className="h-3 w-3" />
-                                  {formatCurrency(booking.total_amount)}
-                                </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <Link href={`/bookings/details/${booking.id}`}>
+                                  <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+                                    View
+                                  </Button>
+                                </Link>
+                                <Link href={`/bookings/details/${booking.id}/edit`}>
+                                  <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+                                    Edit
+                                  </Button>
+                                </Link>
                               </div>
-                              <div className="mt-2 text-sm">
-                                <p>
-                                  <strong className="text-foreground">Services:</strong>{" "}
-                                  <span className="text-muted-foreground">
-                                    {booking.service_names || booking.service_name || "General Service"}
-                                  </span>
-                                </p>
-                                <p>
-                                  <strong className="text-foreground">Staff:</strong>{" "}
-                                  <span className="text-muted-foreground">
-                                    {booking.staff_names || booking.staff_name || "Unassigned"}
-                                  </span>
-                                </p>
-                                {booking.notes && (
-                                  <p className="text-xs text-muted-foreground mt-1 italic">
-                                    <strong>Notes:</strong> {booking.notes}
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex gap-2">
-                              <Link href={`/bookings/details/${booking.id}`}>
-                                <Button variant="outline" size="sm">
-                                  View
-                                </Button>
-                              </Link>
-                              <Link href={`/bookings/details/${booking.id}/edit`}>
-                                <Button variant="outline" size="sm">
-                                  Edit
-                                </Button>
-                              </Link>
                             </div>
                           </div>
-                        </CardContent>
-                      </Card>
-                    ))
-                  ) : (
-                    <div className="text-center py-10">
-                      <Calendar className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                      <h3 className="text-lg font-semibold mb-2">No bookings found</h3>
-                      <p className="text-muted-foreground mb-4">
-                        {currentSearch || currentStatus !== "all"
-                          ? "Try adjusting your filters or search term to see more results."
-                          : "Get started by creating your first booking."}
-                      </p>
-                      <div className="flex justify-center gap-3">
-                        <QuickBookModal onBookingCreated={() => loadData(1, pageSize)} />
-                        <Link href="/bookings/create">
-                          <Button>Create Booking</Button>
-                        </Link>
-                      </div>
+                        )
+                      })}
                     </div>
-                  )}
-                </div>
+                  </>
+                ) : (
+                  <div className="text-center py-10 border rounded-lg">
+                    <Calendar className="h-10 w-10 text-muted-foreground mx-auto mb-3" />
+                    <h3 className="text-base font-semibold mb-1">No bookings found</h3>
+                    <p className="text-sm text-muted-foreground mb-4">
+                      {currentSearch || currentStatus !== "all"
+                        ? "Try adjusting your filters or search term to see more results."
+                        : "Get started by creating your first booking."}
+                    </p>
+                    <div className="flex justify-center gap-3">
+                      <QuickBookModal onBookingCreated={() => loadData(1, pageSize)} />
+                      <Link href="/bookings/create">
+                        <Button>Create Booking</Button>
+                      </Link>
+                    </div>
+                  </div>
+                )}
 
                 {/* Pagination */}
                 {totalBookings > 0 && (
-                  <div className="mt-8 flex flex-col sm:flex-row items-center justify-between border-t pt-4 text-sm text-muted-foreground">
-                    <div className="mb-4 sm:mb-0 text-center sm:text-left">
+                  <div className="flex flex-col sm:flex-row items-center justify-between border-t pt-4 text-sm text-muted-foreground">
+                    <div className="mb-3 sm:mb-0 text-center sm:text-left">
                       Showing {(currentPage - 1) * pageSize + 1}-
                       {Math.min(currentPage * pageSize, totalBookings)} of {totalBookings} bookings
                     </div>
@@ -1168,7 +1232,7 @@ export default function BookingsClient({
             </Card>
           </TabsContent>
 
-          <TabsContent value="appointments" className="space-y-6">
+          <TabsContent value="appointments" className="space-y-4">
             <AppointmentsSection
               bookings={bookings}
               onStatusUpdate={handleStatusUpdate}
