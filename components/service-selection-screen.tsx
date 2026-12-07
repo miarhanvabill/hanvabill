@@ -640,14 +640,14 @@ export function ServiceSelectionScreen({
     
     const selected = selectedStaffMembers[key] || []
     return (
-      <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-600 dark:text-slate-300">Assign Staff</span>
-          <span className="text-[11px] text-muted-foreground">
-            {selected.length === 0 ? "Default: Any Staff" : `${selected.length} assigned`}
+      <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="font-medium text-slate-500 dark:text-slate-400">Staff</span>
+          <span className="text-muted-foreground">
+            {selected.length === 0 ? "Any Staff" : `${selected.length} selected`}
           </span>
         </div>
-        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-1">
+        <div className="flex flex-wrap gap-1 max-h-20 overflow-y-auto">
           {staff.map((st) => {
             const isSelected = selected.some((s) => s.id === st.id)
             return (
@@ -655,27 +655,16 @@ export function ServiceSelectionScreen({
                 key={st.id}
                 type="button"
                 onClick={() => toggleStaffMember(key, st)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors ${
                   isSelected
-                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-xs ring-1 ring-slate-900 dark:ring-white font-semibold"
-                    : "bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800/80 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200/50 dark:border-slate-700/50"
+                    ? "bg-slate-900 text-white dark:bg-white dark:text-slate-900"
+                    : "bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300"
                 }`}
               >
-                <Avatar className="w-3.5 h-3.5 inline-block">
-                  <AvatarFallback
-                    className={`text-[8px] font-bold ${
-                      isSelected
-                        ? "bg-white/20 text-white dark:bg-slate-900/20 dark:text-slate-900"
-                        : "bg-primary/10 text-primary"
-                    }`}
-                  >
-                    {st.name.substring(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <span>{st.name}</span>
                 {st.attendance_status === "present" && !st.check_out_time && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" title="Checked In Today" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="Checked In Today" />
                 )}
+                <span>{st.name}</span>
               </button>
             )
           })}
@@ -779,77 +768,69 @@ export function ServiceSelectionScreen({
   }
 
   const renderServiceCard = (sv: Service) => (
-    <Card key={`service-${sv.id}`} className="hover:shadow-md transition-shadow overflow-hidden flex flex-col">
-      {sv.image_url && (
-        <div className="h-40 w-full shrink-0 border-b relative bg-muted">
-          <img src={sv.image_url} alt={sv.name} className="absolute inset-0 w-full h-full object-cover" />
-        </div>
-      )}
-      <CardContent className="p-4 space-y-3 flex-1 flex flex-col">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <h3 className="font-semibold flex items-center gap-2">
-              <Scissors className="w-4 h-4" />
-              {sv.name}
-            </h3>
-            {sv.description && <p className="text-sm text-muted-foreground mt-1">{sv.description}</p>}
+    <Card key={`service-${sv.id}`} className="py-0 gap-0 hover:shadow-md transition-shadow overflow-hidden flex flex-col">
+      <CardContent className="p-3.5 space-y-2.5 flex-1 flex flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 flex-1">
+            <h3 className="font-semibold text-sm leading-snug line-clamp-2">{sv.name}</h3>
+            {sv.description && (
+              <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1" title={sv.description}>
+                {sv.description}
+              </p>
+            )}
           </div>
-          {sv.category && <Badge variant="secondary">{sv.category}</Badge>}
-        </div>
-
-        <div className="flex items-center gap-4 text-sm">
-          <span className="flex items-center gap-1">
-            <IndianRupee className="w-3 h-3" />
-            {formatCurrency(sv.price)}
-          </span>
-          {sv.duration_minutes && (
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <Clock className="w-3 h-3" />
-              {sv.duration_minutes}m
-            </span>
+          {sv.category && (
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+              {sv.category}
+            </Badge>
           )}
         </div>
 
-        {renderStaffSelect("service", sv)}
-        <Button size="sm" className="w-full" onClick={() => addToCart("service", sv)}>
-          Add to cart
-        </Button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-bold text-foreground tabular-nums">{formatCurrency(sv.price)}</span>
+            {sv.duration_minutes && (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <Clock className="w-3 h-3" />
+                {sv.duration_minutes}m
+              </span>
+            )}
+          </div>
+          <Button size="sm" className="h-7 px-3 text-xs shrink-0" onClick={() => addToCart("service", sv)}>
+            + Add
+          </Button>
+        </div>
+
+        <div className="mt-auto">{renderStaffSelect("service", sv)}</div>
       </CardContent>
     </Card>
   )
 
   const renderProductCard = (p: Product) => (
-    <Card key={`product-${p.id}`} className="hover:shadow-md transition-shadow overflow-hidden flex flex-col">
-      {p.image_url && (
-        <div className="h-40 w-full shrink-0 border-b relative bg-muted">
-          <img src={p.image_url} alt={p.name} className="absolute inset-0 w-full h-full object-cover" />
-        </div>
-      )}
-      <CardContent className="p-4 space-y-3">
-        <div className="flex items-start justify-between">
-          <div className="flex-1">
-            <h3 className="font-semibold flex items-center gap-2">
-              <PackageIcon className="w-4 h-4" />
-              {p.name}
-            </h3>
-          </div>
-          {p.category_name && <Badge variant="secondary">{p.category_name}</Badge>}
-        </div>
-
-        <div className="flex items-center gap-4 text-sm">
-          <span className="flex items-center gap-1">
-            <IndianRupee className="w-3 h-3" />
-            {formatCurrency(p.price)}
-          </span>
-          {typeof p.stock_quantity === "number" && (
-            <span className="text-muted-foreground">Stock: {p.stock_quantity}</span>
+    <Card key={`product-${p.id}`} className="py-0 gap-0 hover:shadow-md transition-shadow overflow-hidden flex flex-col">
+      <CardContent className="p-3.5 space-y-2.5 flex-1 flex flex-col">
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-semibold text-sm leading-snug line-clamp-2 flex-1">{p.name}</h3>
+          {p.category_name && (
+            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+              {p.category_name}
+            </Badge>
           )}
         </div>
 
-        {renderStaffSelect("product", p)}
-        <Button size="sm" className="w-full" onClick={() => addToCart("product", p)}>
-          Add to cart
-        </Button>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 text-sm">
+            <span className="font-bold text-foreground tabular-nums">{formatCurrency(p.price)}</span>
+            {typeof p.stock_quantity === "number" && (
+              <span className="text-xs text-muted-foreground">Stock: {p.stock_quantity}</span>
+            )}
+          </div>
+          <Button size="sm" className="h-7 px-3 text-xs shrink-0" onClick={() => addToCart("product", p)}>
+            + Add
+          </Button>
+        </div>
+
+        <div className="mt-auto">{renderStaffSelect("product", p)}</div>
       </CardContent>
     </Card>
   )
@@ -1201,11 +1182,11 @@ export function ServiceSelectionScreen({
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
         {/* Items */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardContent className="p-4 space-y-4">
+        <div className="lg:col-span-2 space-y-4">
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardContent className="p-3.5 space-y-2.5">
               {/* Search */}
               <div className="relative">
                 <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
@@ -1260,57 +1241,60 @@ export function ServiceSelectionScreen({
                 )}
               </div>
 
-              {/* Type Switcher */}
-              <div className="flex flex-wrap gap-2">
-                {(["service", "product", "package", "membership"] as ItemKind[]).map((t) => (
+              {/* Type Switcher + Quick Add on one compact row */}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {(["service", "product", "package", "membership"] as ItemKind[]).map((t) => (
+                    <Button
+                      key={t}
+                      variant={itemType === t ? "default" : "outline"}
+                      size="sm"
+                      className="h-8 px-2.5 text-xs"
+                      onClick={() => {
+                        setItemType(t)
+                        setSelectedCategory("all")
+                      }}
+                    >
+                      {t === "service" && <Scissors className="w-3 h-3 mr-1" />}
+                      {t === "product" && <PackageIcon className="w-3 h-3 mr-1" />}
+                      {t === "package" && <Sparkles className="w-3 h-3 mr-1" />}
+                      {t === "membership" && <User className="w-3 h-3 mr-1" />}
+                      {t.charAt(0).toUpperCase() + t.slice(1)}
+                      {isSearching && (
+                        <span className="ml-1 text-[11px] opacity-80">({countsByType[t]})</span>
+                      )}
+                    </Button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1">
                   <Button
-                    key={t}
-                    variant={itemType === t ? "default" : "outline"}
+                    variant="ghost"
                     size="sm"
-                    onClick={() => {
-                      setItemType(t)
-                      setSelectedCategory("all")
-                    }}
+                    className="h-7 px-2 text-xs text-muted-foreground"
+                    onClick={() => openQuickAdd(itemType)}
                   >
-                    {t === "service" && <Scissors className="w-3 h-3 mr-1" />}
-                    {t === "product" && <PackageIcon className="w-3 h-3 mr-1" />}
-                    {t === "package" && <Sparkles className="w-3 h-3 mr-1" />}
-                    {t === "membership" && <User className="w-3 h-3 mr-1" />}
-                    {t.charAt(0).toUpperCase() + t.slice(1)}
-                    {isSearching && (
-                      <span className="ml-1.5 text-[11px] opacity-80">({countsByType[t]})</span>
-                    )}
+                    + New {itemType}
                   </Button>
-                ))}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 w-7 p-0 text-muted-foreground"
+                    onClick={load}
+                    title="Refresh items"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
               </div>
 
-              {/* Quick Add */}
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="sm" onClick={() => openQuickAdd("service")}>
-                  + Service
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => openQuickAdd("product")}>
-                  + Product
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => openQuickAdd("package")}>
-                  + Package
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => openQuickAdd("membership")}>
-                  + Membership
-                </Button>
-                <Button variant="ghost" size="sm" onClick={load}>
-                  <RefreshCw className="w-3 h-3 mr-1" />
-                  Retry load
-                </Button>
-              </div>
-
-              {/* Categories */}
-              <div className="flex flex-wrap gap-2">
+              {/* Categories (single compact scrollable row) */}
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                 {categories.map((category) => (
                   <Button
                     key={category}
                     variant={selectedCategory === category ? "default" : "outline"}
                     size="sm"
+                    className="h-7 px-2.5 text-xs rounded-full shrink-0"
                     onClick={() => setSelectedCategory(category)}
                   >
                     {category === "all" ? "All" : category}
@@ -1389,10 +1373,10 @@ export function ServiceSelectionScreen({
 
         {/* Cart */}
         <div className="space-y-6">
-          <Card className="sticky top-6">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ShoppingCart className="w-5 h-5" />
+          <Card className="py-0 gap-0 shadow-sm sticky top-4">
+            <CardHeader className="px-4 py-3.5 border-b">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ShoppingCart className="w-4 h-4" />
                 Cart ({cartItems.length})
               </CardTitle>
             </CardHeader>
