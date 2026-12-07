@@ -524,28 +524,36 @@ export async function getStaffPerformance(staffId: number, startDate: string, en
 export async function getStaffProfileStats(staffId: number) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const currentMonth = new Date().toISOString().slice(0, 7) // YYYY-MM
-      
+      const currentMonth = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Kolkata",
+        year: "numeric",
+        month: "2-digit",
+      }).format(new Date()).slice(0, 7)
+
       const [statsResult, reviewsResult] = await Promise.all([
         sql`
-          SELECT 
-            COUNT(*) as total_bookings,
-            SUM(CASE WHEN TO_CHAR(booking_date, 'YYYY-MM') = ${currentMonth} THEN 1 ELSE 0 END) as month_bookings,
-            SUM(total_amount) as total_revenue
+          SELECT
+            COUNT(*) AS total_bookings,
+            SUM(CASE WHEN TO_CHAR(booking_date, 'YYYY-MM') = ${currentMonth} THEN 1 ELSE 0 END) AS month_bookings,
+            COALESCE(SUM(total_amount), 0) AS total_revenue
           FROM bookings
-          WHERE staff_id = ${staffId} AND tenant_id = ${tenantId} AND status IN ('completed', 'confirmed')
+          WHERE staff_id = ${staffId}
+            AND tenant_id = ${tenantId}
+            AND LOWER(COALESCE(status, '')) IN ('completed', 'confirmed')
         `,
         sql`
-          SELECT AVG(rating) as average_rating
-          FROM reviews
-          WHERE staff_id = ${staffId} AND tenant_id = ${tenantId}
+          SELECT AVG(r.rating) AS average_rating
+          FROM reviews r
+          JOIN bookings b ON r.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE b.staff_id = ${staffId}
+            AND r.tenant_id = ${tenantId}
         `
       ])
 
-      const totalBookings = Number(statsResult[0]?.total_bookings) || 0;
-      const monthBookings = Number(statsResult[0]?.month_bookings) || 0;
-      const totalRevenue = Number(statsResult[0]?.total_revenue) || 0;
-      const averageRating = Number(reviewsResult[0]?.average_rating) || 0;
+      const totalBookings = Number(statsResult[0]?.total_bookings) || 0
+      const monthBookings = Number(statsResult[0]?.month_bookings) || 0
+      const totalRevenue = Number(statsResult[0]?.total_revenue) || 0
+      const averageRating = Number(reviewsResult[0]?.average_rating) || 0
 
       return {
         totalBookings,
@@ -569,16 +577,19 @@ export async function getStaffTodaysSchedule(staffId: number) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
       const result = await sql`
-        SELECT 
+        SELECT
           b.id,
-          b.booking_time as start_time,
-          b.service_name,
-          c.full_name as customer_name
+          b.booking_time AS start_time,
+          COALESCE(NULLIF(STRING_AGG(DISTINCT s.name, ', '), ''), 'Service') AS service_name,
+          c.full_name AS customer_name
         FROM bookings b
-        LEFT JOIN customers c ON b.customer_id = c.id
-        WHERE b.staff_id = ${staffId} 
+        LEFT JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
+        LEFT JOIN booking_services bs ON b.id = bs.booking_id AND (bs.tenant_id = ${tenantId} OR bs.tenant_id IS NULL)
+        LEFT JOIN services s ON bs.service_id = s.id AND (s.tenant_id = ${tenantId} OR s.tenant_id IS NULL)
+        WHERE b.staff_id = ${staffId}
           AND b.booking_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND b.tenant_id = ${tenantId}
+        GROUP BY b.id, b.booking_time, c.full_name
         ORDER BY b.booking_time ASC
       `
       return (result as any[]).map((row: any) => ({
