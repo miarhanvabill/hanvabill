@@ -113,7 +113,7 @@ interface LoyaltySettingsUI {
 }
 
 function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId = null, initialNotes = "", onChangeCustomer, onResetToWalkIn }: CheckoutScreenProps) {
-  const [paymentMethod, setPaymentMethod] = useState<string>("cash")
+  const [paymentMethod, setPaymentMethod] = useState<string>("upi")
   const [discountPercent, setDiscountPercent] = useState<number>(0)
   const [activeMembership, setActiveMembership] = useState<any>(null)
   const [notes, setNotes] = useState<string>(initialNotes || "")
