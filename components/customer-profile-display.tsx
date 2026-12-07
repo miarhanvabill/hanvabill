@@ -251,64 +251,99 @@ export function CustomerProfileDisplay({
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             <div className="lg:col-span-1 space-y-6">
-              <Card>
-                <CardHeader className="text-center">
-                  <Avatar className="h-24 w-24 mx-auto mb-4">
+              <Card className="py-0 gap-0 shadow-sm overflow-hidden">
+                <div className="bg-gradient-to-b from-slate-50/90 to-white px-5 pt-6 pb-4 border-b text-center">
+                  <Avatar className="h-20 w-20 mx-auto ring-4 ring-white shadow-sm">
                     <AvatarImage
                       src={`https://api.dicebear.com/7.x/initials/svg?seed=${customer.full_name || "Unknown"}`}
                       alt={customer.full_name || "Customer Avatar"}
                     />
-                    <AvatarFallback className="text-2xl">
+                    <AvatarFallback className="text-xl font-semibold">
                       {customer.full_name
                         .split(" ")
                         .map((n) => n[0])
                         .join("")}
                     </AvatarFallback>
                   </Avatar>
-                  <CardTitle className="text-xl">{customer.full_name}</CardTitle>
-                  <div className="flex justify-center mt-1"><Badge className={getStatusColor("active")}>Active</Badge></div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-3">
-                    <div className="flex items-center space-x-2 text-sm">
-                      <Mail className="h-4 w-4 text-gray-400" />
-                      <span>{customer.email || "Not provided"}</span>
+                  <h2 className="text-lg font-bold tracking-tight text-gray-900 mt-3">{customer.full_name}</h2>
+                  <div className="flex items-center justify-center gap-2 mt-1.5">
+                    <Badge className={getStatusColor("active")}>Active</Badge>
+                    <span className="text-xs text-muted-foreground">Joined {formatDate(customer.created_at)}</span>
+                  </div>
+                </div>
+
+                <CardContent className="p-5 space-y-4">
+                  <div className="space-y-2.5 text-sm">
+                    <div className="flex items-center gap-2.5">
+                      <Phone className="h-4 w-4 text-slate-400 shrink-0" />
+                      {customer.phone_number ? (
+                        <a href={`tel:${customer.phone_number}`} className="font-medium text-gray-900 hover:underline">
+                          {customer.phone_number}
+                        </a>
+                      ) : (
+                        <span className="text-gray-400 italic">No phone</span>
+                      )}
                     </div>
-                    <div className="flex items-center space-x-2 text-sm">
-                      <Phone className="h-4 w-4 text-gray-400" />
-                      <span>{customer.phone_number}</span>
+                    <div className="flex items-center gap-2.5">
+                      <Mail className="h-4 w-4 text-slate-400 shrink-0" />
+                      {customer.email ? (
+                        <a href={`mailto:${customer.email}`} className="text-gray-700 hover:underline truncate">
+                          {customer.email}
+                        </a>
+                      ) : (
+                        <span className="text-gray-400 italic">No email</span>
+                      )}
                     </div>
-                    <div className="flex items-center space-x-2 text-sm">
-                      <MapPin className="h-4 w-4 text-gray-400" />
-                      <span>{customer.address || "Not provided"}</span>
+                    <div className="flex items-center gap-2.5">
+                      <MapPin className="h-4 w-4 text-slate-400 shrink-0" />
+                      <span className={customer.address ? "text-gray-700" : "text-gray-400 italic"}>
+                        {customer.address || "No address"}
+                      </span>
                     </div>
-                    <div className="flex items-center space-x-2 text-sm">
-                      <Calendar className="h-4 w-4 text-gray-400" />
-                      <span>Born: {customer.date_of_birth ? formatDate(customer.date_of_birth) : "Not provided"}</span>
-                    </div>
-                    <div className="flex items-center space-x-2 text-sm">
-                      <User className="h-4 w-4 text-gray-400" />
-                      <span>Joined: {formatDate(customer.created_at)}</span>
+                    <div className="flex items-center gap-2.5">
+                      <Calendar className="h-4 w-4 text-slate-400 shrink-0" />
+                      <span className={customer.date_of_birth ? "text-gray-700" : "text-gray-400 italic"}>
+                        {customer.date_of_birth ? `Born ${formatDate(customer.date_of_birth)}` : "Birthday not set"}
+                      </span>
                     </div>
                   </div>
-                  <div className="pt-4 border-t">
-                    <h4 className="font-medium mb-2">Preferred Services</h4>
-                    <div className="flex flex-wrap gap-1">
+
+                  <div className="pt-3.5 border-t">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                      Preferred Services
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
                       {preferredServices.length > 0 ? (
                         preferredServices.map((service, index) => (
-                          <Badge key={index} variant="outline" className="text-xs">
+                          <Badge key={index} variant="outline" className="text-xs font-medium bg-slate-50/70">
                             {service}
                           </Badge>
                         ))
                       ) : (
-                        <p className="text-sm text-gray-600">No preferred services yet.</p>
+                        <p className="text-xs text-muted-foreground italic">No preferred services yet</p>
                       )}
                     </div>
                   </div>
-                  
-                  <div className="pt-4 border-t">
-                    <h4 className="font-medium mb-2">Tags</h4>
-                    <div className="flex flex-wrap gap-1">
+
+                  <div className="pt-3.5 border-t">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                      Preferred Stylist
+                    </p>
+                    {preferredStaffName ? (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-xs font-medium text-slate-800">
+                        <User className="h-3.5 w-3.5 text-slate-500" />
+                        <span>{preferredStaffName}</span>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-muted-foreground italic">None assigned</p>
+                    )}
+                  </div>
+
+                  <div className="pt-3.5 border-t">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                      Tags
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
                       {customer.tags && customer.tags.length > 0 ? (
                         customer.tags.map((tag, index) => (
                           <Badge key={index} variant="secondary" className="text-xs">
@@ -316,18 +351,18 @@ export function CustomerProfileDisplay({
                           </Badge>
                         ))
                       ) : (
-                        <p className="text-sm text-gray-600">No tags.</p>
+                        <p className="text-xs text-muted-foreground italic">No tags</p>
                       )}
                     </div>
                   </div>
-                  <div className="pt-4 border-t">
-                    <h4 className="font-medium mb-2">Preferred Stylist</h4>
-                    <p className="text-sm text-gray-600">{preferredStaffName || "None"}</p>
-                  </div>
 
-                  <div className="pt-4 border-t">
-                    <h4 className="font-medium mb-2">Notes</h4>
-                    <p className="text-sm text-gray-600">{customer.notes || "No notes"}</p>
+                  <div className="pt-3.5 border-t">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
+                      Notes
+                    </p>
+                    <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                      {customer.notes || <span className="text-muted-foreground italic">No notes added</span>}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
