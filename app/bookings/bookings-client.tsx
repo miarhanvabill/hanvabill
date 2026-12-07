@@ -491,89 +491,79 @@ function AppointmentsSection({
   }
 
   return (
-    <div className="space-y-6">
-      {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardContent className="p-6">
+    <div className="space-y-4">
+      {/* Compact Today Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+        <Card className="shadow-sm">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Pending Confirmations</p>
-                <p className="text-3xl font-bold text-amber-600 dark:text-amber-400">{pendingAppointments.length}</p>
-              </div>
-              <Clock className="w-8 h-8 text-amber-600 dark:text-amber-400" />
+              <span className="text-xs font-medium text-muted-foreground">Pending Confirmations</span>
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
+              {pendingAppointments.length}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-6">
+        <Card className="shadow-sm">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Confirmed Today</p>
-                <p className="text-3xl font-bold text-emerald-600 dark:text-emerald-400">{confirmedAppointments.length}</p>
-              </div>
-              <CheckCircle className="w-8 h-8 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-xs font-medium text-muted-foreground">Confirmed Today</span>
+              <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold tracking-tight text-emerald-600 dark:text-emerald-400">
+              {confirmedAppointments.length}
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-6">
+        <Card className="shadow-sm">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-muted-foreground">Today's Revenue</p>
-                <p className="text-3xl font-bold text-foreground">
-                  {formatCurrency(todayAppointments.reduce((sum, apt) => sum + (Number(apt.total_amount) || 0), 0))}
-                </p>
-              </div>
-              <IndianRupee className="w-8 h-8 text-muted-foreground" />
+              <span className="text-xs font-medium text-muted-foreground">Today&apos;s Revenue</span>
+              <IndianRupee className="w-4 h-4 text-muted-foreground" />
+            </div>
+            <div className="mt-1.5 text-2xl font-bold tracking-tight text-foreground">
+              {formatCurrency(todayAppointments.reduce((sum, apt) => sum + (Number(apt.total_amount) || 0), 0))}
             </div>
           </CardContent>
         </Card>
-      </div>
-
-      {/* Quick Actions */}
-      <div className="flex gap-4">
-        <Link href="/bookings/customer-schedule">
-          <Button className="gap-2">
-            <Plus className="w-4 h-4" />
-            Customer Booking Portal
-          </Button>
-        </Link>
-        <QuickBookModal onBookingCreated={onBookingCreated} />
       </div>
 
       {/* Pending Confirmations */}
       {pendingAppointments.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Clock className="w-5 h-5 text-amber-600" />
+        <Card className="shadow-sm">
+          <CardHeader className="py-3.5 px-4 sm:px-5 border-b">
+            <CardTitle className="flex items-center gap-2 text-base font-semibold">
+              <Clock className="w-4 h-4 text-amber-600" />
               Pending Confirmations ({pendingAppointments.length})
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
+          <CardContent className="p-0">
+            <div className="divide-y">
               {pendingAppointments.slice(0, 5).map((appointment) => (
-                <div key={appointment.id} className="flex items-center justify-between p-3 bg-amber-50 dark:bg-amber-950/20 rounded-lg border border-amber-200 dark:border-amber-900/30">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-medium">{appointment.customer_name}</h4>
+                <div
+                  key={appointment.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3 bg-amber-50/40 dark:bg-amber-950/10"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm truncate">{appointment.customer_name}</span>
                       <Badge className={getStatusColor(appointment.status)}>{appointment.status}</Badge>
                     </div>
-                    <div className="text-sm text-muted-foreground">
-                      {appointment.service_names || appointment.service_name || "General Service"} • {formatTime(appointment.booking_time)} •{" "}
-                      {formatCurrency(appointment.total_amount)}
+                    <div className="text-xs text-muted-foreground mt-0.5 truncate">
+                      {appointment.service_names || appointment.service_name || "General Service"} •{" "}
+                      {formatTime(appointment.booking_time)} • {formatCurrency(appointment.total_amount)}
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" onClick={() => onStatusUpdate(appointment.id, "confirmed")}>
-                      <CheckCircle className="w-4 h-4 mr-1" />
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button size="sm" className="h-7 px-2.5 text-xs" onClick={() => onStatusUpdate(appointment.id, "confirmed")}>
+                      <CheckCircle className="w-3.5 h-3.5 mr-1" />
                       Confirm
                     </Button>
-                    <Button size="sm" variant="outline" onClick={() => onStatusUpdate(appointment.id, "cancelled")}>
-                      <XCircle className="w-4 h-4 mr-1" />
+                    <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => onStatusUpdate(appointment.id, "cancelled")}>
+                      <XCircle className="w-3.5 h-3.5 mr-1" />
                       Cancel
                     </Button>
                   </div>
@@ -584,56 +574,85 @@ function AppointmentsSection({
         </Card>
       )}
 
-      {/* Today's Schedule */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Today's Schedule ({todayAppointments.length} appointments)</CardTitle>
+      {/* Today&apos;s Schedule */}
+      <Card className="shadow-sm">
+        <CardHeader className="py-3.5 px-4 sm:px-5 border-b">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <CardTitle className="text-base font-semibold">
+              Today&apos;s Schedule ({todayAppointments.length})
+            </CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <Link href="/bookings/customer-schedule">
+                <Button size="sm" className="h-8 text-xs gap-1.5">
+                  <Plus className="w-3.5 h-3.5" />
+                  Customer Booking Portal
+                </Button>
+              </Link>
+              <QuickBookModal onBookingCreated={onBookingCreated} />
+            </div>
+          </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {todayAppointments.length === 0 ? (
-            <div className="text-center py-12">
-              <Calendar className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-              <p className="text-muted-foreground">No appointments scheduled for today</p>
-              <div className="flex gap-2 justify-center mt-4">
+            <div className="text-center py-10 px-4">
+              <Calendar className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+              <p className="text-sm text-muted-foreground">No appointments scheduled for today</p>
+              <div className="flex flex-wrap gap-2 justify-center mt-4">
                 <Link href="/bookings/customer-schedule">
-                  <Button>Customer Booking Portal</Button>
+                  <Button size="sm">Customer Booking Portal</Button>
                 </Link>
                 <QuickBookModal onBookingCreated={onBookingCreated} />
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              {todayAppointments
+            <div className="divide-y">
+              {[...todayAppointments]
                 .sort((a, b) => (a.booking_time || "").localeCompare(b.booking_time || ""))
-                .map((appointment) => (
-                  <Card key={appointment.id} className="group hover:shadow-sm transition-shadow">
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                          <div className="text-center">
-                            <div className="font-bold text-lg">{formatTime(appointment.booking_time)}</div>
-                            <div className="text-sm text-muted-foreground">
-                              {appointment.service_names || appointment.service_name || "Service"}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="font-medium">{appointment.customer_name}</div>
-                            <div className="text-sm text-muted-foreground">
-                              Staff: {appointment.staff_names || appointment.staff_name || "Unassigned"}
-                            </div>
-                          </div>
+                .map((appointment) => {
+                  const isPaid =
+                    appointment.invoice_status === "paid" ||
+                    appointment.invoice_status === "completed" ||
+                    appointment.status === "completed"
+                  return (
+                    <div
+                      key={appointment.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 px-4 sm:px-5 py-3 hover:bg-muted/30 transition-colors"
+                    >
+                      <div className="flex items-center gap-4 min-w-0">
+                        <div className="w-20 shrink-0 font-semibold text-sm tabular-nums text-foreground">
+                          {formatTime(appointment.booking_time)}
                         </div>
-                        <div className="flex items-center gap-3">
-                          <Badge className={getStatusColor(appointment.status)}>{appointment.status}</Badge>
-                          {(appointment.invoice_status === "paid" || appointment.invoice_status === "completed" || appointment.status === "completed") && (
-                            <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">Paid</Badge>
-                          )}
-                          <span className="font-semibold">{formatCurrency(appointment.total_amount)}</span>
+                        <div className="min-w-0">
+                          <div className="font-medium text-sm text-foreground truncate">
+                            {appointment.customer_name || "Guest Customer"}
+                          </div>
+                          <div className="text-xs text-muted-foreground truncate">
+                            {appointment.service_names || appointment.service_name || "Service"} • Staff:{" "}
+                            {appointment.staff_names || appointment.staff_name || "Unassigned"}
+                          </div>
                         </div>
                       </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0 pl-24 sm:pl-0">
+                        <div className="flex items-center gap-1.5">
+                          <Badge className={getStatusColor(appointment.status)}>{appointment.status}</Badge>
+                          {isPaid && (
+                            <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400">
+                              Paid
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="font-semibold text-sm tabular-nums min-w-[64px] text-right">
+                          {formatCurrency(appointment.total_amount)}
+                        </span>
+                        <Link href={`/bookings/details/${appointment.id}`}>
+                          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs">
+                            View
+                          </Button>
+                        </Link>
+                      </div>
+                    </div>
+                  )
+                })}
             </div>
           )}
         </CardContent>
