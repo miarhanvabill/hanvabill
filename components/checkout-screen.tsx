@@ -113,7 +113,7 @@ interface LoyaltySettingsUI {
 }
 
 function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId = null, initialNotes = "", onChangeCustomer, onResetToWalkIn }: CheckoutScreenProps) {
-  const [paymentMethod, setPaymentMethod] = useState<string>("cash")
+  const [paymentMethod, setPaymentMethod] = useState<string>("upi")
   const [discountPercent, setDiscountPercent] = useState<number>(0)
   const [activeMembership, setActiveMembership] = useState<any>(null)
   const [notes, setNotes] = useState<string>(initialNotes || "")
@@ -879,6 +879,222 @@ function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId
             </CardContent>
           </Card>
 
+            {/* Discounts and offers (collapsed by default; content stays mounted so nothing is lost) */}
+          <Card className="py-0 gap-0">
+              <button
+                type="button"
+                onClick={() => setShowOffers((v) => !v)}
+                aria-expanded={showOffers}
+                className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left rounded-xl hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <Tag className="w-4 h-4" />
+                  Discount, coupon or gift card
+                </span>
+                <span className="flex items-center gap-2">
+                  {offersAppliedCount > 0 && savingsTotal > 0 && (
+                    <span className="text-xs font-semibold text-green-700">-{formatCurrency(savingsTotal)}</span>
+                  )}
+                  {showOffers ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                </span>
+              </button>
+              <div className={showOffers ? "grid gap-x-6 gap-y-5 md:grid-cols-2 px-4 pb-4 pt-4 border-t" : "hidden"}>
+          {/* Coupons */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-2">
+              <Tag className="w-4 h-4" />
+              Apply Coupon
+            </Label>
+            <CouponSelector
+              orderAmount={subtotal}
+              appliedCoupon={appliedCoupon}
+              onCouponApplied={(coupon) => {
+                setAppliedCoupon(coupon as UICoupon)
+                setDiscountPercent(0)
+              }}
+              onCouponRemoved={() => setAppliedCoupon(null)}
+              customer={customer}
+            />
+          </div>
+
+          {/* Referral Code (First-Time Visit) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
+                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                Referral Code (First-Timer)
+              </Label>
+              {appliedReferral && (
+                <Badge className="bg-purple-100 text-purple-800 border-purple-200 text-[10px]">
+                  Applied
+                </Badge>
+              )}
+            </div>
+
+            {appliedReferral ? (
+              <div className="flex items-center justify-between p-2.5 bg-purple-50/80 border border-purple-200 rounded-lg text-xs">
+                <div>
+                  <div className="font-bold text-purple-950 font-mono tracking-wide">
+                    {appliedReferral.code}
+                  </div>
+                  <div className="text-[11px] text-purple-700">
+                    Referred by <strong>{appliedReferral.referrer_name}</strong>
+                    {appliedReferral.discount_amount > 0 && ` • ₹${appliedReferral.discount_amount} OFF`}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleRemoveReferral}
+                  className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                >
+                  Remove
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="flex gap-2">
+                  <Input
+                    placeholder="Enter referral code (e.g. REF1042)"
+                    value={referralInput}
+                    onChange={(e) => {
+                      setReferralInput(e.target.value.toUpperCase())
+                      if (referralError) setReferralError("")
+                    }}
+                    className="h-9 text-xs font-mono uppercase bg-white"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleApplyReferral}
+                    disabled={!referralInput.trim() || validatingReferral}
+                    className="h-9 px-3 text-xs font-medium border-purple-200 text-purple-700 hover:bg-purple-50 shrink-0"
+                  >
+                    {validatingReferral ? "Checking..." : "Apply"}
+                  </Button>
+                </div>
+                {referralError && (
+                  <p className="text-[11px] text-red-600 font-medium">{referralError}</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Manual discount */}
+          <div className="space-y-2">
+            <Label htmlFor="discount" className="flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <Percent className="w-4 h-4" />
+                Discount Percentage
+              </span>
+              {discountLimit < 100 && (
+                <span className="text-xs text-muted-foreground font-normal">Cap: max {discountLimit}%</span>
+              )}
+            </Label>
+            <Input
+              id="discount"
+              type="number"
+              min="0"
+              max={discountLimit}
+              value={discountPercent}
+              onChange={(e) => {
+                const val = Number(e.target.value) || 0
+                setDiscountPercent(Math.min(val, discountLimit))
+              }}
+              placeholder={`Enter discount % (max ${discountLimit}%)`}
+              disabled={!!appliedCoupon}
+            />
+            {appliedCoupon && (
+              <p className="text-xs text-gray-500">Manual discount is disabled while a coupon is applied.</p>
+            )}
+          </div>
+
+          {/* Gift Cards */}
+          <div className="space-y-2">
+            <Label>Apply Gift Card</Label>
+            <GiftCardRedeemer baseDue={amountBeforeLoyalty} onChange={(cards) => setGiftCards(cards)} />
+          </div>
+              </div>
+            </Card>
+
+            {/* Loyalty points */}
+          <Card className="py-0 gap-0">
+              <div className="flex items-center justify-between gap-3 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={() => setShowLoyalty((v) => !v)}
+                  aria-expanded={showLoyalty}
+                  className="flex items-center gap-2 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
+                >
+                  <Star className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">Loyalty points</span>
+                    <span className="block text-xs text-muted-foreground truncate">
+                      {customerLoyalty
+                        ? `${customerLoyalty.points} available${pointsEarned > 0 ? `, earns +${pointsEarned} on this bill` : ""}`
+                        : "Not enrolled"}
+                    </span>
+                  </span>
+                  {showLoyalty ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+                </button>
+                {customerLoyalty && (
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 cursor-pointer">
+                    Redeem
+                    <Switch
+                      checked={redeemEnabled}
+                      onCheckedChange={(v) => handleToggleRedeem(v)}
+                      disabled={maxRedeemablePoints === 0}
+                    />
+                  </label>
+                )}
+              </div>
+              {customerLoyalty && redeemEnabled && maxRedeemablePoints > 0 && (
+                <div className="px-4 pb-4 pt-3 border-t space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span>
+                      Using <strong>{loyaltyRedeemPoints}</strong> points ({formatCurrency(loyaltyDiscount)} off)
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => handleChangePoints(maxRedeemablePoints)}
+                    >
+                      Use max ({maxRedeemablePoints})
+                    </Button>
+                  </div>
+                  <Slider
+                    value={[loyaltyRedeemPoints]}
+                    min={0}
+                    max={maxRedeemablePoints}
+                    step={1}
+                    onValueChange={(v) => handleChangePoints(v[0] ?? 0)}
+                    aria-label="Points to redeem"
+                  />
+                </div>
+              )}
+              <div className={showLoyalty ? "px-4 pb-4 border-t pt-4" : "hidden"}>
+                <LoyaltyCheckout
+                  customerLoyalty={customerLoyalty}
+                  redeemEnabled={redeemEnabled}
+                  pointsToRedeem={redeemEnabled ? loyaltyRedeemPoints : 0}
+                  maxRedeemablePoints={maxRedeemablePoints}
+                  finalAmount={amountBeforeLoyaltyAfterGC - (redeemEnabled ? loyaltyRedeemPoints : 0)}
+                  pointsEarned={pointsEarned}
+                  earningRate={loyaltySettings?.points_per_rupee ?? 1}
+                  maxRedeemPercent={loyaltySettings?.max_redemption_percent ?? 50}
+                  minOrderAmount={loyaltySettings?.minimum_order_amount ?? 0}
+                  expiringSoonPoints={expiringSoon?.points ?? 0}
+                  expiringSoonDays={expiringSoon?.days ?? 7}
+                  onToggleRedeem={handleToggleRedeem}
+                  onChangePoints={handleChangePoints}
+                />
+              </div>
+            </Card>
+
           {/* Salon product consumption (optional) */}
           <Card className="py-0 gap-0">
             <CardContent className="p-4 space-y-3">
@@ -1066,7 +1282,7 @@ function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId
         </div>
 
         {/* Right: how it is paid */}
-        <Card className="lg:col-span-2 py-0 gap-0">
+        <Card className="lg:col-span-2 py-0 gap-0 lg:sticky lg:top-20 lg:max-h-[calc(100vh-11rem)] lg:overflow-y-auto">
           <CardContent className="p-4 space-y-5">
             {/* Payment method */}
             <div className="space-y-3">
@@ -1246,222 +1462,6 @@ function CheckoutScreenComp({ customer, cartItems, onComplete, onBack, bookingId
                 )}
               </div>
             )}
-            </div>
-
-            {/* Discounts and offers (collapsed by default; content stays mounted so nothing is lost) */}
-            <div className="rounded-lg border">
-              <button
-                type="button"
-                onClick={() => setShowOffers((v) => !v)}
-                aria-expanded={showOffers}
-                className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left rounded-lg hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <span className="flex items-center gap-2 text-sm font-medium">
-                  <Tag className="w-4 h-4" />
-                  Discount, coupon or gift card
-                </span>
-                <span className="flex items-center gap-2">
-                  {offersAppliedCount > 0 && savingsTotal > 0 && (
-                    <span className="text-xs font-semibold text-green-700">-{formatCurrency(savingsTotal)}</span>
-                  )}
-                  {showOffers ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-                </span>
-              </button>
-              <div className={showOffers ? "space-y-5 px-3 pb-3 pt-1 border-t" : "hidden"}>
-          {/* Coupons */}
-          <div className="space-y-2">
-            <Label className="flex items-center gap-2">
-              <Tag className="w-4 h-4" />
-              Apply Coupon
-            </Label>
-            <CouponSelector
-              orderAmount={subtotal}
-              appliedCoupon={appliedCoupon}
-              onCouponApplied={(coupon) => {
-                setAppliedCoupon(coupon as UICoupon)
-                setDiscountPercent(0)
-              }}
-              onCouponRemoved={() => setAppliedCoupon(null)}
-              customer={customer}
-            />
-          </div>
-
-          {/* Referral Code (First-Time Visit) */}
-          <div className="space-y-2 pt-2 border-t border-gray-100">
-            <div className="flex items-center justify-between">
-              <Label className="flex items-center gap-1.5 text-xs font-semibold text-gray-700">
-                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-                Referral Code (First-Timer)
-              </Label>
-              {appliedReferral && (
-                <Badge className="bg-purple-100 text-purple-800 border-purple-200 text-[10px]">
-                  Applied
-                </Badge>
-              )}
-            </div>
-
-            {appliedReferral ? (
-              <div className="flex items-center justify-between p-2.5 bg-purple-50/80 border border-purple-200 rounded-lg text-xs">
-                <div>
-                  <div className="font-bold text-purple-950 font-mono tracking-wide">
-                    {appliedReferral.code}
-                  </div>
-                  <div className="text-[11px] text-purple-700">
-                    Referred by <strong>{appliedReferral.referrer_name}</strong>
-                    {appliedReferral.discount_amount > 0 && ` • ₹${appliedReferral.discount_amount} OFF`}
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleRemoveReferral}
-                  className="h-7 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
-                >
-                  Remove
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                <div className="flex gap-2">
-                  <Input
-                    placeholder="Enter referral code (e.g. REF1042)"
-                    value={referralInput}
-                    onChange={(e) => {
-                      setReferralInput(e.target.value.toUpperCase())
-                      if (referralError) setReferralError("")
-                    }}
-                    className="h-9 text-xs font-mono uppercase bg-white"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleApplyReferral}
-                    disabled={!referralInput.trim() || validatingReferral}
-                    className="h-9 px-3 text-xs font-medium border-purple-200 text-purple-700 hover:bg-purple-50 shrink-0"
-                  >
-                    {validatingReferral ? "Checking..." : "Apply"}
-                  </Button>
-                </div>
-                {referralError && (
-                  <p className="text-[11px] text-red-600 font-medium">{referralError}</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Manual discount */}
-          <div className="space-y-2">
-            <Label htmlFor="discount" className="flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <Percent className="w-4 h-4" />
-                Discount Percentage
-              </span>
-              {discountLimit < 100 && (
-                <span className="text-xs text-muted-foreground font-normal">Cap: max {discountLimit}%</span>
-              )}
-            </Label>
-            <Input
-              id="discount"
-              type="number"
-              min="0"
-              max={discountLimit}
-              value={discountPercent}
-              onChange={(e) => {
-                const val = Number(e.target.value) || 0
-                setDiscountPercent(Math.min(val, discountLimit))
-              }}
-              placeholder={`Enter discount % (max ${discountLimit}%)`}
-              disabled={!!appliedCoupon}
-            />
-            {appliedCoupon && (
-              <p className="text-xs text-gray-500">Manual discount is disabled while a coupon is applied.</p>
-            )}
-          </div>
-
-          {/* Gift Cards */}
-          <div className="space-y-2">
-            <Label>Apply Gift Card</Label>
-            <GiftCardRedeemer baseDue={amountBeforeLoyalty} onChange={(cards) => setGiftCards(cards)} />
-          </div>
-              </div>
-            </div>
-
-            {/* Loyalty points */}
-            <div className="rounded-lg border">
-              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
-                <button
-                  type="button"
-                  onClick={() => setShowLoyalty((v) => !v)}
-                  aria-expanded={showLoyalty}
-                  className="flex items-center gap-2 text-left min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
-                >
-                  <Star className="w-4 h-4 text-amber-500 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block text-sm font-medium">Loyalty points</span>
-                    <span className="block text-xs text-muted-foreground truncate">
-                      {customerLoyalty
-                        ? `${customerLoyalty.points} available${pointsEarned > 0 ? `, earns +${pointsEarned} on this bill` : ""}`
-                        : "Not enrolled"}
-                    </span>
-                  </span>
-                  {showLoyalty ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
-                </button>
-                {customerLoyalty && (
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground shrink-0 cursor-pointer">
-                    Redeem
-                    <Switch
-                      checked={redeemEnabled}
-                      onCheckedChange={(v) => handleToggleRedeem(v)}
-                      disabled={maxRedeemablePoints === 0}
-                    />
-                  </label>
-                )}
-              </div>
-              {customerLoyalty && redeemEnabled && maxRedeemablePoints > 0 && (
-                <div className="px-3 pb-3 pt-2 border-t space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span>
-                      Using <strong>{loyaltyRedeemPoints}</strong> points ({formatCurrency(loyaltyDiscount)} off)
-                    </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 px-2 text-xs"
-                      onClick={() => handleChangePoints(maxRedeemablePoints)}
-                    >
-                      Use max ({maxRedeemablePoints})
-                    </Button>
-                  </div>
-                  <Slider
-                    value={[loyaltyRedeemPoints]}
-                    min={0}
-                    max={maxRedeemablePoints}
-                    step={1}
-                    onValueChange={(v) => handleChangePoints(v[0] ?? 0)}
-                    aria-label="Points to redeem"
-                  />
-                </div>
-              )}
-              <div className={showLoyalty ? "px-3 pb-3 border-t pt-3" : "hidden"}>
-                <LoyaltyCheckout
-                  customerLoyalty={customerLoyalty}
-                  redeemEnabled={redeemEnabled}
-                  pointsToRedeem={redeemEnabled ? loyaltyRedeemPoints : 0}
-                  maxRedeemablePoints={maxRedeemablePoints}
-                  finalAmount={amountBeforeLoyaltyAfterGC - (redeemEnabled ? loyaltyRedeemPoints : 0)}
-                  pointsEarned={pointsEarned}
-                  earningRate={loyaltySettings?.points_per_rupee ?? 1}
-                  maxRedeemPercent={loyaltySettings?.max_redemption_percent ?? 50}
-                  minOrderAmount={loyaltySettings?.minimum_order_amount ?? 0}
-                  expiringSoonPoints={expiringSoon?.points ?? 0}
-                  expiringSoonDays={expiringSoon?.days ?? 7}
-                  onToggleRedeem={handleToggleRedeem}
-                  onChangePoints={handleChangePoints}
-                />
-              </div>
             </div>
 
             {/* Bill */}
