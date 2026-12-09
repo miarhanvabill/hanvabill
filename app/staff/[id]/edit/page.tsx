@@ -184,7 +184,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                 </CardHeader>
                 <CardContent className="p-5 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="name">Full Name *</Label>
                       <Input
                         id="name"
@@ -194,7 +194,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       />
                       {errors.name && <p className="text-red-500 text-sm mt-1">{errors.name}</p>}
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="email">Email</Label>
                       <Input
                         id="email"
@@ -205,7 +205,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       />
                       {errors.email && <p className="text-red-500 text-sm mt-1">{errors.email}</p>}
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="phone">Phone Number</Label>
                       <Input
                         id="phone"
@@ -215,7 +215,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       />
                       {errors.phone && <p className="text-red-500 text-sm mt-1">{errors.phone}</p>}
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="date_of_birth">Date of Birth</Label>
                       <Input
                         id="date_of_birth"
@@ -225,17 +225,42 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       />
                     </div>
                     <div className="md:col-span-2 space-y-1.5">
-                      <Label htmlFor="avatar_url">Avatar URL</Label>
-                      <Input
-                        id="avatar_url"
-                        type="url"
-                        value={formData.avatar_url}
-                        onChange={(e) => handleInputChange("avatar_url", e.target.value)}
-                        placeholder="https://example.com/avatar.jpg"
-                      />
+                      <Label htmlFor="avatar_url">Avatar</Label>
+                      <div className="flex items-center gap-3">
+                        {formData.avatar_url ? (
+                          <img
+                            src={formData.avatar_url}
+                            alt={formData.name}
+                            className="h-9 w-9 rounded-full object-cover border shrink-0"
+                          />
+                        ) : (
+                          <div className="h-9 w-9 rounded-full bg-slate-100 border flex items-center justify-center text-xs font-semibold text-slate-600 shrink-0">
+                            {(formData.name || "S").slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <Input
+                          id="avatar_url"
+                          type="url"
+                          value={formData.avatar_url}
+                          onChange={(e) => handleInputChange("avatar_url", e.target.value)}
+                          placeholder="https://example.com/avatar.jpg"
+                          className="flex-1"
+                        />
+                        {formData.avatar_url && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="shrink-0"
+                            onClick={() => handleInputChange("avatar_url", "")}
+                          >
+                            Clear
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="address">Address</Label>
                     <Textarea
                       id="address"
@@ -254,10 +279,10 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                 </CardHeader>
                 <CardContent className="p-5 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="position">Position *</Label>
                       <Select value={formData.position} onValueChange={(value) => handleInputChange("position", value)}>
-                        <SelectTrigger className={errors.position ? "border-red-500" : ""}>
+                        <SelectTrigger className={`w-full ${errors.position ? "border-red-500" : ""}`}>
                           <SelectValue placeholder="Select position" />
                         </SelectTrigger>
                         <SelectContent>
@@ -277,13 +302,13 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       </Select>
                       {errors.position && <p className="text-red-500 text-sm mt-1">{errors.position}</p>}
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="department">Department</Label>
                       <Select
                         value={formData.department}
                         onValueChange={(value) => handleInputChange("department", value)}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full">
                           <SelectValue placeholder="Select department" />
                         </SelectTrigger>
                         <SelectContent>
@@ -295,7 +320,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                         </SelectContent>
                       </Select>
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="hire_date">Hire Date</Label>
                       <Input
                         id="hire_date"
@@ -323,7 +348,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                 </CardHeader>
                 <CardContent className="p-5 space-y-4">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="salary">Monthly Salary (₹)</Label>
                       <Input
                         id="salary"
@@ -336,7 +361,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       />
                       {errors.salary && <p className="text-red-500 text-sm mt-1">{errors.salary}</p>}
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                       <Label htmlFor="commission_rate">Commission Rate (%)</Label>
                       <Input
                         id="commission_rate"
@@ -351,13 +376,13 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                       {errors.commission_rate && <p className="text-red-500 text-sm mt-1">{errors.commission_rate}</p>}
                     </div>
                   </div>
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="commission_profile_id">Commission Profile</Label>
                     <Select
                       value={formData.commission_profile_id || "none"}
                       onValueChange={(value) => handleInputChange("commission_profile_id", value === "none" ? "" : value)}
                     >
-                      <SelectTrigger>
+                      <SelectTrigger className="w-full">
                         <SelectValue placeholder="Select a commission profile (optional)" />
                       </SelectTrigger>
                       <SelectContent>
@@ -454,7 +479,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                   <CardTitle className="text-base font-semibold">Additional Information</CardTitle>
                 </CardHeader>
                 <CardContent className="p-5 space-y-4">
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="specialties">Specialties</Label>
                     <Input
                       id="specialties"
@@ -464,7 +489,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                     />
                     <p className="text-sm text-gray-500 mt-1">Separate multiple specialties with commas</p>
                   </div>
-                  <div>
+                  <div className="space-y-1.5">
                     <Label htmlFor="notes">Notes</Label>
                     <Textarea
                       id="notes"
@@ -479,13 +504,13 @@ function EditStaffForm({ staff }: { staff: Staff }) {
             </div>
 
             {/* Sidebar */}
-            <div className="space-y-6">
+            <div className="space-y-5 lg:sticky lg:top-4">
               {/* Actions */}
               <Card className="py-0 gap-0 shadow-sm">
                 <CardHeader className="px-5 py-3.5 border-b">
                   <CardTitle className="text-base font-semibold">Actions</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="p-5 flex flex-col gap-2.5">
                   <Button type="submit" className="w-full" disabled={isPending}>
                     <Save className="h-4 w-4 mr-2" />
                     {isPending ? "Saving..." : "Save Changes"}
@@ -504,7 +529,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                 <CardHeader className="px-5 py-3.5 border-b">
                   <CardTitle className="text-base font-semibold">Current Status</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3">
+                <CardContent className="p-5 space-y-3 text-sm">
                   <div className="flex justify-between">
                     <span className="text-sm text-gray-500">Employee ID</span>
                     <span className="font-medium">#{staff.id}</span>
