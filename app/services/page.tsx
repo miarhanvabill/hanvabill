@@ -16,7 +16,7 @@ import {
   Trash2,
   Clock,
   Users,
-  TrendingUp,
+  TrendingUp, IndianRupee, Activity,
   Scissors,
   Sparkles,
   Palette,
@@ -392,8 +392,148 @@ export default function ServicesPage() {
   }
 
   return (
-    <div className="content-wrapper">
-      <PageHeader title="Services" subtitle="Manage your salon services and pricing" />
+    <div className="max-w-7xl mx-auto space-y-5">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Services</h1>
+          <p className="text-sm text-muted-foreground">Manage your salon service catalog, categories &amp; pricing</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="gap-1.5"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button onClick={() => setShowBulkUpload(true)} variant="outline" size="sm" className="gap-1.5">
+            <Upload className="h-4 w-4" />
+            Bulk Upload
+          </Button>
+          <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+            <DialogTrigger asChild>
+              <Button size="sm" className="gap-1.5">
+                <Plus className="h-4 w-4" />
+                Add Service
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-md">
+              <DialogHeader>
+                <DialogTitle>{editingService ? "Edit Service" : "Add New Service"}</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="name">Service Name *</Label>
+                  <Input
+                    id="name"
+                    placeholder="Enter service name"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="category">Category *</Label>
+                  <Select
+                    value={formData.category}
+                    onValueChange={(value) => setFormData({ ...formData, category: value })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {dynamicCategories.map((cat) => (
+                        <SelectItem key={cat.id} value={cat.id}>
+                          {cat.name} ({cat.totalServices})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="price">Price (₹) *</Label>
+                    <Input
+                      id="price"
+                      type="number"
+                      placeholder="0"
+                      value={formData.price}
+                      onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="duration">Duration (min) *</Label>
+                    <Input
+                      id="duration"
+                      type="number"
+                      placeholder="60"
+                      value={formData.duration}
+                      onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="code">Service Code</Label>
+                  <Input
+                    id="code"
+                    placeholder="Auto-generated if empty"
+                    value={formData.code}
+                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="image_url">Image URL</Label>
+                  <Input
+                    id="image_url"
+                    placeholder="https://example.com/image.jpg"
+                    value={formData.image_url}
+                    onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="description">Description</Label>
+                  <Textarea
+                    id="description"
+                    placeholder="Service description"
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  />
+                </div>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    id="active"
+                    checked={formData.isActive}
+                    onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
+                  />
+                  <Label htmlFor="active">Active Service</Label>
+                </div>
+                <div className="flex space-x-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setIsAddDialogOpen(false)
+                      resetForm()
+                    }}
+                    className="flex-1"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    onClick={editingService ? handleUpdateService : handleAddService}
+                    className="flex-1"
+                  >
+                    {editingService ? "Update" : "Add"} Service
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </div>
+
       {/* Bulk Upload Modal */}
       <BulkUploadModal
         isOpen={showBulkUpload}
@@ -405,304 +545,78 @@ export default function ServicesPage() {
         entityType="services"
       />
 
-      <div className="p-6 space-y-8">
-        {/* Service Overview */}
-        <section id="overview" className="space-y-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2">
-              <TrendingUp className="h-6 w-6 text-blue-600" />
-              <h2 className="text-xl font-semibold text-gray-900">Service Overview</h2>
+      {/* 4 Compact KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Services</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.total}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{stats.active} active</p>
             </div>
-            <div className="flex items-center space-x-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleRefresh}
-                disabled={refreshing}
-                className="gap-2 bg-transparent"
-              >
-                <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
-                Refresh
-              </Button>
-              <Button onClick={() => setShowBulkUpload(true)} variant="outline">
-                <Upload className="h-4 w-4 mr-2" />
-                Bulk Upload
-              </Button>
-              <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-                <DialogTrigger asChild>
-                  <Button className="bg-slate-800 hover:bg-slate-900 text-white shadow-sm">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Service
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>{editingService ? "Edit Service" : "Add New Service"}</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div>
-                      <Label htmlFor="name">Service Name *</Label>
-                      <Input
-                        id="name"
-                        placeholder="Enter service name"
-                        value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="category">Category *</Label>
-                      <Select
-                        value={formData.category}
-                        onValueChange={(value) => setFormData({ ...formData, category: value })}
-                      >
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select category" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {dynamicCategories.map((cat) => (
-                            <SelectItem key={cat.id} value={cat.id}>
-                              {cat.name} ({cat.totalServices})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="price">Price (₹) *</Label>
-                        <Input
-                          id="price"
-                          type="number"
-                          placeholder="0"
-                          value={formData.price}
-                          onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <Label htmlFor="duration">Duration (min) *</Label>
-                        <Input
-                          id="duration"
-                          type="number"
-                          placeholder="60"
-                          value={formData.duration}
-                          onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <Label htmlFor="code">Service Code</Label>
-                      <Input
-                        id="code"
-                        placeholder="Auto-generated if empty"
-                        value={formData.code}
-                        onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="image_url">Image URL</Label>
-                      <Input
-                        id="image_url"
-                        placeholder="https://example.com/image.jpg"
-                        value={formData.image_url}
-                        onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="description">Description</Label>
-                      <Textarea
-                        id="description"
-                        placeholder="Service description"
-                        value={formData.description}
-                        onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      />
-                    </div>
-                    <div className="flex items-center space-x-2">
-                      <Switch
-                        id="active"
-                        checked={formData.isActive}
-                        onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
-                      />
-                      <Label htmlFor="active">Active Service</Label>
-                    </div>
-                    <div className="flex space-x-2">
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setIsAddDialogOpen(false)
-                          resetForm()
-                        }}
-                        className="flex-1"
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        onClick={editingService ? handleUpdateService : handleAddService}
-                        className="flex-1 bg-slate-800 hover:bg-slate-900 text-white shadow-sm"
-                      >
-                        {editingService ? "Update" : "Add"} Service
-                      </Button>
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
+            <div className="h-9 w-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+              <Scissors className="h-4 w-4" />
             </div>
-          </div>
+          </CardContent>
+        </Card>
 
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card className="shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Total Services</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.total}</div>
-                <p className="text-xs text-muted-foreground">{stats.active} active</p>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Categories</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.categories}</div>
-                <p className="text-xs text-muted-foreground">Service types</p>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Average Price</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{formatCurrency(stats.avgPrice)}</div>
-                <p className="text-xs text-muted-foreground">Per service</p>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-sm">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium">Status</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{refreshing ? "Updating..." : "Live"}</div>
-                <p className="text-xs text-muted-foreground">Real-time data</p>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
-
-        {/* Service Categories */}
-        <section id="categories" className="space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-            <div className="flex items-center space-x-2">
-              <Scissors className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-              <h2 className="text-xl font-semibold text-foreground">Service Categories</h2>
-              <Badge variant="secondary" className="text-xs font-medium">
-                {dynamicCategories.length} Categories
-              </Badge>
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Categories</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.categories}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Service types</p>
             </div>
-            {selectedCategory !== "all" && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setSelectedCategory("all")}
-                className="text-xs h-8 gap-1.5"
-              >
-                Filtered by: <span className="font-semibold">{selectedCategory}</span>
-                <span className="text-muted-foreground ml-1">✕ Clear</span>
-              </Button>
-            )}
-          </div>
-
-          {dynamicCategories.length === 0 ? (
-            <Card className="p-8 text-center text-muted-foreground">
-              <p>No service categories found. Add your first service or upload a CSV to get started.</p>
-            </Card>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-              {dynamicCategories.map((category) => {
-                const isSelected = selectedCategory.trim().toLowerCase() === category.id.trim().toLowerCase()
-                const IconComponent = category.icon
-
-                return (
-                  <Card
-                    key={category.id}
-                    onClick={() => setSelectedCategory(isSelected ? "all" : category.id)}
-                    className={`cursor-pointer transition-all duration-200 hover:shadow-md hover:-translate-y-0.5 border ${
-                      isSelected
-                        ? "ring-2 ring-primary border-primary shadow-sm bg-primary/5"
-                        : "hover:border-slate-300 dark:hover:border-slate-700"
-                    }`}
-                  >
-                    <CardContent className="p-5">
-                      <div className="flex items-start justify-between gap-3 mb-3">
-                        <div className="flex items-center space-x-3 min-w-0">
-                          <div className={`p-2.5 rounded-xl ${category.color} text-white shadow-sm shrink-0`}>
-                            <IconComponent className="h-5 w-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <h3 className="font-semibold text-sm sm:text-base text-foreground truncate" title={category.name}>
-                              {category.name}
-                            </h3>
-                            <p className="text-xs text-muted-foreground">
-                              {category.totalServices} {category.totalServices === 1 ? "service" : "services"}
-                            </p>
-                          </div>
-                        </div>
-                        <Badge
-                          variant={category.activeServices > 0 ? "outline" : "secondary"}
-                          className="text-xs shrink-0 font-normal"
-                        >
-                          {category.activeServices} active
-                        </Badge>
-                      </div>
-
-                      <div className="pt-3 border-t space-y-1">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="text-muted-foreground">Avg Price</span>
-                          <span className="font-bold text-foreground text-sm">
-                            {formatCurrency(category.avgPrice)}
-                          </span>
-                        </div>
-                        {category.minPrice !== category.maxPrice && (
-                          <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-                            <span>Price Range</span>
-                            <span>
-                              {formatCurrency(category.minPrice)} - {formatCurrency(category.maxPrice)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                )
-              })}
+            <div className="h-9 w-9 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <TrendingUp className="h-4 w-4" />
             </div>
-          )}
-        </section>
+          </CardContent>
+        </Card>
 
-        {/* Services List */}
-        <section id="services-list" className="space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-center space-x-2">
-              <Users className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-              <h2 className="text-xl font-semibold text-foreground">
-                All Services {selectedCategory !== "all" && <span className="text-muted-foreground text-sm font-normal">({selectedCategory})</span>}
-              </h2>
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Average Price</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{formatCurrency(stats.avgPrice)}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Per service</p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-64">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+            <div className="h-9 w-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="h-4 w-4" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Catalog Status</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{refreshing ? "Updating" : "Live"}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Real-time sync</p>
+            </div>
+            <div className="h-9 w-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Activity className="h-4 w-4" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Category Filter Strip + Services Table Card */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <CardContent className="p-4 sm:p-5 space-y-4">
+          {/* Search & Category Select */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+              <div className="relative flex-1 max-w-md">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
                 <Input
-                  placeholder="Search services..."
+                  placeholder="Search services by name, code, or description..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
+                  className="pl-9 h-9"
                 />
               </div>
               <Select value={selectedCategory} onValueChange={setSelectedCategory}>
-                <SelectTrigger className="w-full sm:w-52">
+                <SelectTrigger className="w-full sm:w-52 h-9">
                   <SelectValue placeholder="Filter by category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -715,175 +629,239 @@ export default function ServicesPage() {
                 </SelectContent>
               </Select>
             </div>
+            <span className="text-xs text-muted-foreground shrink-0">
+              {filteredServices.length} {filteredServices.length === 1 ? "service" : "services"}
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredServices.map((service) => {
+          {/* Horizontal Category Pills */}
+          {dynamicCategories.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+              <Button
+                variant={selectedCategory === "all" ? "default" : "outline"}
+                size="sm"
+                className="h-7 px-3 text-xs rounded-full shrink-0"
+                onClick={() => setSelectedCategory("all")}
+              >
+                All ({services.length})
+              </Button>
+              {dynamicCategories.map((category) => {
+                const isSelected = selectedCategory.trim().toLowerCase() === category.id.trim().toLowerCase()
+                return (
+                  <Button
+                    key={category.id}
+                    variant={isSelected ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 px-3 text-xs rounded-full shrink-0"
+                    onClick={() => setSelectedCategory(isSelected ? "all" : category.id)}
+                    title={`Avg: ${formatCurrency(category.avgPrice)}`}
+                  >
+                    {category.name} ({category.totalServices})
+                  </Button>
+                )
+              })}
+            </div>
+          )}
+
+          {/* Services List */}
+          {filteredServices.length > 0 ? (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block rounded-lg border overflow-hidden bg-white">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 border-b text-xs text-muted-foreground">
+                    <tr>
+                      <th className="text-left font-medium px-4 py-2.5">Service</th>
+                      <th className="text-left font-medium px-4 py-2.5">Category &amp; Code</th>
+                      <th className="text-left font-medium px-4 py-2.5">Duration</th>
+                      <th className="text-left font-medium px-4 py-2.5">Status</th>
+                      <th className="text-right font-medium px-4 py-2.5">Price</th>
+                      <th className="text-right font-medium px-4 py-2.5">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredServices.map((service) => {
+                      const smart = getSmartIcon(service.name)
+                      const SmartIcon = smart.icon
+                      return (
+                        <tr key={service.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-4 py-3 max-w-[300px]">
+                            <div className="flex items-center gap-3">
+                              {service.image_url ? (
+                                <div className="h-9 w-9 overflow-hidden rounded-lg bg-gray-100 shrink-0">
+                                  <img src={service.image_url} alt={service.name} className="h-full w-full object-cover" />
+                                </div>
+                              ) : (
+                                <div className={`h-9 w-9 rounded-lg ${smart.color} flex items-center justify-center shrink-0`}>
+                                  <SmartIcon className="h-4 w-4 text-white" />
+                                </div>
+                              )}
+                              <div className="min-w-0">
+                                <div className="font-medium text-foreground truncate">{service.name}</div>
+                                {service.description && (
+                                  <div className="text-xs text-muted-foreground truncate" title={service.description}>
+                                    {service.description}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant="secondary" className="text-xs font-normal">
+                              {service.category || "General"}
+                            </Badge>
+                            {service.code && (
+                              <div className="text-[11px] text-muted-foreground font-mono mt-0.5">{service.code}</div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3.5 w-3.5" />
+                              {service.duration_minutes} min
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Badge variant={service.is_active ? "default" : "secondary"} className="text-xs">
+                              {service.is_active ? "Active" : "Inactive"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-right font-semibold text-emerald-600 tabular-nums whitespace-nowrap">
+                            {formatCurrency(service.price)}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                                onClick={() => handleEditService(service)}
+                                title="Edit service"
+                              >
+                                <Edit className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => handleDeleteService(service.id)}
+                                title="Delete service"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Compact List */}
+              <div className="md:hidden divide-y rounded-lg border bg-white">
+                {filteredServices.map((service) => (
+                  <div key={service.id} className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="font-medium text-sm truncate">{service.name}</div>
+                      <div className="text-xs text-muted-foreground truncate">
+                        {service.category || "General"} • {service.duration_minutes} min
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-semibold text-sm text-emerald-600 tabular-nums">
+                        {formatCurrency(service.price)}
+                      </span>
+                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => handleEditService(service)}>
+                        <Edit className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                        onClick={() => handleDeleteService(service.id)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-10 border rounded-lg">
+              <p className="text-sm text-muted-foreground">No services found matching your criteria.</p>
+              <Button size="sm" className="mt-3 gap-1.5" onClick={() => setIsAddDialogOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add Your First Service
+              </Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Service Analytics */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 pb-4">
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardHeader className="px-5 py-3.5 border-b">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-muted-foreground" />
+              Services by Category
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-5 space-y-3">
+            {categories.map((category) => {
+              const categoryServices = services.filter((s) => s.category === category)
+              const percentage = services.length > 0 ? (categoryServices.length / services.length) * 100 : 0
+
               return (
-                <Card key={service.id} className="hover:shadow-lg transition-all duration-200 hover:scale-105">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center space-x-3">
-                        {service.image_url ? (
-                          <div className="h-10 w-10 overflow-hidden rounded-lg bg-gray-100 flex-shrink-0">
-                            <img src={service.image_url} alt={service.name} className="h-full w-full object-cover" />
-                          </div>
-                        ) : (
-                          <div className={`p-2 rounded-lg ${getSmartIcon(service.name).color}`}>
-                            {(() => {
-                              const SmartIcon = getSmartIcon(service.name).icon;
-                              return <SmartIcon className="h-5 w-5 text-white" />;
-                            })()}
-                          </div>
-                        )}
-                        <div>
-                          <CardTitle className="text-lg font-semibold">{service.name}</CardTitle>
-                          <Badge variant={service.is_active ? "default" : "secondary"}>
-                            {service.is_active ? "Active" : "Inactive"}
-                          </Badge>
-                        </div>
-                      </div>
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="sm">
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => handleEditService(service)}>
-                            <Edit className="h-4 w-4 mr-2" />
-                            Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => handleToggleStatus(service.id, service.is_active)}>
-                            <Switch className="h-4 w-4 mr-2" />
-                            {service.is_active ? "Deactivate" : "Activate"}
-                          </DropdownMenuItem>
-                          <DropdownMenuItem className="text-red-600" onClick={() => handleDeleteService(service.id)}>
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-gray-600 mb-4">{service.description}</p>
-
-                    <div className="space-y-3">
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">Price</span>
-                        <span className="text-lg font-bold text-green-600">{formatCurrency(service.price)}</span>
-                      </div>
-
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">Duration</span>
-                        <span className="text-sm font-medium flex items-center">
-                          <Clock className="h-4 w-4 mr-1" />
-                          {service.duration_minutes} min
-                        </span>
-                      </div>
-
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">Code</span>
-                        <span className="text-sm font-medium">{service.code || "N/A"}</span>
-                      </div>
-
-                      <div className="flex justify-between items-center">
-                        <span className="text-sm text-gray-600">Category</span>
-                        <span className="text-sm font-medium">{service.category}</span>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                <div key={category} className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium">{category}</span>
+                    <span className="text-muted-foreground tabular-nums">{categoryServices.length} services</span>
+                  </div>
+                  <div className="w-full bg-slate-100 rounded-full h-1.5">
+                    <div
+                      className="bg-slate-800 h-1.5 rounded-full transition-all duration-300"
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
+                </div>
               )
             })}
-          </div>
+          </CardContent>
+        </Card>
 
-          {filteredServices.length === 0 && (
-            <Card>
-              <CardContent className="p-12 text-center">
-                <p className="text-gray-500">No services found matching your criteria.</p>
-                <Button className="mt-4" onClick={() => setIsAddDialogOpen(true)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Your First Service
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-        </section>
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardHeader className="px-5 py-3.5 border-b">
+            <CardTitle className="text-base font-semibold">Price Distribution</CardTitle>
+          </CardHeader>
+          <CardContent className="p-5 space-y-3">
+            {[
+              { range: "Under ₹500", min: 0, max: 500 },
+              { range: "₹500 - ₹1000", min: 500, max: 1000 },
+              { range: "₹1000 - ₹2000", min: 1000, max: 2000 },
+              { range: "Above ₹2000", min: 2000, max: Number.POSITIVE_INFINITY },
+            ].map((priceRange) => {
+              const rangeServices = services.filter((s) => s.price >= priceRange.min && s.price < priceRange.max)
+              const percentage = services.length > 0 ? (rangeServices.length / services.length) * 100 : 0
 
-        {/* Service Analytics */}
-        <section id="analytics" className="space-y-6 pb-8">
-          <div className="flex items-center space-x-2">
-            <BarChart3 className="h-6 w-6 text-orange-600" />
-            <h2 className="text-xl font-semibold text-gray-900">Service Analytics</h2>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Services by Category</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {categories.map((category) => {
-                    const categoryServices = services.filter((s) => s.category === category)
-                    const percentage = services.length > 0 ? (categoryServices.length / services.length) * 100 : 0
-
-                    return (
-                      <div key={category} className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="font-medium">{category}</span>
-                          <span className="text-gray-600">{categoryServices.length} services</span>
-                        </div>
-                        <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div
-                            className="bg-slate-800 h-2 rounded-full transition-all duration-300"
-                            style={{ width: `${percentage}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                    )
-                  })}
+              return (
+                <div key={priceRange.range} className="space-y-1.5">
+                  <div className="flex justify-between text-xs">
+                    <span className="font-medium">{priceRange.range}</span>
+                    <span className="text-muted-foreground tabular-nums">{rangeServices.length} services</span>
+                  </div>
+                  <div className="w-full bg-slate-100 rounded-full h-1.5">
+                    <div
+                      className="bg-slate-800 h-1.5 rounded-full transition-all duration-300"
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
                 </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Price Distribution</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {[
-                    { range: "Under ₹500", min: 0, max: 500 },
-                    { range: "₹500 - ₹1000", min: 500, max: 1000 },
-                    { range: "₹1000 - ₹2000", min: 1000, max: 2000 },
-                    { range: "Above ₹2000", min: 2000, max: Number.POSITIVE_INFINITY },
-                  ].map((priceRange) => {
-                    const rangeServices = services.filter((s) => s.price >= priceRange.min && s.price < priceRange.max)
-                    const percentage = services.length > 0 ? (rangeServices.length / services.length) * 100 : 0
-
-                    return (
-                      <div key={priceRange.range} className="space-y-2">
-                        <div className="flex justify-between text-sm">
-                          <span className="font-medium">{priceRange.range}</span>
-                          <span className="text-gray-600">{rangeServices.length} services</span>
-                        </div>
-                        <div className="w-full bg-gray-200 rounded-full h-2">
-                          <div
-                            className="bg-slate-800 h-2 rounded-full transition-all duration-300"
-                            style={{ width: `${percentage}%` }}
-                          ></div>
-                        </div>
-                      </div>
-                    )
-                  })}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </section>
+              )
+            })}
+          </CardContent>
+        </Card>
       </div>
     </div>
   )
