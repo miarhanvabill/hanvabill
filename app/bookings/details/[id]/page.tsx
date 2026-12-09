@@ -393,272 +393,302 @@ export default function BookingDetailsPage() {
   }
 
 
+  const isPaid =
+    booking.invoice_status === "paid" ||
+    booking.invoice_status === "completed" ||
+    booking.status === "completed"
+
+  const formatTime12h = (timeStr?: string | null) => {
+    if (!timeStr) return ""
+    const [hStr, mStr = "00"] = String(timeStr).split(":")
+    const h = Number(hStr)
+    if (Number.isNaN(h)) return String(timeStr).slice(0, 5)
+    const ampm = h >= 12 ? "pm" : "am"
+    const h12 = h % 12 || 12
+    return `${h12}:${mStr.slice(0, 2)} ${ampm}`
+  }
+
   return (
-    <div className="flex-1 flex flex-col min-h-screen">
-      <div className="bg-white border-b px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Booking {booking.booking_number}</h1>
-            <p className="text-gray-600">Complete booking details and service information</p>
+    <div className="max-w-7xl mx-auto space-y-5">
+      {/* Header */}
+      <div className="bg-white border rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <Button variant="outline" size="sm" onClick={() => router.back()} className="shrink-0 gap-1.5">
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </Button>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-gray-900 truncate">
+                Booking {booking.booking_number}
+              </h1>
+              <Badge className={`${getStatusColor(booking.status)} capitalize text-xs`}>
+                {booking.status.replace("-", " ")}
+              </Badge>
+              {isPaid && (
+                <Badge className="bg-emerald-50 text-emerald-700 border-emerald-200 text-xs">
+                  Paid
+                </Badge>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Created {new Date(booking.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+            </p>
           </div>
-          <div className="flex items-center space-x-2">
-            <Button variant="outline" onClick={() => router.back()}>
-              <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Button variant="outline" size="sm" onClick={() => setShowInvoiceModal(true)} className="gap-1.5">
+            <FileText className="h-4 w-4" />
+            View Invoice
+          </Button>
+          <Link href={`/bookings/details/${booking.id}/edit`}>
+            <Button size="sm" className="gap-1.5">
+              <Edit className="h-4 w-4" />
+              Edit Booking
             </Button>
-            <Link href={`/bookings/details/${booking.id}/edit`}>
-              <Button>
-                <Edit className="h-4 w-4 mr-2" />
-                Edit Booking
-              </Button>
-            </Link>
-          </div>
+          </Link>
         </div>
       </div>
 
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span>Booking Status</span>
+      {/* Main Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        {/* Left 2 Columns */}
+        <div className="lg:col-span-2 space-y-5">
+          {/* Service & Schedule Card */}
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b flex flex-row items-center justify-between">
+              <CardTitle className="text-base font-semibold flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-muted-foreground" />
+                Appointment &amp; Service Details
+              </CardTitle>
+              <span className="text-xs font-medium text-muted-foreground">
+                {new Date(booking.booking_date).toLocaleDateString("en-IN", {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                })}{" "}
+                • {formatTime12h(booking.booking_time)}
+              </span>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Service</p>
+                  <h3 className="text-lg font-semibold text-gray-900 mt-0.5">{booking.service_name}</h3>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Amount</p>
+                  <p className="text-lg font-bold tabular-nums text-gray-900 mt-0.5">
+                    {formatCurrency(booking.total_amount)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t text-sm">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Calendar className="h-4 w-4 shrink-0" />
+                  <span>{new Date(booking.booking_date).toLocaleDateString("en-IN")}</span>
+                </div>
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Clock className="h-4 w-4 shrink-0" />
+                  <span>{formatTime12h(booking.booking_time)}</span>
+                </div>
+                <div className="flex items-center gap-2 text-muted-foreground">
                   {getStatusIcon(booking.status)}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex items-center justify-center gap-2">
-                  <Badge className={`${getStatusColor(booking.status)} capitalize text-sm px-3 py-1`}>
-                    {booking.status.replace("-", " ")}
-                  </Badge>
-                  {(booking.invoice_status === "paid" || booking.invoice_status === "completed" || booking.status === "completed") && (
-                    <Badge className="bg-emerald-100 text-emerald-800 text-sm px-3 py-1">
-                      Paid
-                    </Badge>
-                  )}
+                  <span className="capitalize">{booking.status.replace("-", " ")}</span>
                 </div>
-                <div className="space-y-3 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Booking ID:</span>
-                    <span className="font-medium">{booking.booking_number}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Created:</span>
-                    <span className="font-medium">{new Date(booking.created_at).toLocaleDateString()}</span>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Calendar className="h-5 w-5 mr-2" />
-                  Service Details
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <h3 className="font-semibold text-lg">{booking.service_name}</h3>
-                </div>
-                <div className="space-y-2 text-sm">
-                  <div className="flex items-center space-x-2">
-                    <Calendar className="h-4 w-4 text-gray-400" />
-                    <span>{new Date(booking.booking_date).toLocaleDateString()}</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <Clock className="h-4 w-4 text-gray-400" />
-                    <span>{booking.booking_time}</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <IndianRupee className="h-4 w-4 text-gray-400" />
-                    <span>{formatCurrency(servicePrice)}</span>
+              {booking.notes && (
+                <div className="pt-3 border-t">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-1.5">
+                    Special Notes
+                  </p>
+                  <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
+                    {booking.notes}
                   </div>
                 </div>
-                {booking.notes && (
-                  <div className="pt-4 border-t">
-                    <h4 className="font-medium mb-2">Special Notes</h4>
-                    <p className="text-sm text-gray-600">{booking.notes}</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+              )}
+            </CardContent>
+          </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <CreditCard className="h-5 w-5 mr-2" />
-                  Payment Summary
+          {/* Customer & Assigned Staff */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <Card className="py-0 gap-0 shadow-sm">
+              <CardHeader className="px-5 py-3.5 border-b flex flex-row items-center justify-between">
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <User className="h-4 w-4 text-muted-foreground" />
+                  Customer
                 </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span>Service Price:</span>
-                    <span>{formatCurrency(servicePrice)}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Tax ({taxRate}%):</span>
-                    <span>{formatCurrency(tax)}</span>
-                  </div>
-                  <div className="border-t pt-2 flex justify-between font-semibold">
-                    <span>Total Amount:</span>
-                    <span>{formatCurrency(booking.total_amount)}</span>
-                  </div>
-                </div>
-                <div className="pt-4 border-t">
-                  {booking.status === "pending" ? (
-                    <Button className="w-full" onClick={handleCheckout}>
-                      <CreditCard className="h-4 w-4 mr-2" />
-                      Proceed to Checkout
-                    </Button>
-                  ) : booking.status === "confirmed" ? (
-                    <Button className="w-full bg-transparent" variant="outline" disabled>
-                      Payment Completed
-                    </Button>
-                  ) : (
-                    <Button className="w-full bg-transparent" variant="outline" disabled>
-                      {booking.status === "completed" ? "Service Completed" : "Booking Cancelled"}
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <User className="h-5 w-5 mr-2" />
-                  Customer Information
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
                 {customer && (
-                  <div className="flex items-start space-x-4">
-                    <Avatar className="h-16 w-16">
-                      <AvatarImage src={customer.avatar || "/placeholder.svg"} alt={customer.full_name} />
-                      <AvatarFallback>
+                  <Link href={`/customers/${customer.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                    View Profile →
+                  </Link>
+                )}
+              </CardHeader>
+              <CardContent className="p-5">
+                {customer ? (
+                  <div className="flex items-center gap-3.5">
+                    <Avatar className="h-12 w-12 shrink-0 border">
+                      {customer.avatar && <AvatarImage src={customer.avatar} alt={customer.full_name} />}
+                      <AvatarFallback className="bg-slate-100 text-slate-700 font-semibold">
                         {customer.full_name
                           .split(" ")
                           .map((n) => n[0])
-                          .join("")}
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="flex-1">
-                      <Link href={`/customers/${customer.id}`}>
-                        <h3 className="font-semibold text-lg hover:text-blue-600 transition-colors cursor-pointer">
-                          {customer.full_name}
-                        </h3>
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/customers/${customer.id}`} className="font-semibold text-sm text-gray-900 hover:underline block truncate">
+                        {customer.full_name}
                       </Link>
-                      <div className="space-y-2 mt-2 text-sm">
-                        {customer.email && (
-                          <div className="flex items-center space-x-2">
-                            <Mail className="h-4 w-4 text-gray-400" />
-                            <span>{customer.email}</span>
-                          </div>
-                        )}
-                        <div className="flex items-center space-x-2">
-                          <Phone className="h-4 w-4 text-gray-400" />
-                          <span>{customer.phone_number}</span>
+                      <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                        <Phone className="h-3 w-3 shrink-0" />
+                        <span>{customer.phone_number}</span>
+                      </div>
+                      {customer.email && (
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5 truncate">
+                          <Mail className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{customer.email}</span>
                         </div>
-                      </div>
-                      <div className="mt-4">
-                        <Link href={`/customers/${customer.id}`}>
-                          <Button variant="outline" size="sm">
-                            View Profile
-                          </Button>
-                        </Link>
-                      </div>
+                      )}
                     </div>
                   </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">No customer information</p>
                 )}
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <User className="h-5 w-5 mr-2" />
+            <Card className="py-0 gap-0 shadow-sm">
+              <CardHeader className="px-5 py-3.5 border-b flex flex-row items-center justify-between">
+                <CardTitle className="text-base font-semibold flex items-center gap-2">
+                  <User className="h-4 w-4 text-muted-foreground" />
                   Assigned Staff
                 </CardTitle>
+                {staff && (
+                  <Link href={`/staff/${staff.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">
+                    View Profile →
+                  </Link>
+                )}
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-5">
                 {staff ? (
-                  <div className="flex items-start space-x-4">
-                    <Avatar className="h-16 w-16">
-                      <AvatarImage src={staff.avatar || "/placeholder.svg"} alt={staff.name} />
-                      <AvatarFallback>
+                  <div className="flex items-center gap-3.5">
+                    <Avatar className="h-12 w-12 shrink-0 border">
+                      {staff.avatar && <AvatarImage src={staff.avatar} alt={staff.name} />}
+                      <AvatarFallback className="bg-slate-100 text-slate-700 font-semibold">
                         {staff.name
                           .split(" ")
                           .map((n) => n[0])
-                          .join("")}
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()}
                       </AvatarFallback>
                     </Avatar>
-                    <div className="flex-1">
-                      <Link href={`/staff/${staff.id}`}>
-                        <h3 className="font-semibold text-lg hover:text-blue-600 transition-colors cursor-pointer">
-                          {staff.name}
-                        </h3>
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/staff/${staff.id}`} className="font-semibold text-sm text-gray-900 hover:underline block truncate">
+                        {staff.name}
                       </Link>
-                      {staff.specialization && <p className="text-sm text-gray-600">{staff.specialization}</p>}
-                      <div className="mt-4">
-                        <Link href={`/staff/${staff.id}`}>
-                          <Button variant="outline" size="sm">
-                            View Profile
-                          </Button>
-                        </Link>
-                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5 capitalize">
+                        {staff.specialization || "Salon Staff"}
+                      </p>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-gray-500">No staff assigned</p>
+                  <p className="text-sm text-muted-foreground">No staff assigned</p>
                 )}
               </CardContent>
             </Card>
           </div>
+        </div>
 
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex flex-wrap gap-4">
-                <Button variant="outline" onClick={handleSendMessage}>
-                  <MessageSquare className="h-4 w-4 mr-2" />
-                  Send Message
-                </Button>
-                <Button variant="outline" onClick={handleCallCustomer}>
-                  <Phone className="h-4 w-4 mr-2" />
-                  Call Customer
-                </Button>
-                <Button variant="outline" onClick={handleReschedule}>
-                  <Calendar className="h-4 w-4 mr-2" />
-                  Reschedule
-                </Button>
-                <Button variant="outline" onClick={handleGenerateInvoice}>
-                  <FileText className="h-4 w-4 mr-2" />
-                  Download PDF Invoice
-                </Button>
-                <Button variant="outline" onClick={() => setShowInvoiceModal(true)}>
-                  <Download className="h-4 w-4 mr-2" />
-                  View Invoice
-                </Button>
-                {booking.status === "confirmed" && (
-                  <Button onClick={() => handleStatusUpdate("completed")} disabled={updating}>
+        {/* Right Column: Payment Summary & Quick Actions */}
+        <div className="space-y-5">
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b">
+              <CardTitle className="text-base font-semibold flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-muted-foreground" />
+                Payment Summary
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4">
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Service Price</span>
+                  <span className="tabular-nums text-foreground">{formatCurrency(servicePrice)}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Tax ({taxRate}%)</span>
+                  <span className="tabular-nums text-foreground">{formatCurrency(tax)}</span>
+                </div>
+                <div className="border-t pt-2.5 flex justify-between font-bold text-base">
+                  <span>Total Amount</span>
+                  <span className="tabular-nums">{formatCurrency(booking.total_amount)}</span>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t space-y-2">
+                {booking.status === "pending" ? (
+                  <Button className="w-full" onClick={handleCheckout}>
+                    <CreditCard className="h-4 w-4 mr-2" />
+                    Proceed to Checkout
+                  </Button>
+                ) : booking.status === "confirmed" ? (
+                  <Button className="w-full" onClick={() => handleStatusUpdate("completed")} disabled={updating}>
                     <CheckCircle className="h-4 w-4 mr-2" />
                     Mark as Completed
                   </Button>
-                )}
-                {booking.status !== "cancelled" && (
-                  <Button variant="destructive" onClick={() => handleStatusUpdate("cancelled")} disabled={updating}>
-                    <XCircle className="h-4 w-4 mr-2" />
-                    Cancel Booking
-                  </Button>
+                ) : (
+                  <div className="w-full rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold py-2 px-3 text-center">
+                    {booking.status === "completed" ? "✓ Service Completed & Paid" : "Booking Cancelled"}
+                  </div>
                 )}
               </div>
             </CardContent>
           </Card>
+
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b">
+              <CardTitle className="text-base font-semibold">Actions</CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 grid grid-cols-2 gap-2">
+              <Button variant="outline" size="sm" onClick={handleSendMessage} className="justify-start gap-2 text-xs">
+                <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+                Message
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleCallCustomer} className="justify-start gap-2 text-xs">
+                <Phone className="h-3.5 w-3.5 shrink-0" />
+                Call
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleReschedule} className="justify-start gap-2 text-xs">
+                <Calendar className="h-3.5 w-3.5 shrink-0" />
+                Reschedule
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleGenerateInvoice} className="justify-start gap-2 text-xs">
+                <Download className="h-3.5 w-3.5 shrink-0" />
+                Download PDF
+              </Button>
+              {booking.status !== "cancelled" && (
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => handleStatusUpdate("cancelled")}
+                  disabled={updating}
+                  className="col-span-2 justify-center gap-2 text-xs mt-1"
+                >
+                  <XCircle className="h-3.5 w-3.5 shrink-0" />
+                  Cancel Booking
+                </Button>
+              )}
+            </CardContent>
+          </Card>
         </div>
-      </main>
+      </div>
       <Dialog open={showInvoiceModal} onOpenChange={setShowInvoiceModal}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6 md:p-8 print:w-full print:max-w-none print:m-0 print:p-0 print:border-none print:shadow-none bg-slate-50">
           <div className="flex justify-end mb-4 print:hidden gap-2">
