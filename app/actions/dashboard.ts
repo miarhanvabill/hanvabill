@@ -152,40 +152,149 @@ export async function getDashboardStats() {
         (Number(lastMonthFallbackRevenue[0]?.revenue) || 0)
       const growth = lastMonthRev > 0 ? ((currentMonthRev - lastMonthRev) / lastMonthRev) * 100 : 0
 
-      // Recent bookings
+      // Recent bookings (aggregated per booking so multi-service bookings do not duplicate)
       const recentBookings = await sql`
-        SELECT 
+        SELECT
           b.id,
-          b.total_amount as amount,
-          b.booking_time as time,
-          c.full_name as customer_name,
-          COALESCE(s.name, 'General Service') as service_name
+          b.total_amount AS amount,
+          b.booking_time AS time,
+          b.status,
+          c.full_name AS customer_name,
+          st.name AS staff_name,
+          COALESCE(inv.payment_method, b.payment_method) AS payment_method,
+          inv.status AS invoice_status,
+          COALESCE(NULLIF(STRING_AGG(DISTINCT s.name, ' , '), ''), 'General Service') AS service_name
         FROM bookings b
         LEFT JOIN customers c ON b.customer_id = c.id
+        LEFT JOIN staff st ON b.staff_id = st.id AND st.tenant_id = ${tenantId}
         LEFT JOIN booking_services bs ON b.id = bs.booking_id
         LEFT JOIN services s ON bs.service_id = s.id
+        LEFT JOIN LATERAL (
+          SELECT i.status, i.payment_method
+          FROM invoices i
+          WHERE i.booking_id = b.id AND i.tenant_id = ${tenantId}
+          ORDER BY i.id DESC
+          LIMIT 1
+        ) inv ON TRUE
         WHERE ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '7 days'
-        AND b.tenant_id = ${tenantId}
+          AND b.tenant_id = ${tenantId}
+        GROUP BY b.id, b.total_amount, b.booking_time, b.status, c.full_name, st.name, inv.payment_method, b.payment_method, inv.status, b.created_at
         ORDER BY b.created_at DESC
-        LIMIT 5
+        LIMIT 6
       `.catch(() => [])
 
-      // Top services
+      // Top services (last 30 days)
       const topServices = await sql`
-        SELECT 
+        SELECT
           s.name,
-          COUNT(bs.id) as bookings,
-          COALESCE(SUM(bs.price * bs.quantity), 0) as revenue
+          COUNT(bs.id) AS bookings,
+          COALESCE(SUM(bs.price * bs.quantity), 0) AS revenue
         FROM services s
         LEFT JOIN booking_services bs ON s.id = bs.service_id
         LEFT JOIN bookings b ON bs.booking_id = b.id
         WHERE ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - INTERVAL '30 days'
-        AND b.status IN ('completed', 'confirmed')
-        AND b.tenant_id = ${tenantId}
+          AND b.status IN ('completed', 'confirmed')
+          AND b.tenant_id = ${tenantId}
         GROUP BY s.id, s.name
         ORDER BY revenue DESC
         LIMIT 5
       `.catch(() => [])
+
+      // 7-day revenue & bookings trend (IST)
+      const sevenDaysAgo = getISTDateParts(-6).iso
+      const [dailyInvoiceRows, dailyBookingCountRows, todayPaymentRows, topStaffRows] = await Promise.all([
+        sql`
+          SELECT
+            COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date)::text AS day,
+            COALESCE(SUM(i.amount), 0) AS revenue
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+            AND (b.id IS NULL OR b.status = 'completed')
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${sevenDaysAgo}::date
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${today}::date
+          GROUP BY 1
+        `.catch(() => []),
+
+        sql`
+          SELECT
+            COALESCE(b.booking_date::date, ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date)::text AS day,
+            COUNT(*) AS bookings
+          FROM bookings b
+          WHERE b.tenant_id = ${tenantId}
+            AND (b.status IS NULL OR b.status != 'cancelled')
+            AND COALESCE(b.booking_date::date, ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) >= ${sevenDaysAgo}::date
+            AND COALESCE(b.booking_date::date, ((b.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) <= ${today}::date
+          GROUP BY 1
+        `.catch(() => []),
+
+        sql`
+          SELECT
+            LOWER(COALESCE(NULLIF(TRIM(i.payment_method), ''), 'other')) AS method,
+            COALESCE(SUM(i.amount), 0) AS amount
+          FROM invoices i
+          LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
+          WHERE i.tenant_id = ${tenantId}
+            AND LOWER(COALESCE(i.status, '')) IN ('paid', 'completed')
+            AND (b.id IS NULL OR b.status = 'completed')
+            AND COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date) = ${today}::date
+          GROUP BY 1
+          ORDER BY amount DESC
+        `.catch(() => []),
+
+        sql`
+          SELECT
+            st.id,
+            st.name,
+            COUNT(DISTINCT b.id) AS bookings,
+            COALESCE(SUM(b.total_amount), 0) AS revenue
+          FROM bookings b
+          JOIN staff st ON b.staff_id = st.id AND st.tenant_id = ${tenantId}
+          WHERE b.tenant_id = ${tenantId}
+            AND b.booking_date = ${today}
+            AND LOWER(COALESCE(b.status, '')) IN ('completed', 'confirmed')
+          GROUP BY st.id, st.name
+          ORDER BY revenue DESC, bookings DESC
+          LIMIT 4
+        `.catch(() => []),
+      ])
+
+      const revByDay = new Map<string, number>()
+      for (const r of dailyInvoiceRows as any[]) {
+        revByDay.set(String(r.day).slice(0, 10), Number(r.revenue) || 0)
+      }
+      const bookingsByDay = new Map<string, number>()
+      for (const r of dailyBookingCountRows as any[]) {
+        bookingsByDay.set(String(r.day).slice(0, 10), Number(r.bookings) || 0)
+      }
+      const dailyTrend = Array.from({ length: 7 }, (_, i) => {
+        const d = getISTDateParts(i - 6)
+        return {
+          date: d.iso,
+          label: new Date(Date.UTC(d.year, d.month - 1, d.day)).toLocaleDateString("en-IN", {
+            weekday: "short",
+            timeZone: "UTC",
+          }),
+          revenue: revByDay.get(d.iso) || 0,
+          bookings: bookingsByDay.get(d.iso) || 0,
+          isToday: d.iso === today,
+        }
+      })
+
+      const paymentSplit = (todayPaymentRows as any[])
+        .map((r) => ({
+          method: String(r.method || "other").toUpperCase(),
+          amount: Number(r.amount) || 0,
+        }))
+        .filter((r) => r.amount > 0)
+
+      const topStaffToday = (topStaffRows as any[]).map((r) => ({
+        id: Number(r.id),
+        name: String(r.name),
+        bookings: Number(r.bookings) || 0,
+        revenue: Number(r.revenue) || 0,
+      }))
 
       return {
         today: {
@@ -200,74 +309,31 @@ export async function getDashboardStats() {
           customers: Number(monthCustomers[0]?.count) || 0,
           growth: Math.round(growth * 100) / 100,
         },
-        recentBookings: recentBookings.map((booking) => ({
+        recentBookings: recentBookings.map((booking: any) => ({
           ...booking,
           amount: Number(booking.amount) || 0,
           time: booking.time || "00:00",
         })),
-        topServices: topServices.map((service) => ({
+        topServices: topServices.map((service: any) => ({
           ...service,
           bookings: Number(service.bookings) || 0,
           revenue: Number(service.revenue) || 0,
         })),
+        dailyTrend,
+        paymentSplit,
+        topStaffToday,
       }
     } catch (error) {
       console.error("Error fetching dashboard stats:", error)
 
-      // Return fallback data when database is unavailable
       return {
-        today: {
-          revenue: 5500,
-          bookings: 8,
-          customers: 3,
-          services: 12,
-        },
-        thisMonth: {
-          revenue: 125000,
-          bookings: 156,
-          customers: 45,
-          growth: 12.5,
-        },
-        recentBookings: [
-          {
-            id: 1,
-            customer_name: "Priya Sharma",
-            service_name: "Hair Cut & Style",
-            amount: 800,
-            time: "14:30",
-          },
-          {
-            id: 2,
-            customer_name: "Rahul Kumar",
-            service_name: "Beard Trim",
-            amount: 300,
-            time: "13:15",
-          },
-          {
-            id: 3,
-            customer_name: "Anita Singh",
-            service_name: "Facial Treatment",
-            amount: 1200,
-            time: "12:00",
-          },
-        ],
-        topServices: [
-          {
-            name: "Hair Cut",
-            bookings: 45,
-            revenue: 22500,
-          },
-          {
-            name: "Hair Color",
-            bookings: 28,
-            revenue: 42000,
-          },
-          {
-            name: "Facial",
-            revenue: 19200,
-            bookings: 24,
-          },
-        ],
+        today: { revenue: 0, bookings: 0, customers: 0, services: 0 },
+        thisMonth: { revenue: 0, bookings: 0, customers: 0, growth: 0 },
+        recentBookings: [],
+        topServices: [],
+        dailyTrend: [],
+        paymentSplit: [],
+        topStaffToday: [],
       }
     }
   })
