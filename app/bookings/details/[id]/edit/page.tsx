@@ -171,207 +171,199 @@ export default function EditBookingPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col min-h-screen bg-gray-50">
+    <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
-      <header className="bg-white border-b px-6 py-4">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+      <div className="bg-white border rounded-xl px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <Button variant="outline" size="sm" onClick={() => router.back()} className="shrink-0 gap-1.5">
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </Button>
           <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-gray-900 truncate">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-gray-900 truncate">
               Edit Booking {booking.booking_number}
             </h1>
-            <p className="text-sm text-gray-500 mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               Modify booking details and appointment information
             </p>
           </div>
-          <Button variant="outline" onClick={() => router.back()} className="shrink-0">
-            <ArrowLeft className="h-4 w-4 mr-2" />
-            Back
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button type="button" variant="outline" size="sm" onClick={() => router.back()}>
+            Cancel
+          </Button>
+          <Button type="submit" form="edit-booking-form" size="sm" disabled={saving} className="gap-1.5">
+            <Save className="h-4 w-4" />
+            {saving ? "Saving..." : "Save Changes"}
           </Button>
         </div>
-      </header>
+      </div>
 
-      <main className="flex-1 p-6">
-        <div className="max-w-7xl mx-auto">
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Customer and Booking Details */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-              <Card className="h-full flex flex-col shadow-sm">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center text-base font-semibold">
-                    <User className="h-4 w-4 mr-2 text-gray-500" />
-                    Customer Details
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4 flex-1">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="customer">Customer *</Label>
-                    <Select
-                      value={formData.customer_id}
-                      onValueChange={(value) => handleInputChange("customer_id", value)}
-                    >
-                      <SelectTrigger id="customer" className="w-full">
-                        <SelectValue placeholder="Select customer" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {customers.map((customer) => (
-                          <SelectItem key={customer.id} value={customer.id.toString()}>
-                            {customer.full_name} - {customer.phone_number}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
+      <form id="edit-booking-form" onSubmit={handleSubmit} className="space-y-5">
+        {/* Customer and Booking Details */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+          <Card className="py-0 gap-0 h-full flex flex-col shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b">
+              <CardTitle className="flex items-center text-base font-semibold">
+                <User className="h-4 w-4 mr-2 text-muted-foreground" />
+                Customer Details
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4 flex-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="customer">Customer *</Label>
+                <Select
+                  value={formData.customer_id}
+                  onValueChange={(value) => handleInputChange("customer_id", value)}
+                >
+                  <SelectTrigger id="customer" className="w-full">
+                    <SelectValue placeholder="Select customer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customers.map((customer) => (
+                      <SelectItem key={customer.id} value={customer.id.toString()}>
+                        {customer.full_name} - {customer.phone_number}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-                  <div className="space-y-1.5">
-                    <Label htmlFor="staff">Assigned Staff</Label>
-                    <Select
-                      value={formData.staff_id || "unassigned"}
-                      onValueChange={(value) => handleInputChange("staff_id", value === "unassigned" ? "" : value)}
-                    >
-                      <SelectTrigger id="staff" className="w-full">
-                        <SelectValue placeholder="Select staff member" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="unassigned">Unassigned (Any Staff)</SelectItem>
-                        {staff.map((member) => (
-                          <SelectItem key={member.id} value={member.id.toString()}>
-                            {member.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </CardContent>
-              </Card>
+              <div className="space-y-1.5">
+                <Label htmlFor="staff">Assigned Staff</Label>
+                <Select
+                  value={formData.staff_id || "unassigned"}
+                  onValueChange={(value) => handleInputChange("staff_id", value === "unassigned" ? "" : value)}
+                >
+                  <SelectTrigger id="staff" className="w-full">
+                    <SelectValue placeholder="Select staff member" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="unassigned">Unassigned (Any Staff)</SelectItem>
+                    {staff.map((member) => (
+                      <SelectItem key={member.id} value={member.id.toString()}>
+                        {member.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
 
-              <Card className="h-full flex flex-col shadow-sm">
-                <CardHeader className="pb-4">
-                  <CardTitle className="flex items-center text-base font-semibold">
-                    <Calendar className="h-4 w-4 mr-2 text-gray-500" />
-                    Booking Details
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4 flex-1">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <Label htmlFor="booking_date">Date *</Label>
-                      <Input
-                        id="booking_date"
-                        type="date"
-                        value={formData.booking_date}
-                        onChange={(e) => handleInputChange("booking_date", e.target.value)}
-                        required
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <Label htmlFor="booking_time">Time *</Label>
-                      <Input
-                        id="booking_time"
-                        type="time"
-                        value={formData.booking_time}
-                        onChange={(e) => handleInputChange("booking_time", e.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="status">Status</Label>
-                    <Select value={formData.status} onValueChange={(value) => handleInputChange("status", value)}>
-                      <SelectTrigger id="status" className="w-full">
-                        <SelectValue placeholder="Select status" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="confirmed">Confirmed</SelectItem>
-                        <SelectItem value="completed">Completed</SelectItem>
-                        <SelectItem value="cancelled">Cancelled</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-
-            {/* Service and Payment Details */}
-            <Card className="shadow-sm">
-              <CardHeader className="pb-4">
-                <CardTitle className="flex items-center text-base font-semibold">
-                  <Scissors className="h-4 w-4 mr-2 text-gray-500" />
-                  Service & Payment Details
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="service">Service</Label>
-                    <Select
-                      value={formData.service_id || "none"}
-                      onValueChange={(value) => {
-                        const sId = value === "none" ? "" : value
-                        handleInputChange("service_id", sId)
-                        const s = services.find((srv) => srv.id.toString() === sId)
-                        if (s) {
-                          handleInputChange("total_amount", s.price?.toString() || "0")
-                        }
-                      }}
-                    >
-                      <SelectTrigger id="service" className="w-full">
-                        <SelectValue placeholder="Select service" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="none">No specific service</SelectItem>
-                        {services.map((service) => (
-                          <SelectItem key={service.id} value={service.id.toString()}>
-                            {service.name} (₹{service.price})
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="total_amount">Total Amount (₹)</Label>
-                    <Input
-                      id="total_amount"
-                      type="number"
-                      step="0.01"
-                      value={formData.total_amount}
-                      onChange={(e) => handleInputChange("total_amount", e.target.value)}
-                      placeholder="0.00"
-                    />
-                  </div>
+          <Card className="py-0 gap-0 h-full flex flex-col shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b">
+              <CardTitle className="flex items-center text-base font-semibold">
+                <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
+                Booking Details
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-5 space-y-4 flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="booking_date">Date *</Label>
+                  <Input
+                    id="booking_date"
+                    type="date"
+                    value={formData.booking_date}
+                    onChange={(e) => handleInputChange("booking_date", e.target.value)}
+                    required
+                  />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="notes">Special Notes</Label>
-                  <Textarea
-                    id="notes"
-                    value={formData.notes}
-                    onChange={(e) => handleInputChange("notes", e.target.value)}
-                    placeholder="Add any special instructions or notes..."
-                    rows={3}
+                  <Label htmlFor="booking_time">Time *</Label>
+                  <Input
+                    id="booking_time"
+                    type="time"
+                    value={formData.booking_time}
+                    onChange={(e) => handleInputChange("booking_time", e.target.value)}
+                    required
                   />
                 </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            {/* Action Bar */}
-            <Card className="shadow-sm">
-              <CardContent className="px-6 py-4 flex items-center justify-end gap-3">
-                <Button type="button" variant="outline" onClick={() => router.back()}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  <Save className="h-4 w-4 mr-2" />
-                  {saving ? "Saving..." : "Save Changes"}
-                </Button>
-              </CardContent>
-            </Card>
-          </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="status">Status</Label>
+                <Select value={formData.status} onValueChange={(value) => handleInputChange("status", value)}>
+                  <SelectTrigger id="status" className="w-full">
+                    <SelectValue placeholder="Select status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">Pending</SelectItem>
+                    <SelectItem value="confirmed">Confirmed</SelectItem>
+                    <SelectItem value="completed">Completed</SelectItem>
+                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </CardContent>
+          </Card>
         </div>
-      </main>
+
+        {/* Service and Payment Details */}
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardHeader className="px-5 py-3.5 border-b">
+            <CardTitle className="flex items-center text-base font-semibold">
+              <Scissors className="h-4 w-4 mr-2 text-muted-foreground" />
+              Service &amp; Payment Details
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="p-5 space-y-4">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="service">Service</Label>
+                <Select
+                  value={formData.service_id || "none"}
+                  onValueChange={(value) => {
+                    const sId = value === "none" ? "" : value
+                    handleInputChange("service_id", sId)
+                    const s = services.find((srv) => srv.id.toString() === sId)
+                    if (s) {
+                      handleInputChange("total_amount", s.price?.toString() || "0")
+                    }
+                  }}
+                >
+                  <SelectTrigger id="service" className="w-full">
+                    <SelectValue placeholder="Select service" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No specific service</SelectItem>
+                    {services.map((service) => (
+                      <SelectItem key={service.id} value={service.id.toString()}>
+                        {service.name} (₹{service.price})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="total_amount">Total Amount (₹)</Label>
+                <Input
+                  id="total_amount"
+                  type="number"
+                  step="0.01"
+                  value={formData.total_amount}
+                  onChange={(e) => handleInputChange("total_amount", e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="notes">Special Notes</Label>
+              <Textarea
+                id="notes"
+                value={formData.notes}
+                onChange={(e) => handleInputChange("notes", e.target.value)}
+                placeholder="Add any special instructions or notes..."
+                rows={3}
+              />
+            </div>
+          </CardContent>
+        </Card>
+      </form>
     </div>
   )
 }
