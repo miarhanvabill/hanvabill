@@ -35,7 +35,7 @@ import {
   Leaf,
 } from "lucide-react"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -421,113 +421,162 @@ export default function ServicesPage() {
                 Add Service
               </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-md">
-              <DialogHeader>
-                <DialogTitle>{editingService ? "Edit Service" : "Add New Service"}</DialogTitle>
+            <DialogContent className="sm:max-w-lg p-0 gap-0 overflow-hidden">
+              <DialogHeader className="px-6 py-4 border-b bg-slate-50/70">
+                <div className="flex items-center gap-3">
+                  <div className="h-9 w-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                    <Scissors className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <DialogTitle className="text-base font-semibold">
+                      {editingService ? "Edit Service" : "Add New Service"}
+                    </DialogTitle>
+                    <DialogDescription className="text-xs mt-0.5">
+                      {editingService ? "Update service details, pricing & duration" : "Add a new service to your salon catalog"}
+                    </DialogDescription>
+                  </div>
+                </div>
               </DialogHeader>
-              <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="name">Service Name *</Label>
-                  <Input
-                    id="name"
-                    placeholder="Enter service name"
-                    value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="category">Category *</Label>
-                  <Select
-                    value={formData.category}
-                    onValueChange={(value) => setFormData({ ...formData, category: value })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {dynamicCategories.map((cat) => (
-                        <SelectItem key={cat.id} value={cat.id}>
-                          {cat.name} ({cat.totalServices})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+
+              <div className="p-6 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <Label htmlFor="name" className="text-xs font-semibold text-slate-700">
+                      Service Name *
+                    </Label>
+                    <Input
+                      id="name"
+                      placeholder="e.g. Haircut & Styling"
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      className="h-9"
+                    />
+                  </div>
+
                   <div className="space-y-1.5">
-                    <Label htmlFor="price">Price (₹) *</Label>
+                    <Label htmlFor="category" className="text-xs font-semibold text-slate-700">
+                      Category *
+                    </Label>
+                    <Select
+                      value={formData.category}
+                      onValueChange={(value) => setFormData({ ...formData, category: value })}
+                    >
+                      <SelectTrigger id="category" className="w-full h-9">
+                        <SelectValue placeholder="Select category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {dynamicCategories.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id}>
+                            {cat.name} ({cat.totalServices})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="code" className="text-xs font-semibold text-slate-700">
+                      Service Code
+                    </Label>
+                    <Input
+                      id="code"
+                      placeholder="Auto-generated if empty"
+                      value={formData.code}
+                      onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                      className="h-9"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="price" className="text-xs font-semibold text-slate-700">
+                      Price (₹) *
+                    </Label>
                     <Input
                       id="price"
                       type="number"
                       placeholder="0"
                       value={formData.price}
                       onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                      className="h-9"
                     />
                   </div>
+
                   <div className="space-y-1.5">
-                    <Label htmlFor="duration">Duration (min) *</Label>
+                    <Label htmlFor="duration" className="text-xs font-semibold text-slate-700">
+                      Duration (min) *
+                    </Label>
                     <Input
                       id="duration"
                       type="number"
                       placeholder="60"
                       value={formData.duration}
                       onChange={(e) => setFormData({ ...formData, duration: e.target.value })}
+                      className="h-9"
                     />
                   </div>
                 </div>
+
                 <div className="space-y-1.5">
-                  <Label htmlFor="code">Service Code</Label>
-                  <Input
-                    id="code"
-                    placeholder="Auto-generated if empty"
-                    value={formData.code}
-                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="image_url">Image URL</Label>
+                  <Label htmlFor="image_url" className="text-xs font-semibold text-slate-700">
+                    Image URL (Optional)
+                  </Label>
                   <Input
                     id="image_url"
                     placeholder="https://example.com/image.jpg"
                     value={formData.image_url}
                     onChange={(e) => setFormData({ ...formData, image_url: e.target.value })}
+                    className="h-9"
                   />
                 </div>
+
                 <div className="space-y-1.5">
-                  <Label htmlFor="description">Description</Label>
+                  <Label htmlFor="description" className="text-xs font-semibold text-slate-700">
+                    Description
+                  </Label>
                   <Textarea
                     id="description"
-                    placeholder="Service description"
+                    placeholder="Brief description of what's included in this service..."
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    rows={2}
                   />
                 </div>
-                <div className="flex items-center space-x-2">
+
+                <div className="flex items-center justify-between rounded-lg border bg-slate-50/60 px-3.5 py-2.5">
+                  <div>
+                    <Label htmlFor="active" className="text-xs font-semibold text-slate-800 cursor-pointer">
+                      Active Service
+                    </Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Available for bookings &amp; POS billing
+                    </p>
+                  </div>
                   <Switch
                     id="active"
                     checked={formData.isActive}
                     onCheckedChange={(checked) => setFormData({ ...formData, isActive: checked })}
                   />
-                  <Label htmlFor="active">Active Service</Label>
                 </div>
-                <div className="flex space-x-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setIsAddDialogOpen(false)
-                      resetForm()
-                    }}
-                    className="flex-1"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={editingService ? handleUpdateService : handleAddService}
-                    className="flex-1"
-                  >
-                    {editingService ? "Update" : "Add"} Service
-                  </Button>
-                </div>
+              </div>
+
+              <div className="px-6 py-3.5 border-t bg-slate-50/50 flex items-center justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setIsAddDialogOpen(false)
+                    resetForm()
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={editingService ? handleUpdateService : handleAddService}
+                >
+                  {editingService ? "Update Service" : "Add Service"}
+                </Button>
               </div>
             </DialogContent>
           </Dialog>
