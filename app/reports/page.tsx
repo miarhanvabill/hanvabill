@@ -4,6 +4,7 @@ import { useState } from "react"
 import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import {
   Calendar,
   Package,
@@ -15,7 +16,7 @@ import {
   BarChart3,
   PieChart,
   LineChart,
-  HelpCircle,
+  HelpCircle, Search, X, ChevronRight,
   FileText,
   CreditCard,
   ShoppingCart,
@@ -170,162 +171,166 @@ const reports = [
 
 export default function ReportsPage() {
   const [activeCategory, setActiveCategory] = useState("All Reports")
+  const [searchQuery, setSearchQuery] = useState("")
 
-  // Filter reports based on active category
-  const filteredReports =
-    activeCategory === "All Reports" ? reports : reports.filter((report) => report.category === activeCategory)
+  const filteredReports = reports.filter((report) => {
+    const matchesCategory = activeCategory === "All Reports" || report.category === activeCategory
+    const q = searchQuery.trim().toLowerCase()
+    const matchesSearch =
+      !q ||
+      report.title.toLowerCase().includes(q) ||
+      report.description.toLowerCase().includes(q) ||
+      report.category.toLowerCase().includes(q)
+    return matchesCategory && matchesSearch
+  })
 
-  // Get category counts for display
   const getCategoryCount = (categoryName: string) => {
     if (categoryName === "All Reports") return reports.length
     return reports.filter((report) => report.category === categoryName).length
   }
 
+  const quickAccessHrefs = [
+    "/reports/daily-revenue",
+    "/reports/sales",
+    "/reports/staff-performance",
+    "/reports/staff-commission",
+  ]
+  const quickAccessReports = reports.filter((r) => quickAccessHrefs.includes(r.href))
+
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Reports"
-        subtitle="View detailed reports to track progress and make informed decisions that help grow your salon."
-      />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Header Actions */}
-          <div className="flex items-center justify-between">
-            <p className="text-gray-600">
-              View detailed reports to track progress and make informed decisions that help grow your salon.
-            </p>
-            <Button variant="outline" className="gap-2 bg-transparent">
-              <HelpCircle className="w-4 h-4" />
-              Need Help?
-            </Button>
-          </div>
-
-          {/* Report Categories */}
-          <div className="flex flex-wrap gap-2">
-            {reportCategories.map((category) => (
-              <Button
-                key={category.name}
-                variant={category.name === activeCategory ? "default" : "outline"}
-                size="sm"
-                onClick={() => setActiveCategory(category.name)}
-                className={`${
-                  category.name === activeCategory ? "bg-black text-white" : "bg-white hover:bg-gray-50"
-                } transition-colors duration-200`}
-              >
-                {category.name}
-                <span className="ml-2 text-xs opacity-75">({getCategoryCount(category.name)})</span>
-              </Button>
-            ))}
-          </div>
-
-          {/* Category Description */}
-          <div className="bg-white rounded-lg border p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-lg">{activeCategory}</h3>
-                <p className="text-gray-600 text-sm mt-1">
-                  {activeCategory === "All Reports" &&
-                    "Complete overview of all available reports across all categories"}
-                  {activeCategory === "Booking" &&
-                    "Track appointment schedules, booking patterns, and service utilization"}
-                  {activeCategory === "Inventory" &&
-                    "Monitor stock levels, inventory movements, and supply chain management"}
-                  {activeCategory === "Financial Overview" &&
-                    "Comprehensive financial analysis including revenue, expenses, and profitability"}
-                  {activeCategory === "Sales Performance" &&
-                    "Analyze sales trends, product performance, and revenue optimization"}
-                  {activeCategory === "Staff Performance" &&
-                    "Evaluate staff productivity, performance metrics, and team efficiency"}
-                  {activeCategory === "Enquiry" &&
-                    "Track customer inquiries, lead generation, and conversion analytics"}
-                  {activeCategory === "Customer Engagement" &&
-                    "Understand customer behavior, loyalty, and engagement patterns"}
-                </p>
-              </div>
-              <div className="text-right">
-                <div className="text-2xl font-bold text-blue-600">{filteredReports.length}</div>
-                <div className="text-sm text-gray-500">{filteredReports.length === 1 ? "Report" : "Reports"}</div>
-              </div>
-            </div>
-          </div>
-
-          {/* Reports Grid */}
-          {filteredReports.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredReports.map((report) => (
-                <Link key={report.title} href={report.href}>
-                  <Card className="hover:shadow-lg transition-all duration-200 cursor-pointer h-full group">
-                    <CardHeader>
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-12 h-12 rounded-lg flex items-center justify-center ${report.color} group-hover:scale-110 transition-transform duration-200`}
-                        >
-                          <report.icon className="w-6 h-6" />
-                        </div>
-                        <div className="flex-1">
-                          <CardTitle className="text-lg group-hover:text-blue-600 transition-colors duration-200">
-                            {report.title}
-                          </CardTitle>
-                          <div className="text-xs text-gray-500 mt-1 px-2 py-1 bg-gray-100 rounded-full w-fit">
-                            {report.category}
-                          </div>
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <CardDescription className="text-sm leading-relaxed">{report.description}</CardDescription>
-                    </CardContent>
-                  </Card>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-12">
-              <div className="w-24 h-24 mx-auto mb-4 bg-gray-100 rounded-full flex items-center justify-center">
-                <FileText className="w-12 h-12 text-gray-400" />
-              </div>
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">No Reports Found</h3>
-              <p className="text-gray-600 mb-4">
-                There are no reports available in the "{activeCategory}" category at the moment.
-              </p>
-              <Button variant="outline" onClick={() => setActiveCategory("All Reports")}>
-                View All Reports
-              </Button>
-            </div>
-          )}
-
-          {/* Quick Stats */}
-          {activeCategory === "All Reports" && (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
-              <Card className="text-center p-4">
-                <div className="text-2xl font-bold text-blue-600">
-                  {reports.filter((r) => r.category === "Booking").length}
-                </div>
-                <div className="text-sm text-gray-600">Booking Reports</div>
-              </Card>
-              <Card className="text-center p-4">
-                <div className="text-2xl font-bold text-green-600">
-                  {reports.filter((r) => r.category === "Inventory").length}
-                </div>
-                <div className="text-sm text-gray-600">Inventory Reports</div>
-              </Card>
-              <Card className="text-center p-4">
-                <div className="text-2xl font-bold text-purple-600">
-                  {reports.filter((r) => r.category === "Financial Overview").length}
-                </div>
-                <div className="text-sm text-gray-600">Financial Reports</div>
-              </Card>
-              <Card className="text-center p-4">
-                <div className="text-2xl font-bold text-orange-600">
-                  {reports.filter((r) => r.category === "Staff Performance").length}
-                </div>
-                <div className="text-sm text-gray-600">Staff Reports</div>
-              </Card>
-            </div>
-          )}
+    <div className="max-w-7xl mx-auto space-y-5 pb-6">
+      {/* Header + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Reports</h1>
+          <p className="text-sm text-muted-foreground">
+            Track revenue, bookings, staff performance &amp; inventory across your salon
+          </p>
         </div>
-      </main>
+        <div className="flex items-center gap-2">
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+            <Input
+              placeholder="Search reports..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-8 h-9 bg-white"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+          <Link href="/support" className="shrink-0">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-white">
+              <HelpCircle className="w-4 h-4" />
+              <span className="hidden md:inline">Help</span>
+            </Button>
+          </Link>
+        </div>
+      </div>
+
+      {/* Quick Access Strip */}
+      {activeCategory === "All Reports" && !searchQuery && quickAccessReports.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {quickAccessReports.map((report) => {
+            const Icon = report.icon
+            return (
+              <Link key={report.href} href={report.href}>
+                <Card variant="neumorphic" className="cursor-pointer group">
+                  <CardContent className="p-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${report.color}`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-gray-900 truncate">{report.title}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">Quick access</p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                  </CardContent>
+                </Card>
+              </Link>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Category Filter Pills */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        {reportCategories.map((category) => (
+          <Button
+            key={category.name}
+            variant={category.name === activeCategory ? "default" : "outline"}
+            size="sm"
+            onClick={() => setActiveCategory(category.name)}
+            className="h-7 px-3 text-xs rounded-full shrink-0"
+          >
+            {category.name} ({getCategoryCount(category.name)})
+          </Button>
+        ))}
+      </div>
+
+      {/* Reports Grid */}
+      {filteredReports.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {filteredReports.map((report) => {
+            const Icon = report.icon
+            return (
+              <Link key={report.title} href={report.href}>
+                <Card className="py-0 gap-0 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-150 cursor-pointer h-full group bg-white">
+                  <CardContent className="p-4 flex items-start gap-3.5">
+                    <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${report.color}`}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-semibold text-sm text-gray-900 truncate group-hover:text-blue-600 transition-colors">
+                          {report.title}
+                        </h3>
+                        <ChevronRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
+                      </div>
+                      <span className="inline-block text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full mt-1">
+                        {report.category}
+                      </span>
+                      <p className="text-xs text-muted-foreground mt-1.5 line-clamp-2 leading-relaxed">
+                        {report.description}
+                      </p>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            )
+          })}
+        </div>
+      ) : (
+        <Card className="py-0 gap-0 shadow-sm">
+          <CardContent className="p-10 text-center">
+            <FileText className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+            <h3 className="text-base font-semibold text-gray-900 mb-1">No Reports Found</h3>
+            <p className="text-xs text-muted-foreground mb-4">
+              No reports matched your current filter or search.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setActiveCategory("All Reports")
+                setSearchQuery("")
+              }}
+            >
+              Reset Filters
+            </Button>
+          </CardContent>
+        </Card>
+      )}
     </div>
   )
 }
