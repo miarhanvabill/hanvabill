@@ -97,7 +97,7 @@ export default function Sidebar() {
     <aside
       className={cn(
         "h-screen bg-white border-r border-slate-200/80 transition-all duration-200 flex flex-col select-none",
-        isCollapsed ? "w-16" : "w-60",
+        isCollapsed ? "w-16" : "w-64",
       )}
     >
       {/* Header */}
@@ -109,10 +109,10 @@ export default function Sidebar() {
       >
         {!isCollapsed && (
           <Link href="/" className="flex items-center gap-2.5 min-w-0">
-            <img src="/logo-icon.png" alt="Hanva Logo" className="w-7 h-7 object-contain shrink-0" />
+            <img src="/logo-icon.png" alt="Hanva Logo" className="w-8 h-8 object-contain shrink-0" />
             <div className="min-w-0">
-              <h1 className="text-sm font-bold text-slate-900 leading-tight truncate">Hanva Billing</h1>
-              <p className="text-[11px] text-slate-500 truncate max-w-[138px]">Hanva Technologies Pvt. Ltd.</p>
+              <h1 className="text-base font-bold text-slate-900 leading-tight truncate">Hanva Billing</h1>
+              <p className="text-xs text-slate-500 truncate max-w-[150px]">Hanva Technologies Pvt. Ltd.</p>
             </div>
           </Link>
         )}
@@ -131,7 +131,7 @@ export default function Sidebar() {
           {visibleSections.map((section) => (
             <div key={section.label}>
               {!isCollapsed && (
-                <p className="px-2.5 mb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                   {section.label}
                 </p>
               )}
@@ -147,7 +147,7 @@ export default function Sidebar() {
                         title={isCollapsed ? item.title : item.description}
                         className={cn(
                           "flex items-center rounded-lg transition-colors duration-150 group",
-                          isCollapsed ? "justify-center w-9 h-9 mx-auto" : "gap-2.5 px-2.5 py-1.5",
+                          isCollapsed ? "justify-center w-10 h-10 mx-auto" : "gap-3 px-3 py-2",
                           active
                             ? "bg-slate-900 text-white shadow-xs"
                             : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
@@ -155,12 +155,12 @@ export default function Sidebar() {
                       >
                         <Icon
                           className={cn(
-                            "w-4 h-4 flex-shrink-0 transition-colors",
+                            "w-[18px] h-[18px] flex-shrink-0 transition-colors",
                             active ? "text-white" : "text-slate-500 group-hover:text-slate-900",
                           )}
                         />
                         {!isCollapsed && (
-                          <span className={cn("text-[13px] font-medium truncate", active ? "text-white" : "")}>
+                          <span className={cn("text-sm font-medium truncate", active ? "text-white" : "")}>
                             {item.title}
                           </span>
                         )}
@@ -180,11 +180,11 @@ export default function Sidebar() {
           href="/support"
           title={isCollapsed ? "Help & Support" : "Get help & documentation"}
           className={cn(
-            "flex items-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg text-[13px] font-medium transition-colors",
-            isCollapsed ? "justify-center w-9 h-9 mx-auto" : "gap-2.5 px-2.5 py-1.5",
+            "flex items-center text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg text-sm font-medium transition-colors",
+            isCollapsed ? "justify-center w-10 h-10 mx-auto" : "gap-3 px-3 py-2",
           )}
         >
-          <HelpCircle className="w-4 h-4 shrink-0 text-slate-500" />
+          <HelpCircle className="w-[18px] h-[18px] shrink-0 text-slate-500" />
           {!isCollapsed && <span>Help &amp; Support</span>}
         </Link>
       </div>
