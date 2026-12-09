@@ -16,7 +16,7 @@ import {
   Trash2,
   Clock,
   Users,
-  TrendingUp, IndianRupee, Activity,
+  TrendingUp, IndianRupee,
   Scissors,
   Sparkles,
   Palette,
