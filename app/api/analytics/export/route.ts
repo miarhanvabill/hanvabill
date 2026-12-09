@@ -13,7 +13,7 @@ function escapeCSVValue(value: string | number): string {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
-    const dateRange = searchParams.get("dateRange") || "30"
+    const dateRange = searchParams.get("dateRange") || "today"
 
     const analyticsData = await getBusinessAnalytics(dateRange)
 

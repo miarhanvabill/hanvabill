@@ -6,7 +6,7 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url)
 
     // Support dateRange
-    const dateRange = searchParams.get("dateRange") || "30"
+    const dateRange = searchParams.get("dateRange") || "today"
 
     const analyticsData = await getBusinessAnalytics(dateRange)
 

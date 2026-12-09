@@ -39,7 +39,7 @@ interface ConnectionStatus {
 export default function AnalyticsPage() {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
-  const [dateRange, setDateRange] = useState("30")
+  const [dateRange, setDateRange] = useState("today")
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
@@ -215,14 +215,64 @@ export default function AnalyticsPage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Business Analytics"
-        subtitle="Comprehensive insights into your salon's performance, revenue trends, and customer behavior."
-      />
+    <div className="max-w-7xl mx-auto space-y-5 pb-6">
+          {/* Header & Controls */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2.5">
+                <h1 className="text-2xl font-bold tracking-tight">Business Analytics</h1>
+                <Badge
+                  variant={
+                    connectionStatus.syncStatus === "synced"
+                      ? "secondary"
+                      : connectionStatus.syncStatus === "error"
+                        ? "destructive"
+                        : "outline"
+                  }
+                  className="text-[11px] gap-1"
+                >
+                  {connectionStatus.syncStatus === "syncing" && <Loader2 className="w-3 h-3 animate-spin" />}
+                  {connectionStatus.syncStatus === "synced" && <CheckCircle className="w-3 h-3 text-emerald-600" />}
+                  {connectionStatus.syncStatus === "error" && <AlertCircle className="w-3 h-3" />}
+                  {connectionStatus.syncStatus.charAt(0).toUpperCase() + connectionStatus.syncStatus.slice(1)}
+                </Badge>
+              </div>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                Performance, revenue trends, and customer insights
+                {lastUpdated ? ` • Updated ${lastUpdated.toLocaleTimeString()}` : ""}
+              </p>
+            </div>
 
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <Select value={dateRange} onValueChange={setDateRange}>
+                <SelectTrigger className="w-40 h-9 bg-white">
+                  <SelectValue placeholder="Select date range" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="today">Today</SelectItem>
+                  <SelectItem value="yesterday">Yesterday</SelectItem>
+                  <SelectItem value="7">Last 7 days</SelectItem>
+                  <SelectItem value="30">Last 30 days</SelectItem>
+                  <SelectItem value="90">Last 90 days</SelectItem>
+                  <SelectItem value="365">Last 365 days</SelectItem>
+                </SelectContent>
+              </Select>
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 w-9 p-0 bg-white"
+                onClick={handleManualRefresh}
+                disabled={loading}
+                title="Refresh data"
+              >
+                <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+              </Button>
+              <Button variant="outline" size="sm" className="h-9 gap-1.5 bg-white" onClick={handleExport}>
+                <Download className="w-4 h-4" />
+                Export Report
+              </Button>
+            </div>
+          </div>
           {error && (
             <Alert className="border-red-200 bg-red-50">
               <AlertCircle className="h-4 w-4 text-red-600" />
@@ -235,181 +285,99 @@ export default function AnalyticsPage() {
             </Alert>
           )}
 
-          {/* Controls */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <Select value={dateRange} onValueChange={setDateRange}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue placeholder="Select date range" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="today">Today</SelectItem>
-                      <SelectItem value="yesterday">Yesterday</SelectItem>
-                      <SelectItem value="7">Last 7 days</SelectItem>
-                      <SelectItem value="30">Last 30 days</SelectItem>
-                      <SelectItem value="90">Last 90 days</SelectItem>
-                      <SelectItem value="365">Last 365 days</SelectItem>
-                    </SelectContent>
-                  </Select>
 
-                  <div className="flex items-center gap-2">
-                    {connectionStatus.isOnline ? (
-                      <Wifi className="w-4 h-4 text-green-600" />
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <Card variant="neumorphic">
+              <CardContent className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Total Revenue</p>
+                  <p className="text-2xl font-bold tracking-tight mt-0.5">
+                    ₹{(analytics?.totalRevenue || 0).toLocaleString("en-IN")}
+                  </p>
+                  <div className="flex items-center gap-1 mt-0.5 text-xs">
+                    {(analytics?.revenueGrowth || 0) >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-emerald-600" />
                     ) : (
-                      <WifiOff className="w-4 h-4 text-red-600" />
+                      <TrendingDown className="w-3.5 h-3.5 text-red-600" />
                     )}
-                    <Badge
-                      variant={
-                        connectionStatus.syncStatus === "synced"
-                          ? "default"
-                          : connectionStatus.syncStatus === "error"
-                            ? "destructive"
-                            : "secondary"
-                      }
-                      className="text-xs"
-                    >
-                      {connectionStatus.syncStatus === "syncing" && <Loader2 className="w-3 h-3 animate-spin mr-1" />}
-                      {connectionStatus.syncStatus === "synced" && <CheckCircle className="w-3 h-3 mr-1" />}
-                      {connectionStatus.syncStatus === "error" && <AlertCircle className="w-3 h-3 mr-1" />}
-                      {connectionStatus.syncStatus.charAt(0).toUpperCase() + connectionStatus.syncStatus.slice(1)}
-                    </Badge>
+                    <span className={(analytics?.revenueGrowth || 0) >= 0 ? "text-emerald-600 font-medium" : "text-red-600 font-medium"}>
+                      {(analytics?.revenueGrowth || 0) >= 0 ? "+" : ""}
+                      {(analytics?.revenueGrowth || 0).toFixed(1)}%
+                    </span>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2 text-sm text-gray-500">
-                  {lastUpdated && (
-                    <>
-                      Last updated: {lastUpdated.toLocaleTimeString()}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={handleManualRefresh}
-                        disabled={loading}
-                        title="Refresh data"
-                      >
-                        <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-                      </Button>
-                    </>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" className="gap-2 bg-transparent">
-                    <Filter className="w-4 h-4" />
-                    Filter
-                  </Button>
-                  <Button variant="outline" className="gap-2 bg-transparent" onClick={handleExport}>
-                    <Download className="w-4 h-4" />
-                    Export Report
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {/* Total Revenue */}
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Revenue</p>
-                    <p className="text-2xl font-bold">₹{(analytics?.totalRevenue || 0).toLocaleString()}</p>
-                    <div className="flex items-center gap-1 mt-1">
-                      {(analytics?.revenueGrowth || 0) >= 0 ? (
-                        <TrendingUp className="w-4 h-4 text-green-600" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 text-red-600" />
-                      )}
-                      <span
-                        className={`text-sm ${(analytics?.revenueGrowth || 0) >= 0 ? "text-green-600" : "text-red-600"}`}
-                      >
-                        {(analytics?.revenueGrowth || 0) >= 0 ? "+" : ""}
-                        {(analytics?.revenueGrowth || 0).toFixed(1)}%
-                      </span>
-                    </div>
-                  </div>
-                  <IndianRupee className="w-8 h-8 text-green-600" />
+                <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                  <IndianRupee className="w-5 h-5" />
                 </div>
               </CardContent>
             </Card>
 
-            {/* Total Customers */}
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Customers</p>
-                    <p className="text-2xl font-bold">{analytics?.totalCustomers || 0}</p>
-                    <div className="flex items-center gap-1 mt-1">
-                      {(analytics?.customerGrowth || 0) >= 0 ? (
-                        <TrendingUp className="w-4 h-4 text-blue-600" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 text-red-600" />
-                      )}
-                      <span
-                        className={`text-sm ${(analytics?.customerGrowth || 0) >= 0 ? "text-blue-600" : "text-red-600"}`}
-                      >
-                        {(analytics?.customerGrowth || 0) >= 0 ? "+" : ""}
-                        {(analytics?.customerGrowth || 0).toFixed(1)}%
-                      </span>
-                    </div>
+            <Card variant="neumorphic">
+              <CardContent className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Total Customers</p>
+                  <p className="text-2xl font-bold tracking-tight mt-0.5">{analytics?.totalCustomers || 0}</p>
+                  <div className="flex items-center gap-1 mt-0.5 text-xs">
+                    {(analytics?.customerGrowth || 0) >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5 text-red-600" />
+                    )}
+                    <span className={(analytics?.customerGrowth || 0) >= 0 ? "text-blue-600 font-medium" : "text-red-600 font-medium"}>
+                      {(analytics?.customerGrowth || 0) >= 0 ? "+" : ""}
+                      {(analytics?.customerGrowth || 0).toFixed(1)}%
+                    </span>
                   </div>
-                  <Users className="w-8 h-8 text-blue-600" />
+                </div>
+                <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <Users className="w-5 h-5" />
                 </div>
               </CardContent>
             </Card>
 
-            {/* Total Bookings */}
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Bookings</p>
-                    <p className="text-2xl font-bold">{analytics?.totalBookings || 0}</p>
-                    <div className="flex items-center gap-1 mt-1">
-                      {(analytics?.bookingGrowth || 0) >= 0 ? (
-                        <TrendingUp className="w-4 h-4 text-purple-600" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 text-red-600" />
-                      )}
-                      <span
-                        className={`text-sm ${(analytics?.bookingGrowth || 0) >= 0 ? "text-purple-600" : "text-red-600"}`}
-                      >
-                        {(analytics?.bookingGrowth || 0) >= 0 ? "+" : ""}
-                        {(analytics?.bookingGrowth || 0).toFixed(1)}%
-                      </span>
-                    </div>
+            <Card variant="neumorphic">
+              <CardContent className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Total Bookings</p>
+                  <p className="text-2xl font-bold tracking-tight mt-0.5">{analytics?.totalBookings || 0}</p>
+                  <div className="flex items-center gap-1 mt-0.5 text-xs">
+                    {(analytics?.bookingGrowth || 0) >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-purple-600" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5 text-red-600" />
+                    )}
+                    <span className={(analytics?.bookingGrowth || 0) >= 0 ? "text-purple-600 font-medium" : "text-red-600 font-medium"}>
+                      {(analytics?.bookingGrowth || 0) >= 0 ? "+" : ""}
+                      {(analytics?.bookingGrowth || 0).toFixed(1)}%
+                    </span>
                   </div>
-                  <Calendar className="w-8 h-8 text-purple-600" />
+                </div>
+                <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                  <Calendar className="w-5 h-5" />
                 </div>
               </CardContent>
             </Card>
 
-            {/* Avg. Service Time */}
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Avg. Service Time</p>
-                    <p className="text-2xl font-bold">{(analytics?.avgServiceTime || 0).toFixed(0)}m</p>
-                    <div className="flex items-center gap-1 mt-1">
-                      {(analytics?.serviceTimeImprovement || 0) >= 0 ? (
-                        <TrendingUp className="w-4 h-4 text-orange-600" />
-                      ) : (
-                        <TrendingDown className="w-4 h-4 text-red-600" />
-                      )}
-                      <span
-                        className={`text-sm ${(analytics?.serviceTimeImprovement || 0) >= 0 ? "text-orange-600" : "text-red-600"}`}
-                      >
-                        {(analytics?.serviceTimeImprovement || 0) >= 0 ? "+" : ""}
-                        {(analytics?.serviceTimeImprovement || 0).toFixed(1)}%
-                      </span>
-                    </div>
+            <Card variant="neumorphic">
+              <CardContent className="p-4 flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-muted-foreground">Avg. Service Time</p>
+                  <p className="text-2xl font-bold tracking-tight mt-0.5">{(analytics?.avgServiceTime || 0).toFixed(0)}m</p>
+                  <div className="flex items-center gap-1 mt-0.5 text-xs">
+                    {(analytics?.serviceTimeImprovement || 0) >= 0 ? (
+                      <TrendingUp className="w-3.5 h-3.5 text-orange-600" />
+                    ) : (
+                      <TrendingDown className="w-3.5 h-3.5 text-red-600" />
+                    )}
+                    <span className={(analytics?.serviceTimeImprovement || 0) >= 0 ? "text-orange-600 font-medium" : "text-red-600 font-medium"}>
+                      {(analytics?.serviceTimeImprovement || 0) >= 0 ? "+" : ""}
+                      {(analytics?.serviceTimeImprovement || 0).toFixed(1)}%
+                    </span>
                   </div>
-                  <Clock className="w-8 h-8 text-orange-600" />
+                </div>
+                <div className="h-10 w-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+                  <Clock className="w-5 h-5" />
                 </div>
               </CardContent>
             </Card>
@@ -778,8 +746,6 @@ export default function AnalyticsPage() {
               </div>
             </TabsContent>
           </Tabs>
-        </div>
-      </main>
     </div>
   )
 }
