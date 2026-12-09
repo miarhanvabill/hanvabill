@@ -101,8 +101,12 @@ export default function BookingDetailsPage() {
       try {
         const bookingId = params.id as string
 
-        console.log("[v0] Fetching booking with ID:", bookingId)
-        const bookingData = await getBookingById(bookingId)
+        const [bookingData, services, settingsData] = await Promise.all([
+          getBookingById(bookingId),
+          getBookingServices(bookingId).catch(() => []),
+          getBusinessSettings().catch(() => null),
+        ])
+
         if (!bookingData) {
           toast.error("Booking not found")
           router.push("/bookings")
@@ -110,22 +114,35 @@ export default function BookingDetailsPage() {
         }
 
         setBooking(bookingData)
-
-        // Use server action to get booking services with tenant isolation
-        const services = await getBookingServices(bookingId)
         setBookingServices(services)
-
-        const [customerData, staffData, settingsData] = await Promise.all([
-          getCustomerById(bookingData.customer_id.toString()),
-          bookingData.staff_id ? getStaffById(Number(bookingData.staff_id)) : null,
-          getBusinessSettings().catch(() => null),
-        ])
-
-        setCustomer(customerData)
-        setStaff(staffData)
         if (settingsData) {
           setBizSettings(settingsData)
         }
+
+        // Render immediately using customer/staff fields from getBookingById
+        if (bookingData.customer_id) {
+          setCustomer({
+            id: bookingData.customer_id,
+            full_name: (bookingData as any).customer_name || "Customer",
+            phone_number: (bookingData as any).customer_phone || "",
+          })
+        }
+        if (bookingData.staff_id) {
+          setStaff({
+            id: bookingData.staff_id,
+            name: (bookingData as any).staff_name || "Staff",
+          })
+        }
+        setLoading(false)
+
+        // Enrich optional details (email, avatar, specialization) without blocking initial render
+        Promise.all([
+          getCustomerById(bookingData.customer_id.toString()).catch(() => null),
+          bookingData.staff_id ? getStaffById(Number(bookingData.staff_id)).catch(() => null) : Promise.resolve(null),
+        ]).then(([customerData, staffData]) => {
+          if (customerData) setCustomer(customerData)
+          if (staffData) setStaff(staffData)
+        })
       } catch (error) {
         console.error("[v0] Error fetching booking data:", error)
         toast.error("Failed to load booking details")
