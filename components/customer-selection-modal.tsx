@@ -595,6 +595,39 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                 </div>
               </div>
 
+              {/* Fast 1-tap Gender Selection */}
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-700">Gender</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: "male", label: "Male" },
+                    { value: "female", label: "Female" },
+                    { value: "other", label: "Other" },
+                  ].map((opt) => {
+                    const selected = newCustomer.gender === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() =>
+                          setNewCustomer((prev) => ({
+                            ...prev,
+                            gender: prev.gender === opt.value ? "" : opt.value,
+                          }))
+                        }
+                        className={`h-9 rounded-lg border text-xs font-semibold transition-all ${
+                          selected
+                            ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300"
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
               <button
                 type="button"
                 onClick={() => setShowMoreDetails((v) => !v)}
@@ -602,7 +635,7 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                 className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1"
               >
                 {showMoreDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-                {showMoreDetails ? "Hide extra details" : "Add email, address, gender or birthday (optional)"}
+                {showMoreDetails ? "Hide extra details" : "Add email, address or birthday (optional)"}
               </button>
 
               {showMoreDetails && (
@@ -630,31 +663,15 @@ export function CustomerSelectionModal({ isOpen, onClose, onSelect }: CustomerSe
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="gender" className="text-xs font-semibold text-slate-700">Gender</Label>
-                  <select
-                    id="gender"
-                    value={newCustomer.gender}
-                    onChange={(e) => setNewCustomer({ ...newCustomer, gender: e.target.value })}
-                    className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1.5 text-xs ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <option value="">Select Gender (optional)</option>
-                    <option value="female">Female</option>
-                    <option value="male">Male</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="date_of_birth" className="text-xs font-semibold text-slate-700">Date of Birth</Label>
-                  <Input
-                    id="date_of_birth"
-                    type="date"
-                    value={newCustomer.date_of_birth}
-                    onChange={(e) => setNewCustomer({ ...newCustomer, date_of_birth: e.target.value })}
-                    className="text-xs h-9"
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="date_of_birth" className="text-xs font-semibold text-slate-700">Date of Birth</Label>
+                <Input
+                  id="date_of_birth"
+                  type="date"
+                  value={newCustomer.date_of_birth}
+                  onChange={(e) => setNewCustomer({ ...newCustomer, date_of_birth: e.target.value })}
+                  className="text-xs h-9"
+                />
               </div>
                 </div>
               )}
