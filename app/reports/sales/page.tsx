@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { PageHeader } from "@/components/page-header"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -131,120 +132,121 @@ export default function SalesReportPage() {
   }, [dateRange, categoryFilter, customStartDate, customEndDate])
 
   if (loading || !stats) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-2 text-gray-600">Loading sales report...</p>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading sales report..." />
   }
 
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Sales Report"
-        subtitle="Comprehensive analysis of sales performance, trends, and product popularity."
-        showBackButton
-        backHref="/reports"
-      />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Controls */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <Link href="/reports">
-                    <Button variant="ghost" size="sm" className="gap-2">
-                      <ArrowLeft className="w-4 h-4" />
-                      Back to Reports
-                    </Button>
-                  </Link>
-                </div>
-                <div className="flex items-center gap-4">
-                  <ReportDateSelector
-                    dateRange={dateRange}
-                    onDateRangeChange={setDateRange}
-                    customStartDate={customStartDate}
-                    customEndDate={customEndDate}
-                    onCustomDateChange={(s, e) => {
-                      setCustomStartDate(s)
-                      setCustomEndDate(e)
-                    }}
-                  />
-                  <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-                    <SelectTrigger className="w-40">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      <SelectItem value="Hair Services">Hair Services</SelectItem>
-                      <SelectItem value="Skin Care">Skin Care</SelectItem>
-                      <SelectItem value="Nail Care">Nail Care</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Button className="gap-2 bg-black text-white hover:bg-gray-800" onClick={() => downloadCSV(salesData, 'sales-report.csv')}>
-                    <Download className="w-4 h-4" />
-                    Export
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Sales</CardTitle>
-                <ShoppingCart className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats.total_sales}</div>
-                <p className="text-xs text-muted-foreground">Sales transactions</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Revenue</CardTitle>
-                <IndianRupee className="h-4 w-4 text-green-600" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-green-600">₹{stats.total_revenue.toLocaleString()}</div>
-                <p className="text-xs text-muted-foreground">Gross revenue</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Total Profit</CardTitle>
-                <TrendingUp className="h-4 w-4 text-purple-600" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-purple-600">₹{stats.total_profit.toLocaleString()}</div>
-                <p className="text-xs text-muted-foreground">Net profit</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium">Avg Order Value</CardTitle>
-                <Package className="h-4 w-4 text-blue-600" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-blue-600">₹{stats.average_order_value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                <p className="text-xs text-muted-foreground">Per transaction</p>
-              </CardContent>
-            </Card>
+    <div className="max-w-7xl mx-auto space-y-5 pb-6">
+      {/* Header + Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/reports" className="shrink-0">
+            <Button variant="outline" size="sm" className="gap-1.5 bg-white">
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </Button>
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight truncate">Sales Report</h1>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Sales performance, profit &amp; top selling services/products
+            </p>
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportDateSelector
+            dateRange={dateRange}
+            onDateRangeChange={setDateRange}
+            customStartDate={customStartDate}
+            customEndDate={customEndDate}
+            onCustomDateChange={(s, e) => {
+              setCustomStartDate(s)
+              setCustomEndDate(e)
+            }}
+          />
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger className="w-40 h-9 bg-white">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              <SelectItem value="Hair Services">Hair Services</SelectItem>
+              <SelectItem value="Skin Care">Skin Care</SelectItem>
+              <SelectItem value="Nail Care">Nail Care</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button size="sm" className="h-9 gap-1.5" onClick={() => downloadCSV(salesData, "sales-report.csv")}>
+            <Download className="w-4 h-4" />
+            Export
+          </Button>
+        </div>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Sales</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.total_sales}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Transactions</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+              <ShoppingCart className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Revenue</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                ₹{stats.total_revenue.toLocaleString("en-IN")}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Gross revenue</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Profit</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">
+                ₹{stats.total_profit.toLocaleString("en-IN")}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Net profit</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <TrendingUp className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Avg Order Value</p>
+              <p className="text-2xl font-bold tracking-tight text-blue-600 mt-0.5">
+                ₹{stats.average_order_value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">Per transaction</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Package className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
           {/* Top Selling Products */}
-          <Card>
-            <CardHeader>
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b">
               <CardTitle>Top Selling Products</CardTitle>
             </CardHeader>
             <CardContent>
@@ -271,8 +273,8 @@ export default function SalesReportPage() {
           </Card>
 
           {/* Sales Table */}
-          <Card>
-            <CardHeader>
+          <Card className="py-0 gap-0 shadow-sm">
+            <CardHeader className="px-5 py-3.5 border-b">
               <CardTitle>Sales Details</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
@@ -314,8 +316,6 @@ export default function SalesReportPage() {
               </div>
             </CardContent>
           </Card>
-        </div>
-      </main>
     </div>
   )
 }

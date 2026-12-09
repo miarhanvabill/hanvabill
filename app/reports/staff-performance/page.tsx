@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { ReportDateSelector } from "@/components/reports/report-date-selector"
 import { getDefaultCustomDates, parseReportDates } from "@/lib/report-dates"
 import { downloadCSV } from "@/lib/utils"
-import { Download, ArrowLeft, Star, Users } from "lucide-react"
+import { Download, ArrowLeft, Star, Users, IndianRupee, Calendar } from "lucide-react"
 import Link from "next/link"
 
 interface StaffPerformanceData {
@@ -138,108 +138,124 @@ export default function StaffPerformancePage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Staff Performance Report"
-        subtitle="Individual staff metrics including bookings, revenue, ratings, and productivity analysis."
-        showBackButton
-        backHref="/reports"
-      />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Controls */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <Link href="/reports">
-                    <Button variant="ghost" size="sm" className="gap-2">
-                      <ArrowLeft className="w-4 h-4" />
-                      Back to Reports
-                    </Button>
-                  </Link>
-                </div>
-                <div className="flex items-center gap-4">
-                  <ReportDateSelector
-                    dateRange={dateRange}
-                    onDateRangeChange={setDateRange}
-                    customStartDate={customStartDate}
-                    customEndDate={customEndDate}
-                    onCustomDateChange={(s, e) => {
-                      setCustomStartDate(s)
-                      setCustomEndDate(e)
-                    }}
-                  />
-                  <Button className="gap-2 bg-black text-white hover:bg-gray-800" onClick={handleExportCSV}>
-                    <Download className="w-4 h-4" />
-                    Download
-                  </Button>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-blue-600">{staffData.length}</div>
-                <div className="text-sm text-gray-600">Active Staff</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-green-600">₹{totalRevenue.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-                <div className="text-sm text-gray-600">Total Revenue</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-purple-600">{totalBookings}</div>
-                <div className="text-sm text-gray-600">Total Bookings</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-6 text-center">
-                <div className="text-2xl font-bold text-amber-500 flex items-center justify-center gap-1">
-                  <Star className="w-5 h-5 fill-amber-500" />
-                  <span>{overallAvgRating}</span>
-                </div>
-                <div className="text-sm text-gray-600">Avg Rating</div>
-              </CardContent>
-            </Card>
+    <div className="max-w-7xl mx-auto space-y-5 pb-6">
+      {/* Header + Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/reports" className="shrink-0">
+            <Button variant="outline" size="sm" className="gap-1.5 bg-white">
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </Button>
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight truncate">Staff Performance Report</h1>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Bookings, revenue, ratings &amp; multi-staff split analysis
+            </p>
           </div>
+        </div>
 
-          {/* Multi-Staff Split Revenue Summary Card */}
-          <Card className="border-violet-200 bg-violet-50/50">
-            <CardContent className="p-6">
-              <div className="flex items-center gap-4">
-                <div className="h-10 w-10 rounded-full bg-violet-100 flex items-center justify-center">
-                  <Users className="h-5 w-5 text-violet-600" />
-                </div>
-                <div>
-                  <div className="text-sm font-medium text-violet-700">Revenue from Multi-Staff Services</div>
-                  <div className="text-2xl font-bold text-violet-900">
-                    {splitsLoading ? (
-                      <span className="text-sm text-muted-foreground">Loading…</span>
-                    ) : (
-                      `₹${totalSplitRevenue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                    )}
-                  </div>
-                  <p className="text-xs text-violet-600 mt-0.5">
-                    Across {Object.keys(splitRevenueMap).length} staff member{Object.keys(splitRevenueMap).length !== 1 ? "s" : ""} for selected period
-                  </p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+        <div className="flex flex-wrap items-center gap-2">
+          <ReportDateSelector
+            dateRange={dateRange}
+            onDateRangeChange={setDateRange}
+            customStartDate={customStartDate}
+            customEndDate={customEndDate}
+            onCustomDateChange={(s, e) => {
+              setCustomStartDate(s)
+              setCustomEndDate(e)
+            }}
+          />
+          <Button size="sm" className="h-9 gap-1.5" onClick={handleExportCSV}>
+            <Download className="w-4 h-4" />
+            Download
+          </Button>
+        </div>
+      </div>
 
-          {/* Staff Performance Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-center text-xl">Staff Performance Details</CardTitle>
-            </CardHeader>
+      {/* Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Active Staff</p>
+              <p className="text-2xl font-bold tracking-tight text-blue-600 mt-0.5">{staffData.length}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Users className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Revenue</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                ₹{totalRevenue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Bookings</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">{totalBookings}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <Calendar className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Avg Rating</p>
+              <p className="text-2xl font-bold tracking-tight text-amber-500 mt-0.5">{overallAvgRating}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
+              <Star className="h-5 w-5 fill-amber-500" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Multi-Staff Split Revenue Banner */}
+      <Card className="py-0 gap-0 border-violet-200 bg-violet-50/50 shadow-sm">
+        <CardContent className="p-4 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-violet-100 flex items-center justify-center shrink-0">
+              <Users className="h-4 w-4 text-violet-600" />
+            </div>
+            <div>
+              <p className="text-xs font-medium text-violet-700">Revenue from Multi-Staff Services</p>
+              <p className="text-[11px] text-violet-600">
+                Across {Object.keys(splitRevenueMap).length} staff member{Object.keys(splitRevenueMap).length !== 1 ? "s" : ""} for selected period
+              </p>
+            </div>
+          </div>
+          <div className="text-xl font-bold text-violet-900 tabular-nums">
+            {splitsLoading ? (
+              <span className="text-xs text-muted-foreground">Loading…</span>
+            ) : (
+              `₹${totalSplitRevenue.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Staff Performance Table */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <CardHeader className="px-5 py-3.5 border-b">
+          <CardTitle className="text-base font-semibold">Staff Performance Details</CardTitle>
+        </CardHeader>
             <CardContent className="p-0">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -331,8 +347,6 @@ export default function StaffPerformancePage() {
               </div>
             </CardContent>
           </Card>
-        </div>
-      </main>
     </div>
   )
 }
