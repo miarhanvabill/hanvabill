@@ -16,7 +16,7 @@ import {
   Tags,
   Truck,
   BarChart3,
-  Search,
+  Search, ChevronRight, X,
   Users,
   IndianRupee,
   Shield,
@@ -431,17 +431,22 @@ export default function ManagePage() {
     }
   }
 
-  const allSections = [
-    ...catalogSections,
-    ...inventorySections,
-    ...staffSections,
-    ...retentionSections,
-    ...miscellaneousSections,
-    ...integrationSections,
-    ...storeOnlineSections,
-    ...reportsSections,
-    ...additionalSections,
+  const [activeGroup, setActiveGroup] = useState<string>("all")
+
+  const sectionGroups = [
+    { id: "catalogue", label: "Catalogue", items: catalogSections },
+    { id: "inventory", label: "Inventory", items: inventorySections },
+    { id: "staff", label: "Staff", items: staffSections },
+    { id: "billing", label: "Billing & Finance", items: billingSections },
+    { id: "retention", label: "Retention", items: retentionSections },
+    { id: "store", label: "Store & Online", items: storeOnlineSections },
+    { id: "integrations", label: "Integrations", items: integrationSections },
+    { id: "reports", label: "Reports & Analytics", items: reportsSections },
+    { id: "misc", label: "Miscellaneous", items: miscellaneousSections },
+    { id: "more", label: "Additional", items: additionalSections },
   ]
+
+  const allSections = sectionGroups.flatMap((g) => g.items)
 
   const filteredSections = allSections.filter(
     (section) =>
@@ -449,380 +454,134 @@ export default function ManagePage() {
       section.description.toLowerCase().includes(searchQuery.toLowerCase()),
   )
 
-  return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Manage"
-        subtitle="Comprehensive management tools for your salon operations, inventory, and services."
-      />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-8">
-          {/* Search */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  placeholder="Search menus..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
+  const renderSectionCard = (section: ManageSection) => {
+    const Icon = section.icon
+    return (
+      <Card
+        key={section.title}
+        className="py-0 gap-0 shadow-sm hover:shadow-md hover:border-slate-300 transition-all duration-150 cursor-pointer group bg-white"
+        onClick={() => handleCardClick(section)}
+      >
+        <CardContent className="p-4 flex items-start gap-3.5">
+          <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${section.color}`}>
+            <Icon className="w-5 h-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h3 className="font-semibold text-sm text-gray-900 truncate">{section.title}</h3>
+                {section.badge && (
+                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">
+                    New
+                  </Badge>
+                )}
               </div>
-            </CardContent>
-          </Card>
-
-          {searchQuery ? (
-            /* Search Results */
-            <div>
-              <h2 className="text-xl font-semibold mb-4">Search Results ({filteredSections.length})</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {filteredSections.map((section) => (
-                  <Card
-                    key={section.title}
-                    className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                    onClick={() => handleCardClick(section)}
-                  >
-                    <CardHeader>
-                      <div className="flex items-center gap-3">
-                        <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                          <section.icon className="w-6 h-6" />
-                        </div>
-                        <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <CardTitle className="text-lg">{section.title}</CardTitle>
-                            {section.badge && (
-                              <Badge variant="secondary" className="text-xs">
-                                New
-                              </Badge>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+              <ChevronRight className="w-4 h-4 text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
             </div>
-          ) : (
-            <>
-              {/* Update all section cards with onClick handlers */}
-              {/* Catalogue Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Catalogue</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {catalogSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <CardTitle className="text-lg">{section.title}</CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
+            <p className="text-xs text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
+              {section.description}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    )
+  }
 
-              {/* Inventory Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Inventory</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {inventorySections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <CardTitle className="text-lg">{section.title}</CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
+  const visibleGroups =
+    activeGroup === "all"
+      ? sectionGroups
+      : sectionGroups.filter((g) => g.id === activeGroup)
 
-              {/* Staff Management Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Staff Management</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {staffSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{section.title}</CardTitle>
-                              {section.badge && (
-                                <Badge variant="secondary" className="text-xs">
-                                  New
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Billing & Financial Tools Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Billing & Financial Tools</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {billingSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section as any)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{section.title}</CardTitle>
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Retention Tools Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Retention Tools</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {retentionSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{section.title}</CardTitle>
-                              {section.badge && (
-                                <Badge variant="secondary" className="text-xs">
-                                  New
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Miscellaneous Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Miscellaneous</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {miscellaneousSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{section.title}</CardTitle>
-                              {section.badge && (
-                                <Badge variant="secondary" className="text-xs">
-                                  New
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Integrations Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Integrations</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {integrationSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{section.title}</CardTitle>
-                              {section.badge && (
-                                <Badge variant="secondary" className="text-xs">
-                                  New
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Store & Online Presence Section */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Store & Online Presence</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {storeOnlineSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <CardTitle className="text-lg">{section.title}</CardTitle>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Reports & Analytics */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Reports & Analytics</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-                  {reportsSections.map((section) => (
-                    <Card
-                      key={section.title}
-                      className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                      onClick={() => handleCardClick(section)}
-                    >
-                      <CardHeader>
-                        <div className="flex items-center gap-3">
-                          <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                            <section.icon className="w-6 h-6" />
-                          </div>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2">
-                              <CardTitle className="text-lg">{section.title}</CardTitle>
-                              {section.badge && (
-                                <Badge variant="secondary" className="text-xs">
-                                  New
-                                </Badge>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-              </div>
-
-              {/* Additional Features */}
-              <div>
-                <h2 className="text-xl font-semibold mb-4">Additional Features</h2>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {additionalSections.map((section) => (
-                  <Card
-                    key={section.title}
-                    className="hover:shadow-md transition-all duration-200 cursor-pointer hover:scale-105"
-                    onClick={() => handleCardClick(section)}
-                  >
-                    <CardHeader>
-                      <div className="flex items-center gap-3">
-                        <div className={`w-12 h-12 rounded-lg flex items-center justify-center ${section.color}`}>
-                          <section.icon className="w-6 h-6" />
-                        </div>
-                        <CardTitle className="text-lg">{section.title}</CardTitle>
-                      </div>
-                    </CardHeader>
-                    <CardContent>
-                      <CardDescription className="text-sm leading-relaxed">{section.description}</CardDescription>
-                    </CardContent>
-                  </Card>
-                ))}
-                </div>
-              </div>
-            </>
+  return (
+    <div className="max-w-7xl mx-auto space-y-5 pb-6">
+      {/* Header + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Manage</h1>
+          <p className="text-sm text-muted-foreground">
+            Operations, catalog, inventory, billing &amp; growth tools
+          </p>
+        </div>
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+          <Input
+            placeholder="Search tools & settings..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 pr-8 h-9 bg-white"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
-      </main>
+      </div>
+
+      {/* Category Filter Pills */}
+      {!searchQuery && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <Button
+            variant={activeGroup === "all" ? "default" : "outline"}
+            size="sm"
+            className="h-7 px-3 text-xs rounded-full shrink-0"
+            onClick={() => setActiveGroup("all")}
+          >
+            All ({allSections.length})
+          </Button>
+          {sectionGroups.map((g) => (
+            <Button
+              key={g.id}
+              variant={activeGroup === g.id ? "default" : "outline"}
+              size="sm"
+              className="h-7 px-3 text-xs rounded-full shrink-0"
+              onClick={() => setActiveGroup(activeGroup === g.id ? "all" : g.id)}
+            >
+              {g.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {searchQuery ? (
+        <div className="space-y-3">
+          <p className="text-xs font-medium text-muted-foreground">
+            {filteredSections.length} {filteredSections.length === 1 ? "result" : "results"} for &ldquo;{searchQuery}&rdquo;
+          </p>
+          {filteredSections.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {filteredSections.map(renderSectionCard)}
+            </div>
+          ) : (
+            <Card className="py-0 gap-0 shadow-sm">
+              <CardContent className="p-10 text-center text-sm text-muted-foreground">
+                No tools matched &ldquo;{searchQuery}&rdquo;.
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-6">
+          {visibleGroups.map((group) => (
+            <section key={group.id} className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-500">
+                  {group.label}
+                </h2>
+                <span className="text-xs text-muted-foreground">{group.items.length} tools</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {group.items.map(renderSectionCard)}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
