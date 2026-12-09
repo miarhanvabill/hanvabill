@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Plus, Edit, Trash2, Package, Clock, Calendar, IndianRupee, Users } from "lucide-react"
+import { Plus, Edit, Search, ArrowLeft, Trash2, Package, Clock, Calendar, IndianRupee, Users } from "lucide-react"
 import {
   getAllPackages,
   getActivePackages,
@@ -24,11 +24,15 @@ import {
 import { getServices, type Service } from "@/app/actions/services"
 import { toast } from "@/hooks/use-toast"
 import { PageHeader } from "@/components/page-header"
+import { PageLoader } from "@/components/ui/page-loader"
+import Link from "next/link"
 
 export default function PackagesPage() {
   const [packages, setPackages] = useState<ServicePackage[]>([])
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
+  const [searchTerm, setSearchTerm] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all")
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
   const [editingPackage, setEditingPackage] = useState<ServicePackage | null>(null)
 
@@ -198,25 +202,41 @@ export default function PackagesPage() {
   }
 
   if (loading) {
-    return (
-      <div className="p-6">
-        <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900"></div>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading service packages..." />
   }
 
+  const filteredPackages = packages.filter((pkg) => {
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && pkg.is_active) ||
+      (statusFilter === "inactive" && !pkg.is_active)
+    const q = searchTerm.trim().toLowerCase()
+    const svcNames = getServiceNames(pkg.services).join(" ").toLowerCase()
+    const matchesSearch =
+      !q ||
+      pkg.name.toLowerCase().includes(q) ||
+      (pkg.description || "").toLowerCase().includes(q) ||
+      svcNames.includes(q)
+    return matchesStatus && matchesSearch
+  })
+
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <PageHeader
-          title="Service Packages"
-          subtitle="Manage your service packages and bundles"
-          showBackButton
-          backHref="/manage"
-          className="mb-0"
-        />
+    <div className="max-w-7xl mx-auto space-y-5 pb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/manage" className="shrink-0">
+            <Button variant="outline" size="sm" className="gap-1.5 bg-white">
+              <ArrowLeft className="w-4 h-4" />
+              Back
+            </Button>
+          </Link>
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight truncate">Service Packages</h1>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Create &amp; manage bundled service packages and discounts
+            </p>
+          </div>
+        </div>
         <Dialog open={isCreateModalOpen} onOpenChange={setIsCreateModalOpen}>
           <DialogTrigger asChild>
             <Button onClick={resetForm}>
@@ -386,59 +406,63 @@ export default function PackagesPage() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Total Packages</p>
-                <p className="text-3xl font-bold">{packages.length}</p>
-              </div>
-              <Package className="w-8 h-8 text-blue-600" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Packages</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{packages.length}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Package className="w-5 h-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Active Packages</p>
-                <p className="text-3xl font-bold text-green-600">{packages.filter((p) => p.is_active).length}</p>
-              </div>
-              <Users className="w-8 h-8 text-green-600" />
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Active Packages</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                {packages.filter((p) => p.is_active).length}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Avg. Package Price</p>
-                <p className="text-3xl font-bold text-purple-600">
-                  {packages.length > 0
-                    ? formatCurrency(
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Avg. Package Price</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">
+                {packages.length > 0
+                  ? formatCurrency(
+                      Math.round(
                         packages.reduce(
                           (sum, p) => sum + (Number(p.package_price ?? (p as any).price ?? 0) || 0),
                           0
                         ) / packages.length
                       )
-                    : formatCurrency(0)}
-                </p>
-              </div>
-              <IndianRupee className="w-8 h-8 text-purple-600" />
+                    )
+                  : formatCurrency(0)}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="w-5 h-5" />
             </div>
           </CardContent>
         </Card>
 
-        <Card>
-          <CardContent className="p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-gray-600">Total Savings</p>
-                <p className="text-3xl font-bold text-orange-600">
-                  {formatCurrency(
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Savings</p>
+              <p className="text-2xl font-bold tracking-tight text-orange-600 mt-0.5">
+                {formatCurrency(
+                  Math.round(
                     packages.reduce(
                       (sum, p) =>
                         sum +
@@ -449,133 +473,218 @@ export default function PackagesPage() {
                         ),
                       0
                     )
-                  )}
-                </p>
-              </div>
-              <Calendar className="w-8 h-8 text-orange-600" />
+                  )
+                )}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center shrink-0">
+              <Calendar className="w-5 h-5" />
             </div>
           </CardContent>
         </Card>
       </div>
 
-      {/* Packages List */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Packages ({packages.length})</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {packages.length === 0 ? (
-            <div className="text-center py-12">
-              <Package className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">No packages found</h3>
-              <p className="text-gray-500 mb-4">Create your first service package to get started.</p>
-              <Button onClick={() => setIsCreateModalOpen(true)}>
-                <Plus className="w-4 h-4 mr-2" />
-                Create Package
-              </Button>
+      {/* Packages Table Card */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <CardContent className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                placeholder="Search packages or included services..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-9 h-9"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(["all", "active", "inactive"] as const).map((status) => (
+                <Button
+                  key={status}
+                  variant={statusFilter === status ? "default" : "outline"}
+                  size="sm"
+                  className="h-8 px-3 text-xs rounded-full capitalize"
+                  onClick={() => setStatusFilter(status)}
+                >
+                  {status}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          {filteredPackages.length === 0 ? (
+            <div className="text-center py-10 border rounded-lg">
+              <Package className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+              <h3 className="text-base font-semibold mb-1">No packages found</h3>
+              <p className="text-xs text-muted-foreground mb-4">
+                {packages.length === 0
+                  ? "Create your first service package to get started."
+                  : "Try adjusting your search or status filter."}
+              </p>
+              {packages.length === 0 && (
+                <Button size="sm" onClick={() => setIsCreateModalOpen(true)}>
+                  <Plus className="w-4 h-4 mr-1.5" />
+                  Create Package
+                </Button>
+              )}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {packages.map((pkg) => (
-                <Card key={pkg.id} className="hover:shadow-lg transition-shadow">
-                  <CardContent className="p-6">
-                    <div className="flex items-start justify-between mb-4">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-2">
-                          <h3 className="font-semibold text-lg">{pkg.name}</h3>
-                          <Badge variant={pkg.is_active ? "default" : "secondary"}>
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block rounded-lg border overflow-hidden bg-white">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/50 border-b text-xs text-muted-foreground">
+                    <tr>
+                      <th className="text-left font-medium px-4 py-2.5">Package</th>
+                      <th className="text-left font-medium px-4 py-2.5">Included Services</th>
+                      <th className="text-left font-medium px-4 py-2.5">Duration &amp; Validity</th>
+                      <th className="text-right font-medium px-4 py-2.5">Price &amp; Discount</th>
+                      <th className="text-left font-medium px-4 py-2.5">Status</th>
+                      <th className="text-right font-medium px-4 py-2.5">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y">
+                    {filteredPackages.map((pkg) => {
+                      const svcList = getServiceNames(pkg.services)
+                      return (
+                        <tr key={pkg.id} className="hover:bg-muted/30 transition-colors">
+                          <td className="px-4 py-3 align-top max-w-[220px]">
+                            <div className="font-semibold text-foreground">{pkg.name}</div>
+                            {pkg.description && (
+                              <div className="text-xs text-muted-foreground line-clamp-1 mt-0.5" title={pkg.description}>
+                                {pkg.description}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 align-top max-w-[280px]">
+                            <div className="flex flex-wrap gap-1">
+                              {svcList.slice(0, 3).map((serviceName, index) => (
+                                <Badge key={index} variant="outline" className="text-[11px] font-normal">
+                                  {serviceName}
+                                </Badge>
+                              ))}
+                              {svcList.length > 3 && (
+                                <Badge variant="secondary" className="text-[11px] font-normal">
+                                  +{svcList.length - 3} more
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 align-top whitespace-nowrap text-xs text-muted-foreground">
+                            <div className="flex items-center gap-1 text-foreground">
+                              <Clock className="w-3.5 h-3.5 text-muted-foreground" />
+                              {pkg.duration_minutes} min
+                            </div>
+                            <div className="mt-0.5">{pkg.validity_days} days validity</div>
+                          </td>
+                          <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                            <div className="font-bold text-emerald-600 tabular-nums">
+                              {formatCurrency(pkg.package_price)}
+                            </div>
+                            <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                              {pkg.original_price > pkg.package_price && (
+                                <span className="text-xs line-through text-muted-foreground tabular-nums">
+                                  {formatCurrency(pkg.original_price)}
+                                </span>
+                              )}
+                              {pkg.discount_percentage > 0 && (
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0 text-emerald-700 border-emerald-200 bg-emerald-50">
+                                  {pkg.discount_percentage}% OFF
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 align-top">
+                            <Badge variant={pkg.is_active ? "default" : "secondary"} className="text-xs">
+                              {pkg.is_active ? "Active" : "Inactive"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 align-top text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                onClick={async () => {
+                                  await togglePackageStatus(pkg.id)
+                                  await loadData()
+                                  toast({
+                                    title: "Success",
+                                    description: `Package ${pkg.is_active ? "deactivated" : "activated"} successfully`,
+                                  })
+                                }}
+                              >
+                                {pkg.is_active ? "Deactivate" : "Activate"}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                                onClick={() => handleEdit(pkg)}
+                                title="Edit package"
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => handleDelete(pkg.id)}
+                                title="Delete package"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Compact List */}
+              <div className="md:hidden divide-y rounded-lg border bg-white">
+                {filteredPackages.map((pkg) => (
+                  <div key={pkg.id} className="p-3.5 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm truncate">{pkg.name}</span>
+                          <Badge variant={pkg.is_active ? "default" : "secondary"} className="text-[10px]">
                             {pkg.is_active ? "Active" : "Inactive"}
                           </Badge>
                         </div>
-                        {pkg.description && <p className="text-sm text-gray-600 mb-3">{pkg.description}</p>}
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {pkg.duration_minutes} min • {pkg.validity_days} days
+                        </p>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="font-bold text-sm text-emerald-600 tabular-nums">
+                          {formatCurrency(pkg.package_price)}
+                        </div>
+                        {pkg.discount_percentage > 0 && (
+                          <span className="text-[10px] text-emerald-700 font-medium">{pkg.discount_percentage}% OFF</span>
+                        )}
                       </div>
                     </div>
-
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600">Package Price:</span>
-                        <span className="font-semibold text-green-600">{formatCurrency(pkg.package_price)}</span>
-                      </div>
-
-                      {pkg.original_price > pkg.package_price && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600">Original Price:</span>
-                          <span className="text-sm line-through text-gray-500">
-                            {formatCurrency(pkg.original_price)}
-                          </span>
-                        </div>
-                      )}
-
-                      {pkg.discount_percentage > 0 && (
-                        <div className="flex items-center justify-between">
-                          <span className="text-sm text-gray-600">Discount:</span>
-                          <Badge variant="outline" className="text-green-600">
-                            {pkg.discount_percentage}% OFF
-                          </Badge>
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600 flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          Duration:
-                        </span>
-                        <span className="text-sm">{pkg.duration_minutes} min</span>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm text-gray-600 flex items-center gap-1">
-                          <Calendar className="w-3 h-3" />
-                          Validity:
-                        </span>
-                        <span className="text-sm">{pkg.validity_days} days</span>
-                      </div>
-
-                      <div className="pt-2 border-t">
-                        <p className="text-xs text-gray-600 mb-2">Included Services:</p>
-                        <div className="flex flex-wrap gap-1">
-                          {getServiceNames(pkg.services).map((serviceName, index) => (
-                            <Badge key={index} variant="outline" className="text-xs">
-                              {serviceName}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 mt-4 pt-4 border-t">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={async () => {
-                          await togglePackageStatus(pkg.id)
-                          await loadData()
-                          toast({
-                            title: "Success",
-                            description: `Package ${pkg.is_active ? "deactivated" : "activated"} successfully`,
-                          })
-                        }}
-                        className="text-xs"
-                      >
-                        {pkg.is_active ? "Deactivate" : "Activate"}
-                      </Button>
-                      <Button variant="outline" size="sm" onClick={() => handleEdit(pkg)} className="flex-1">
-                        <Edit className="w-3 h-3 mr-1" />
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={() => handleEdit(pkg)}>
                         Edit
                       </Button>
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
+                        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive"
                         onClick={() => handleDelete(pkg.id)}
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
                       >
-                        <Trash2 className="w-3 h-3" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </Button>
                     </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
