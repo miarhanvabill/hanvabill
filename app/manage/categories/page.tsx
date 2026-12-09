@@ -221,40 +221,59 @@ export default function CategoriesPage() {
               Add Category
             </Button>
           </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{editingCategory ? "Edit Category" : "Add New Category"}</DialogTitle>
-              <DialogDescription>
-                {editingCategory ? "Update category information" : "Create a new product category"}
-              </DialogDescription>
+          <DialogContent className="sm:max-w-md p-0 gap-0 overflow-hidden">
+            <DialogHeader className="px-6 py-4 border-b bg-slate-50/70">
+              <div className="flex items-center gap-3">
+                <div className="h-9 w-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                  <FolderOpen className="h-4 w-4" />
+                </div>
+                <div>
+                  <DialogTitle className="text-base font-semibold">
+                    {editingCategory ? "Edit Category" : "Add New Category"}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs mt-0.5">
+                    {editingCategory ? "Update category details and hierarchy" : "Create a new product category"}
+                  </DialogDescription>
+                </div>
+              </div>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <Label htmlFor="name">Category Name</Label>
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="name" className="text-xs font-semibold text-slate-700">
+                  Category Name *
+                </Label>
                 <Input
                   id="name"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="e.g. Body Wash"
+                  className="h-9"
                   required
                 />
               </div>
-              <div>
-                <Label htmlFor="description">Description</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="description" className="text-xs font-semibold text-slate-700">
+                  Description
+                </Label>
                 <Textarea
                   id="description"
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="Brief description of products in this category..."
+                  rows={3}
                 />
               </div>
-              <div>
-                <Label htmlFor="parent">Parent Category (Optional)</Label>
+              <div className="space-y-1.5">
+                <Label htmlFor="parent" className="text-xs font-semibold text-slate-700">
+                  Parent Category (Optional)
+                </Label>
                 <select
                   id="parent"
                   value={formData.parent_id}
                   onChange={(e) => setFormData({ ...formData, parent_id: e.target.value })}
-                  className="w-full p-2 border rounded-md"
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
-                  <option value="">No Parent</option>
+                  <option value="">No Parent (Root Category)</option>
                   {categories
                     .filter((c) => c.id !== editingCategory?.id)
                     .map((category) => (
@@ -264,11 +283,13 @@ export default function CategoriesPage() {
                     ))}
                 </select>
               </div>
-              <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setIsDialogOpen(false)}>
+              <DialogFooter className="pt-3 border-t gap-2 sm:gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => setIsDialogOpen(false)}>
                   Cancel
                 </Button>
-                <Button type="submit">{editingCategory ? "Update Category" : "Create Category"}</Button>
+                <Button type="submit" size="sm">
+                  {editingCategory ? "Update Category" : "Create Category"}
+                </Button>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -276,55 +297,59 @@ export default function CategoriesPage() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Categories</CardTitle>
-            <FolderOpen className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalCategories}</div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Categories</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{totalCategories}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+              <FolderOpen className="h-5 w-5" />
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Active Categories</CardTitle>
-            <FolderOpen className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{activeCategories}</div>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Active Categories</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">{activeCategories}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <FolderOpen className="h-5 w-5" />
+            </div>
           </CardContent>
         </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Products</CardTitle>
-            <Package className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{totalProducts}</div>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Products</p>
+              <p className="text-2xl font-bold tracking-tight text-blue-600 mt-0.5">{totalProducts}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Package className="h-5 w-5" />
+            </div>
           </CardContent>
         </Card>
       </div>
 
       {/* Categories Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Product Categories</CardTitle>
-          <div className="flex gap-4">
-            <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                <Input
-                  placeholder="Search categories..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-8"
-                />
-              </div>
-            </div>
+      <Card className="py-0 gap-0 shadow-sm">
+        <CardHeader className="px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <CardTitle className="text-base font-semibold">Product Categories</CardTitle>
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search categories..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 h-9"
+            />
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-0">
           {filteredCategories.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               {categories.length === 0
