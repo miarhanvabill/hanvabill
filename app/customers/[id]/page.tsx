@@ -9,6 +9,7 @@ import { getCustomerPackages } from "@/app/actions/customer-packages"
 import { getCustomerLoyalty } from "@/app/actions/loyalty"
 import { getCustomerWalletDetails } from "@/app/actions/wallet"
 import { CustomerProfileDisplay } from "@/components/customer-profile-display"
+import { PageLoader } from "@/components/ui/page-loader"
 
 async function CustomerDetailsContent({ id }: { id: string }) {
   try {
@@ -59,14 +60,7 @@ export default async function CustomerDetailsPage({ params }: { params: Promise<
   const resolvedParams = await params;
   return (
     <Suspense
-      fallback={
-        <div className="flex-1 flex items-center justify-center">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-            <p className="mt-2 text-gray-600">Loading customer details...</p>
-          </div>
-        </div>
-      }
+      fallback={<PageLoader fullScreen label="Loading customer profile..." sublabel="Loading visits, wallet & loyalty history" />}
     >
       <CustomerDetailsContent id={resolvedParams.id} />
     </Suspense>

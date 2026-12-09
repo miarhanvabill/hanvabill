@@ -4,6 +4,7 @@ import type React from "react"
 
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter } from "next/navigation"
+import { PageLoader } from "@/components/ui/page-loader"
 import { useEffect } from "react"
 
 export function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -17,14 +18,7 @@ export function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }, [user, loading, router])
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-2 text-gray-600">Loading...</p>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Verifying session..." />
   }
 
   if (!user) {

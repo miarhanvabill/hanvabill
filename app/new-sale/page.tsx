@@ -7,6 +7,7 @@ import { ServiceSelectionScreen } from "@/components/service-selection-screen"
 import { CheckoutScreen } from "@/components/checkout-screen"
 import { InvoiceScreen, type Invoice, type Customer } from "@/components/invoice-screen"
 import { Button } from "@/components/ui/button"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Card, CardContent } from "@/components/ui/card"
 import { ArrowLeft, User, ShoppingCart, CreditCard, FileText } from "lucide-react"
 import { toast } from "sonner"
@@ -379,11 +380,7 @@ function NewSaleContent() {
 function NewSalePage() {
   return (
     <Suspense
-      fallback={
-        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900" />
-        </div>
-      }
+      fallback={<PageLoader fullScreen label="Preparing POS..." sublabel="Loading catalog & customer lookup" />}
     >
       <NewSaleContent />
     </Suspense>

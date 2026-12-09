@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -345,14 +346,7 @@ export default function BookingDetailsPage() {
   }
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-2 text-gray-600">Loading booking details...</p>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading booking details..." sublabel="Fetching services, staff & payment info" />
   }
 
   if (!booking) {
