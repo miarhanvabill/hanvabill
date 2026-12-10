@@ -6,7 +6,21 @@ import {
   FONADA_AI_TEMPLATES_URL,
   FONADA_AI_DEFAULT_TOKEN,
   FONADA_AI_HANVA_ACCOUNT_ID,
+  resolveFonadaAccountIdByWaba,
 } from "@/lib/fonada-ai"
+import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
+
+async function getTenantFonadaAccountId(): Promise<string> {
+  try {
+    return await withTenantAuth(async ({ sql, tenantId }) => {
+      const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
+      const resolved = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      return resolved || FONADA_AI_HANVA_ACCOUNT_ID
+    })
+  } catch {
+    return FONADA_AI_HANVA_ACCOUNT_ID
+  }
+}
 
 function safeRevalidate(path: string) {
   try {
@@ -43,8 +57,9 @@ export async function fetchMetaTemplates(
   let fetchedTemplates: MetaTemplate[] = []
 
   try {
+    const accountId = await getTenantFonadaAccountId()
     const url = new URL(FONADA_AI_TEMPLATES_URL)
-    url.searchParams.set("account_id", FONADA_AI_HANVA_ACCOUNT_ID)
+    url.searchParams.set("account_id", accountId)
     if (status && status !== "ALL") {
       url.searchParams.set("status", status.toUpperCase())
     }
@@ -164,6 +179,7 @@ export async function syncMetaTemplatesFromFonada(): Promise<{
   count?: number
 }> {
   try {
+    const accountId = await getTenantFonadaAccountId()
     const res = await fetch(FONADA_AI_TEMPLATE_MANAGER_URL, {
       method: "POST",
       headers: {
@@ -172,7 +188,7 @@ export async function syncMetaTemplatesFromFonada(): Promise<{
       },
       body: JSON.stringify({
         action: "sync",
-        account_id: FONADA_AI_HANVA_ACCOUNT_ID,
+        account_id: accountId,
       }),
       cache: "no-store",
     })
@@ -243,7 +259,7 @@ export async function checkTemplateApprovalStatus(templateName: string): Promise
         action: "get_status",
         templateId: targetTemplateId,
         templateName: templateName,
-        account_id: FONADA_AI_HANVA_ACCOUNT_ID,
+        account_id: await getTenantFonadaAccountId(),
       }),
       cache: "no-store",
     })
@@ -421,10 +437,11 @@ export async function createMetaTemplateSubmission(data: CreateTemplateInput): P
       }
     }
 
+    const accountId = await getTenantFonadaAccountId()
     const payload = {
       action: "create",
-      accountId: FONADA_AI_HANVA_ACCOUNT_ID,
-      account_id: FONADA_AI_HANVA_ACCOUNT_ID,
+      accountId,
+      account_id: accountId,
       templateData: {
         name: cleanName,
         category: (data.category || "UTILITY").toUpperCase(),
@@ -508,7 +525,7 @@ export async function deleteMetaTemplate(templateName: string): Promise<{
         action: "delete",
         templateName,
         templateId: targetTemplateId,
-        account_id: FONADA_AI_HANVA_ACCOUNT_ID,
+        account_id: await getTenantFonadaAccountId(),
       }),
       cache: "no-store",
     })
