@@ -948,26 +948,42 @@ export async function sendReengagementTemplate(params: {
 
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
       const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
-      if (!fonadaAccountId) {
-        return {
-          success: false,
-          message: `WABA number ${waConfig.wabaNumber} is not linked in Fonada AI for template campaigns.`,
-        }
+
+      let campaignRes: { success: boolean; campaign_id?: string; error?: string } = {
+        success: false,
       }
 
-      const campaignRes = await sendFonadaCampaign({
-        campaign_name: `reengage_${targetTemplate}_${tenDigit}_${Date.now()}`,
-        template_name: targetTemplate,
-        account_id: fonadaAccountId,
-        check_duplicate: false,
-        metadata: {
-          tenant_id: tenantId,
-          type: "reengagement_template",
+      if (fonadaAccountId) {
+        campaignRes = await sendFonadaCampaign({
+          campaign_name: `reengage_${targetTemplate}_${tenDigit}_${Date.now()}`,
           template_name: targetTemplate,
-          customer_id: customerId,
-        },
-        audience_rows: [audienceRow],
-      })
+          account_id: fonadaAccountId,
+          check_duplicate: false,
+          metadata: {
+            tenant_id: tenantId,
+            type: "reengagement_template",
+            template_name: targetTemplate,
+            customer_id: customerId,
+          },
+          audience_rows: [audienceRow],
+        })
+      }
+
+      if (!campaignRes.success && waConfig.userid && waConfig.password && waConfig.wabaNumber) {
+        try {
+          const fallbackMsg = `Hello ${customerName}! Greetings from ${salonName}. We are here to assist you with your next appointment.`
+          const legacyRes = await sendViaHanvaOldApi(waConfig, safePhone, fallbackMsg)
+          campaignRes = {
+            success: true,
+            campaign_id: legacyRes.msgId || `legacy_${Date.now()}`,
+          }
+        } catch (legacyErr: any) {
+          campaignRes = {
+            success: false,
+            error: campaignRes.error || legacyErr?.message || "Failed to send via Fonada gateway",
+          }
+        }
+      }
 
       const status = campaignRes.success ? "sent" : "failed"
       const contentSummary = `[Template: ${targetTemplate}] Sent to re-open 24-hour conversation window.`

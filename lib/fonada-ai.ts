@@ -218,14 +218,37 @@ export async function resolveFonadaAccountIdByWaba(
   try {
     const now = Date.now()
     if (now - fonadaAccountsCache.fetchedAt > 5 * 60 * 1000 || fonadaAccountsCache.accounts.length === 0) {
-      const res = await listFonadaAccounts(apiToken)
-      const list = Array.isArray(res)
-        ? res
-        : Array.isArray(res?.accounts)
-          ? res.accounts
-          : Array.isArray(res?.data)
-            ? res.data
-            : []
+      const extractList = (res: any): any[] => {
+        if (Array.isArray(res)) return res
+        if (Array.isArray(res?.accounts)) return res.accounts
+        if (Array.isArray(res?.data?.accounts)) return res.data.accounts
+        if (Array.isArray(res?.data)) return res.data
+        if (Array.isArray(res?.items)) return res.items
+        if (Array.isArray(res?.wabas)) return res.wabas
+        return []
+      }
+
+      let res = await listFonadaAccounts(apiToken)
+      let list = extractList(res)
+
+      if (list.length === 0) {
+        try {
+          const mgrRes = await fetch("https://app.fonada.ai/functions/v1/whatsapp_template_manager", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiToken}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({ action: "list_accounts" }),
+          })
+          const mgrJson = await mgrRes.json().catch(() => null)
+          list = extractList(mgrJson)
+          if (list.length === 0) {
+            console.warn("[Fonada AI] list_accounts returned no list:", { templatesRes: res, managerRes: mgrJson })
+          }
+        } catch {}
+      }
+
       if (list.length > 0) {
         fonadaAccountsCache.accounts = list
         fonadaAccountsCache.fetchedAt = now
@@ -240,13 +263,23 @@ export async function resolveFonadaAccountIdByWaba(
         acc?.display_phone_number,
         acc?.mobile,
         acc?.whatsapp_number,
+        acc?.wabaNumber,
+        acc?.number,
       ]
+      let matched = false
       for (const c of candidates) {
         const cDigits = String(c || "").replace(/[^0-9]/g, "")
         if (cDigits.length >= 10 && cDigits.slice(-10) === tenDigit) {
-          const resolvedId = acc?.id || acc?.account_id
-          if (resolvedId) return String(resolvedId)
+          matched = true
+          break
         }
+      }
+      if (!matched && JSON.stringify(acc).replace(/[^0-9]/g, "").includes(tenDigit)) {
+        matched = true
+      }
+      if (matched) {
+        const resolvedId = acc?.id || acc?.account_id
+        if (resolvedId) return String(resolvedId)
       }
     }
   } catch (err) {
