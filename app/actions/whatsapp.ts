@@ -6,7 +6,9 @@ import {
   sendFonadaInteractiveMessage,
   sendFonadaImageMessage,
   sendFonadaDocumentMessage,
+  resolveFonadaAccountIdByWaba,
 } from "@/lib/fonada-ai"
+import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
 import type { FonadaAudienceRow } from "@/lib/fonada-ai"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getBusinessSettings } from "@/app/actions/settings"
@@ -640,10 +642,20 @@ export async function sendInteractiveChatButtons(params: {
       const tenDigit = cleanDigits.slice(-10)
       const safePhone = `91${tenDigit}`
 
+      const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      if (!fonadaAccountId) {
+        return {
+          success: false,
+          message: `WABA number ${waConfig.wabaNumber} is not linked in Fonada AI for interactive button messages.`,
+        }
+      }
+
       const fonadaRes = await sendFonadaInteractiveMessage({
         phone: safePhone,
         bodyText: params.bodyText.trim(),
         buttons: params.buttons,
+        accountId: fonadaAccountId,
       })
 
       const messageContent =
@@ -748,6 +760,15 @@ export async function sendMediaChatAttachment(params: {
       const tenDigit = cleanDigits.slice(-10)
       const safePhone = `91${tenDigit}`
 
+      const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      if (!fonadaAccountId) {
+        return {
+          success: false,
+          message: `WABA number ${waConfig.wabaNumber} is not linked in Fonada AI for media messages.`,
+        }
+      }
+
       let fonadaRes: { success: boolean; messageId?: string; error?: string }
 
       if (params.mediaType === "image") {
@@ -755,6 +776,7 @@ export async function sendMediaChatAttachment(params: {
           phone: safePhone,
           imageUrl: params.url.trim(),
           caption: params.caption?.trim(),
+          accountId: fonadaAccountId,
         })
       } else {
         fonadaRes = await sendFonadaDocumentMessage({
@@ -762,6 +784,7 @@ export async function sendMediaChatAttachment(params: {
           documentUrl: params.url.trim(),
           filename: params.filename?.trim() || "document.pdf",
           caption: params.caption?.trim(),
+          accountId: fonadaAccountId,
         })
       }
 
@@ -923,9 +946,19 @@ export async function sendReengagementTemplate(params: {
           break
       }
 
+      const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      if (!fonadaAccountId) {
+        return {
+          success: false,
+          message: `WABA number ${waConfig.wabaNumber} is not linked in Fonada AI for template campaigns.`,
+        }
+      }
+
       const campaignRes = await sendFonadaCampaign({
         campaign_name: `reengage_${targetTemplate}_${tenDigit}_${Date.now()}`,
         template_name: targetTemplate,
+        account_id: fonadaAccountId,
         check_duplicate: false,
         metadata: {
           tenant_id: tenantId,

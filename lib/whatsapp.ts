@@ -1,6 +1,6 @@
 import { sql as baseSql } from "@/lib/db";
 import { getTenantWhatsAppConfig, DEFAULT_HANVA_WABA_NUMBER } from "@/lib/whatsapp-automations";
-import { sendFonadaCampaign, sendFonadaDirectMessage } from "@/lib/fonada-ai";
+import { sendFonadaCampaign, sendFonadaDirectMessage, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai";
 
 export { DEFAULT_HANVA_WABA_NUMBER };
 
@@ -31,17 +31,18 @@ export async function sendViaHanvaOldApi(creds: any, phone: string, text: string
   const rawDigits = rawConfigWaba.replace(/[^0-9]/g, '');
   const tenDigits = rawDigits.length >= 10 ? rawDigits.slice(-10) : officialHanvaTen;
 
+  // Always prioritize the tenant's configured WABA mobile number first
   const candidateWabas = [
-    `91${officialHanvaTen}`,                // "917965373459" (Standard Fonada format: Country code + 10 digits)
-    officialHanvaTen,                       // "7965373459" (10-digit national number)
-    `+91${officialHanvaTen}`,               // "+917965373459" (E.164 with plus)
-    `0${officialHanvaTen}`,                 // "07965373459" (Domestic STD prefix)
-    `+91 79 6537 3459`,                     // Official format with spaces
-    `91 79 6537 3459`,
-    `079 6537 3459`,
+    `91${tenDigits}`,
+    tenDigits,
+    `+91${tenDigits}`,
+    `0${tenDigits}`,
     rawConfigWaba,
-    tenDigits !== officialHanvaTen ? `91${tenDigits}` : '',
-    tenDigits !== officialHanvaTen ? tenDigits : '',
+    ...(tenDigits === officialHanvaTen ? [
+      `+91 79 6537 3459`,
+      `91 79 6537 3459`,
+      `079 6537 3459`,
+    ] : []),
   ].filter((v, i, a) => Boolean(v) && !v.includes("78543347642") && a.indexOf(v) === i);
 
   let lastError: any = null;
@@ -72,15 +73,7 @@ export async function sendViaHanvaOldApi(creds: any, phone: string, text: string
         throw lastError;
       }
 
-      // If testWaba succeeded, persist it so future sends are instantaneous
-      if (testWaba && testWaba !== creds.wabaNumber) {
-        try {
-          baseSql`
-            UPDATE store_settings SET setting_value = ${testWaba}, updated_at = NOW()
-            WHERE setting_key = 'whatsapp.wabaNumber'
-          `.catch(() => {});
-        } catch {}
-      }
+
 
       return { safePhone, msgId: data.msgId || null, wabaNumber: testWaba };
     } catch (err: any) {
@@ -124,27 +117,33 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     let dispatchedViaFonada = false;
 
     try {
-      const campaignRes = await sendFonadaCampaign({
-        campaign_name: `inv_${tenDigit}_${Date.now()}`,
-        template_name: "invoice_receipt",
-        check_duplicate: false,
-        audience_rows: [
-          {
-            phone: `91${tenDigit}`,
-            Phone: `91${tenDigit}`,
-            BODY_1: data.customerName || "Valued Guest",
-            BODY_2: salonName,
-            BODY_3: String(data.amount || 0),
-            BODY_4: invoiceUrl,
-          },
-        ],
-      });
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(wabaNumber);
+      if (fonadaAccountId) {
+        const campaignRes = await sendFonadaCampaign({
+          campaign_name: `inv_${tenDigit}_${Date.now()}`,
+          template_name: "invoice_receipt",
+          account_id: fonadaAccountId,
+          check_duplicate: false,
+          audience_rows: [
+            {
+              phone: `91${tenDigit}`,
+              Phone: `91${tenDigit}`,
+              BODY_1: data.customerName || "Valued Guest",
+              BODY_2: salonName,
+              BODY_3: String(data.amount || 0),
+              BODY_4: invoiceUrl,
+            },
+          ],
+        });
 
-      if (campaignRes.success) {
-        dispatchedViaFonada = true;
-        safePhone = `91${tenDigit}`;
-        msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
-        console.log(`[WhatsApp Service] Successfully sent invoice template via Fonada campaign ${msgId}`);
+        if (campaignRes.success) {
+          dispatchedViaFonada = true;
+          safePhone = `91${tenDigit}`;
+          msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
+          console.log(`[WhatsApp Service] Successfully sent invoice template via Fonada campaign ${msgId} (account: ${fonadaAccountId})`);
+        }
+      } else {
+        console.log(`[WhatsApp Service] Custom WABA ${wabaNumber} not in Fonada AI; dispatching invoice via SendMsgOld.`);
       }
     } catch (fonadaErr) {
       console.warn("[WhatsApp Service] Fonada invoice campaign error:", fonadaErr);
@@ -210,20 +209,26 @@ export async function sendWhatsAppText(tenantId: string, customerPhone: string, 
 
     let sendError: string | null = null;
 
-    // 1. Dispatch via modern Fonada AI WhatsApp message sender
+    // 1. Dispatch via modern Fonada AI WhatsApp message sender (only if tenant's WABA matches a Fonada AI account)
     try {
-      const fonadaRes = await sendFonadaDirectMessage({
-        phone: customerPhone,
-        text: text,
-      });
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(config.wabaNumber);
+      if (fonadaAccountId) {
+        const fonadaRes = await sendFonadaDirectMessage({
+          phone: customerPhone,
+          text: text,
+          accountId: fonadaAccountId,
+        });
 
-      if (fonadaRes.success) {
-        dispatchedViaFonada = true;
-        msgId = fonadaRes.messageId || `fonada_${Date.now()}`;
-        console.log(`[WhatsApp Service] Dispatched live chat message via Fonada to ${safePhone} (msgId: ${msgId})`);
+        if (fonadaRes.success) {
+          dispatchedViaFonada = true;
+          msgId = fonadaRes.messageId || `fonada_${Date.now()}`;
+          console.log(`[WhatsApp Service] Dispatched live chat message via Fonada to ${safePhone} (msgId: ${msgId}, account: ${fonadaAccountId})`);
+        } else {
+          sendError = fonadaRes.error || null;
+          console.warn(`[WhatsApp Service] Fonada direct sender error: ${fonadaRes.error}. Trying legacy fallback...`);
+        }
       } else {
-        sendError = fonadaRes.error || null;
-        console.warn(`[WhatsApp Service] Fonada direct sender error: ${fonadaRes.error}. Trying legacy fallback...`);
+        console.log(`[WhatsApp Service] Custom WABA ${config.wabaNumber} not in Fonada AI; dispatching via SendMsgOld.`);
       }
     } catch (fonadaErr: any) {
       sendError = fonadaErr?.message || String(fonadaErr);

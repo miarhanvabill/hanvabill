@@ -189,6 +189,73 @@ export async function listFonadaAccounts(apiToken: string = FONADA_AI_DEFAULT_TO
   }
 }
 
+const fonadaAccountsCache: {
+  accounts: any[]
+  fetchedAt: number
+} = {
+  accounts: [],
+  fetchedAt: 0,
+}
+
+/**
+ * Resolve a Fonada AI account_id by the tenant's configured WABA mobile number.
+ * - If wabaNumber is empty or matches Hanva's default (7965373459), returns FONADA_AI_HANVA_ACCOUNT_ID.
+ * - Otherwise, queries list_accounts (cached 5m) and matches by last 10 digits.
+ * - Returns null if the custom WABA number is not linked in Fonada AI (so caller uses legacy SendMsgOld with the tenant's wabaNumber instead of falling back to Hanva's default number).
+ */
+export async function resolveFonadaAccountIdByWaba(
+  wabaNumber?: string,
+  apiToken: string = FONADA_AI_DEFAULT_TOKEN
+): Promise<string | null> {
+  const digits = String(wabaNumber || "").replace(/[^0-9]/g, "")
+  const tenDigit = digits.length >= 10 ? digits.slice(-10) : ""
+  const defaultTen = FONADA_AI_HANVA_PHONE.slice(-10)
+
+  if (!tenDigit || tenDigit === defaultTen) {
+    return FONADA_AI_HANVA_ACCOUNT_ID
+  }
+
+  try {
+    const now = Date.now()
+    if (now - fonadaAccountsCache.fetchedAt > 5 * 60 * 1000 || fonadaAccountsCache.accounts.length === 0) {
+      const res = await listFonadaAccounts(apiToken)
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.accounts)
+          ? res.accounts
+          : Array.isArray(res?.data)
+            ? res.data
+            : []
+      if (list.length > 0) {
+        fonadaAccountsCache.accounts = list
+        fonadaAccountsCache.fetchedAt = now
+      }
+    }
+
+    for (const acc of fonadaAccountsCache.accounts) {
+      const candidates = [
+        acc?.phone,
+        acc?.phone_number,
+        acc?.waba_number,
+        acc?.display_phone_number,
+        acc?.mobile,
+        acc?.whatsapp_number,
+      ]
+      for (const c of candidates) {
+        const cDigits = String(c || "").replace(/[^0-9]/g, "")
+        if (cDigits.length >= 10 && cDigits.slice(-10) === tenDigit) {
+          const resolvedId = acc?.id || acc?.account_id
+          if (resolvedId) return String(resolvedId)
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("[Fonada AI] resolveFonadaAccountIdByWaba failed:", err)
+  }
+
+  return null
+}
+
 /**
  * Fetch approved templates for a given account
  */
