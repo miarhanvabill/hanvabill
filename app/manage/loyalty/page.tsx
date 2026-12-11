@@ -308,19 +308,19 @@ export default function LoyaltyPage() {
                   </div>
 
                   {/* Earning */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
-                      <Label className="text-base font-medium">Earn Points on Purchase</Label>
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm text-gray-600">Give points when customers pay</p>
-                        <Switch
-                          checked={settings.earn_on_purchase_enabled}
-                          onCheckedChange={(checked) => setSettings({ ...settings, earn_on_purchase_enabled: checked })}
-                        />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
+                    <div className="flex items-center justify-between rounded-lg border px-4 py-3 bg-slate-50/50">
+                      <div>
+                        <Label className="text-sm font-semibold text-slate-800">Earn Points on Purchase</Label>
+                        <p className="text-xs text-muted-foreground mt-0.5">Give points automatically when customers pay</p>
                       </div>
+                      <Switch
+                        checked={settings.earn_on_purchase_enabled}
+                        onCheckedChange={(checked) => setSettings({ ...settings, earn_on_purchase_enabled: checked })}
+                      />
                     </div>
-                    <div>
-                      <Label htmlFor="pointsPerRupee">Points per Rupee</Label>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="pointsPerRupee" className="text-sm font-semibold text-slate-800">Points per Rupee</Label>
                       <Input
                         id="pointsPerRupee"
                         type="number"

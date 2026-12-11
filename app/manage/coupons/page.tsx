@@ -23,9 +23,13 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
+  ArrowLeft,
+  Download,
+  CheckCircle2,
 } from "lucide-react"
 import { formatCurrency } from "@/lib/currency"
-import { PageHeader } from "@/components/page-header"
+import Link from "next/link"
+import { PageLoader } from "@/components/ui/page-loader"
 
 interface Coupon {
   id: number
@@ -49,6 +53,7 @@ export default function CouponsManagePage() {
   const [coupons, setCoupons] = useState<Coupon[]>([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive" | "expired">("all")
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
   const [editingCoupon, setEditingCoupon] = useState<Coupon | null>(null)
   const getTodayStr = () => new Date().toISOString().split("T")[0]
@@ -360,77 +365,110 @@ export default function CouponsManagePage() {
     })
   }
 
-  const filteredCoupons = coupons.filter(
-    (coupon) =>
-      coupon.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      coupon.description.toLowerCase().includes(searchTerm.toLowerCase()),
-  )
+  const isExpired = (validUntil: string) => new Date(validUntil) < new Date()
 
-  const isExpired = (validUntil: string) => {
-    return new Date(validUntil) < new Date()
+  const filteredCoupons = coupons.filter((coupon) => {
+    const q = searchTerm.toLowerCase()
+    const matchesSearch =
+      !q ||
+      coupon.code.toLowerCase().includes(q) ||
+      (coupon.name || "").toLowerCase().includes(q) ||
+      (coupon.description || "").toLowerCase().includes(q)
+    const expired = isExpired(coupon.valid_until)
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && coupon.is_active && !expired) ||
+      (statusFilter === "inactive" && !coupon.is_active) ||
+      (statusFilter === "expired" && expired)
+    return matchesSearch && matchesStatus
+  })
+
+  const exportCsv = () => {
+    const headers = ["Code", "Name", "Type", "Value", "Min Order", "Used", "Limit", "Valid Until", "Status"]
+    const rows = filteredCoupons.map((c) => [
+      c.code,
+      `"${(c.name || "").replace(/"/g, '""')}"`,
+      c.discount_type,
+      c.discount_value,
+      c.min_order_amount,
+      c.used_count,
+      c.usage_limit || "Unlimited",
+      c.valid_until,
+      c.is_active ? "Active" : "Inactive",
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `coupons-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-2 text-gray-600">Loading coupons...</p>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading coupons..." />
   }
 
   return (
-    <div className="flex-1 flex flex-col">
-      <div className="px-6 pt-6 bg-white border-b">
-        <PageHeader
-          title="Coupons"
-          subtitle="Create and manage discount coupons to boost sales and attract more clients"
-          showBackButton
-          backHref="/manage"
-        />
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/manage">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Coupons & Promo Codes</h1>
+            <p className="text-sm text-muted-foreground">
+              Create and manage discount coupons to boost sales and attract more clients
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-xs font-medium text-slate-700">
+            {connectionStatus === "connected" ? (
+              <Wifi className="w-3.5 h-3.5 text-emerald-600" />
+            ) : connectionStatus === "connecting" ? (
+              <RefreshCw className="w-3.5 h-3.5 text-blue-600 animate-spin" />
+            ) : (
+              <WifiOff className="w-3.5 h-3.5 text-rose-600" />
+            )}
+            <span>{coupons.length} coupons</span>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchCoupons}
+            disabled={connectionStatus === "connecting"}
+            className="h-9 gap-1.5"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${connectionStatus === "connecting" ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={exportCsv}>
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            className="h-9 gap-1.5"
+            onClick={() => {
+              resetForm()
+              setEditingCoupon(null)
+              setIsAddDialogOpen(true)
+            }}
+          >
+            <Plus className="w-4 h-4" />
+            Add Coupon
+          </Button>
+        </div>
       </div>
 
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Add Coupon Button and Connection Status */}
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-2">
-              <div className="flex items-center gap-2 px-3 py-1 bg-gray-100 rounded-full text-sm">
-                {connectionStatus === "connected" ? (
-                  <Wifi className="w-3 h-3 text-green-600" />
-                ) : connectionStatus === "connecting" ? (
-                  <RefreshCw className="w-3 h-3 text-blue-600 animate-spin" />
-                ) : (
-                  <WifiOff className="w-3 h-3 text-red-600" />
-                )}
-                <span className="text-xs text-gray-600">
-                  {connectionStatus === "connected" && `${coupons.length} coupons`}
-                  {connectionStatus === "connecting" && "Syncing..."}
-                  {connectionStatus === "disconnected" && "Offline"}
-                </span>
-                {lastFetch && <span className="text-xs text-gray-500">{lastFetch.toLocaleTimeString()}</span>}
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={fetchCoupons}
-                disabled={connectionStatus === "connecting"}
-                className="gap-1 bg-transparent"
-              >
-                <RefreshCw className={`w-3 h-3 ${connectionStatus === "connecting" ? "animate-spin" : ""}`} />
-                Refresh
-              </Button>
-            </div>
-            
-            <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-              <DialogTrigger asChild>
-                <Button className="gap-2">
-                  <Plus className="w-4 h-4" />
-                  Add Coupon
-                </Button>
-              </DialogTrigger>
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
               <DialogContent className="max-w-2xl">
                 <DialogHeader>
                   <DialogTitle>{editingCoupon ? "Edit Coupon" : "Add New Coupon"}</DialogTitle>
@@ -584,81 +622,101 @@ export default function CouponsManagePage() {
                 </div>
               </DialogContent>
             </Dialog>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Coupons</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{coupons.length}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Ticket className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Active Coupons</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                {coupons.filter((c) => c.is_active).length}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Redemptions</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">
+                {coupons.reduce((sum, c) => sum + c.used_count, 0)}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Expired</p>
+              <p className="text-2xl font-bold tracking-tight text-rose-600 mt-0.5">
+                {coupons.filter((c) => isExpired(c.valid_until)).length}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <Calendar className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filter Toolbar */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${coupons.length})` },
+                { key: "active", label: "Active" },
+                { key: "inactive", label: "Inactive" },
+                { key: "expired", label: "Expired" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  statusFilter === tab.key
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
-
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Coupons</p>
-                    <p className="text-2xl font-bold">{coupons.length}</p>
-                  </div>
-                  <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                    <Ticket className="w-4 h-4 text-blue-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Active Coupons</p>
-                    <p className="text-2xl font-bold">{coupons.filter((c) => c.is_active).length}</p>
-                  </div>
-                  <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                    <Badge className="w-4 h-4 text-green-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Usage</p>
-                    <p className="text-2xl font-bold">{coupons.reduce((sum, c) => sum + c.used_count, 0)}</p>
-                  </div>
-                  <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-                    <IndianRupee className="w-4 h-4 text-purple-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Expired</p>
-                    <p className="text-2xl font-bold">{coupons.filter((c) => isExpired(c.valid_until)).length}</p>
-                  </div>
-                  <div className="w-8 h-8 bg-red-100 rounded-full flex items-center justify-center">
-                    <Calendar className="w-4 h-4 text-red-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+          <div className="relative w-full lg:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search coupon code or name..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 h-9"
+            />
           </div>
-
-          {/* Search */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  placeholder="Search coupons..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </CardContent>
-          </Card>
+        </div>
+      </Card>
 
           {/* Coupons Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -770,14 +828,31 @@ export default function CouponsManagePage() {
           </div>
 
           {filteredCoupons.length === 0 && (
-            <Card>
+            <Card className="py-0 gap-0 shadow-sm">
               <CardContent className="p-12 text-center">
-                <p className="text-gray-500">No coupons found matching your criteria.</p>
+                <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                  <Ticket className="h-6 w-6" />
+                </div>
+                <h3 className="text-sm font-semibold text-slate-900 mb-1">No Coupons Found</h3>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto mb-4">
+                  {coupons.length === 0
+                    ? "Create your first promo code or seasonal discount to boost repeat bookings."
+                    : "No coupons match your search or status filter."}
+                </p>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    resetForm()
+                    setEditingCoupon(null)
+                    setIsAddDialogOpen(true)
+                  }}
+                >
+                  <Plus className="w-4 h-4 mr-1.5" />
+                  Create First Coupon
+                </Button>
               </CardContent>
             </Card>
           )}
-        </div>
-      </main>
     </div>
   )
 }

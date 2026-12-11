@@ -84,7 +84,7 @@ interface SummaryStats {
 
 export default function AdvancedReportsPage() {
   const defaultDates = getDefaultCustomDates()
-  const [dateRange, setDateRange] = useState("This Year")
+  const [dateRange, setDateRange] = useState("Today")
   const [customStartDate, setCustomStartDate] = useState(defaultDates.startDate)
   const [customEndDate, setCustomEndDate] = useState(defaultDates.endDate)
   const [selectedReport, setSelectedReport] = useState("revenue")
