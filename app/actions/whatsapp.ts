@@ -1,7 +1,5 @@
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { sendWhatsAppText, sendViaHanvaOldApi } from "@/lib/whatsapp"
 import {
   sendFonadaCampaign,
@@ -80,10 +78,6 @@ export interface CustomerChatSidebarInfo {
 }
 
 async function ensureWhatsAppSchema(sql: any, tenantId: string) {
-  return ensureSchemaOnce(`whatsapp:${tenantId}`, () => _ensureWhatsAppSchemaRaw(sql, tenantId))
-}
-
-async function _ensureWhatsAppSchemaRaw(sql: any, tenantId: string) {
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS whatsapp_messages (

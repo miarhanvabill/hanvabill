@@ -1,8 +1,6 @@
 // app/actions/coupons.ts
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from '@/lib/withTenantAuth'
 
 export interface Coupon {
@@ -219,10 +217,6 @@ export async function validateCoupon(
 
 let couponsSchemaEnsured = false;
 async function ensureCouponsSchema(sql: any) {
-  return ensureSchemaOnce("coupons", () => _ensureCouponsSchemaRaw(sql))
-}
-
-async function _ensureCouponsSchemaRaw(sql: any) {
   if (couponsSchemaEnsured) return;
   try {
     // 1. Drop the legacy global unique constraint on code so each salon has its own coupon code space

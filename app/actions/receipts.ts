@@ -2,17 +2,11 @@
 
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from "@/lib/withTenantAuth"
 
 let receiptsSchemaEnsured = false
 
 async function ensureReceiptsSchema(sql: any) {
-  return ensureSchemaOnce("receipts", () => _ensureReceiptsSchemaRaw(sql))
-}
-
-async function _ensureReceiptsSchemaRaw(sql: any) {
   if (receiptsSchemaEnsured) return
   try {
     // 1. inventory_receipts table

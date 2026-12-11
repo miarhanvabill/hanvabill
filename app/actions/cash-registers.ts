@@ -1,6 +1,4 @@
 "use server"
-
-import { ensureSchemaOnce } from "@/lib/schema-guard"
 import { revalidatePath } from "next/cache"
 import { format } from "date-fns"
 import { withTenantAuth } from "@/lib/withTenantAuth"
@@ -64,10 +62,6 @@ export interface ZReportData {
 }
 
 export async function ensureCashRegisterSchema(sql: any, tenantId: string) {
-  return ensureSchemaOnce(`cash-registers:${tenantId}`, () => _ensureCashRegisterSchemaRaw(sql, tenantId))
-}
-
-async function _ensureCashRegisterSchemaRaw(sql: any, tenantId: string) {
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS cash_registers (

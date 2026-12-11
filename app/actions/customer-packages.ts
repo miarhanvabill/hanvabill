@@ -1,15 +1,9 @@
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from "@/lib/withTenantAuth"
 
 let customerPackagesSchemaEnsured = false
 async function ensureCustomerPackagesSchema(sql: any) {
-  return ensureSchemaOnce("customer-packages", () => _ensureCustomerPackagesSchemaRaw(sql))
-}
-
-async function _ensureCustomerPackagesSchemaRaw(sql: any) {
   if (customerPackagesSchemaEnsured) return
   try {
     await sql`

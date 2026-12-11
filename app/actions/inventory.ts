@@ -1,7 +1,5 @@
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from '@/lib/withTenantAuth'
 
 export interface InventoryItem {
@@ -195,10 +193,6 @@ const FALLBACK_STATS: InventoryStats = {
  * Idempotently ensures all salon columns exist in inventory and products tables
  */
 async function ensureInventorySchema(sql: any) {
-  return ensureSchemaOnce("inventory", () => _ensureInventorySchemaRaw(sql))
-}
-
-async function _ensureInventorySchemaRaw(sql: any) {
   try {
     await sql`
       ALTER TABLE inventory ADD COLUMN IF NOT EXISTS item_name VARCHAR(255);

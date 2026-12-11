@@ -1,7 +1,5 @@
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getInternalTenantId } from "@/lib/db"
 import { revalidatePath } from "next/cache"
@@ -81,10 +79,6 @@ export interface ProcessReferralCheckoutParams {
 // ==========================================
 
 export async function ensureReferralSchema(sql: any, tenantId: string) {
-  return ensureSchemaOnce(`referrals:${tenantId}`, () => _ensureReferralSchemaRaw(sql, tenantId))
-}
-
-async function _ensureReferralSchemaRaw(sql: any, tenantId: string) {
   try {
     // 1. Referral Settings Table
     await sql`

@@ -1,7 +1,5 @@
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from '@/lib/withTenantAuth'
 
 export interface Vendor {
@@ -17,10 +15,6 @@ export interface Vendor {
 }
 
 async function ensureVendorsSchema(sql: any) {
-  return ensureSchemaOnce("vendors", () => _ensureVendorsSchemaRaw(sql))
-}
-
-async function _ensureVendorsSchemaRaw(sql: any) {
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS vendors (

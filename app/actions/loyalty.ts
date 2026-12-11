@@ -1,6 +1,4 @@
 "use server"
-
-import { ensureSchemaOnce } from "@/lib/schema-guard"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 // ========== Types ==========
 export interface LoyaltySettings {
@@ -29,10 +27,6 @@ export interface CustomerLoyaltyRow {
 }
 // ========== Schema/infra helpers ==========
 async function ensureLoyaltySettingsSchema(sql: any, tenantId: string) {
-  return ensureSchemaOnce(`loyalty:${tenantId}`, () => _ensureLoyaltySettingsSchemaRaw(sql, tenantId))
-}
-
-async function _ensureLoyaltySettingsSchemaRaw(sql: any, tenantId: string) {
   // Settings table
   await sql`
     CREATE TABLE IF NOT EXISTS loyalty_settings (

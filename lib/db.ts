@@ -32,30 +32,18 @@ export async function getInternalTenantId(tenantKey: string, orgId?: string): Pr
       }
     }
 
-    // 1. Single prioritized lookup across slug, tenant_key, orgId, and name
-    const orgLookup = orgId || tenantKey;
-    const directMatch = await baseSql`
-      SELECT id, tenant_key, slug FROM tenants
-      WHERE LOWER(slug) = LOWER(${tenantKey})
-         OR tenant_key = ${tenantKey}
-         OR tenant_key = ${orgLookup}
-         OR LOWER(slug) = LOWER(${orgLookup})
-         OR LOWER(name) = LOWER(${tenantKey})
-      ORDER BY
-        CASE
-          WHEN LOWER(slug) = LOWER(${tenantKey}) THEN 1
-          WHEN tenant_key = ${tenantKey} THEN 2
-          WHEN tenant_key = ${orgLookup} OR LOWER(slug) = LOWER(${orgLookup}) THEN 3
-          ELSE 4
-        END
+    // 1. First try to find by slug (case-insensitive)
+    const bySlugResult = await baseSql`
+      SELECT id, tenant_key, slug FROM tenants 
+      WHERE (LOWER(slug) = LOWER(${tenantKey}) OR slug = ${tenantKey})
       LIMIT 1
-    `.catch(() => []);
-
-    if (directMatch.length > 0) {
-      const idStr = String(directMatch[0].id);
+    `.catch(() => [])
+    
+    if (bySlugResult.length > 0) {
+      const idStr = String(bySlugResult[0].id);
       tenantIdCache.set(cacheKey, idStr);
-      if (orgId && directMatch[0].tenant_key !== orgId && String(directMatch[0].slug || "").toLowerCase() === tenantKey.toLowerCase()) {
-        baseSql`UPDATE tenants SET tenant_key = ${orgId} WHERE id = ${directMatch[0].id}`.catch(() => {});
+      if (orgId && bySlugResult[0].tenant_key !== orgId) {
+        baseSql`UPDATE tenants SET tenant_key = ${orgId} WHERE id = ${bySlugResult[0].id}`.catch(() => {});
       }
       return idStr;
     }
@@ -65,9 +53,46 @@ export async function getInternalTenantId(tenantKey: string, orgId?: string): Pr
       SELECT tenant_id as id FROM mini_website_settings 
       WHERE (LOWER(custom_url_slug) = LOWER(${tenantKey}) OR custom_url_slug = ${tenantKey})
       LIMIT 1
-    `.catch(() => []);
+    `.catch(() => [])
     if (byMiniWebsiteSlug.length > 0) {
       const idStr = String(byMiniWebsiteSlug[0].id);
+      tenantIdCache.set(cacheKey, idStr);
+      return idStr;
+    }
+    
+    // 2. If not found by slug, try by tenant_key
+    const byKeyResult = await baseSql`
+      SELECT id, tenant_key, slug FROM tenants 
+      WHERE tenant_key = ${tenantKey}
+      LIMIT 1
+    `.catch(() => [])
+    
+    if (byKeyResult.length > 0) {
+      const idStr = String(byKeyResult[0].id);
+      tenantIdCache.set(cacheKey, idStr);
+      return idStr;
+    }
+
+    // 3. If orgId is provided and different from tenantKey, check by orgId
+    if (orgId && orgId !== tenantKey) {
+      const byOrgResult = await baseSql`
+        SELECT id, tenant_key, slug FROM tenants 
+        WHERE (tenant_key = ${orgId} OR LOWER(slug) = LOWER(${orgId})) 
+        LIMIT 1
+      `.catch(() => [])
+      if (byOrgResult.length > 0) {
+        const idStr = String(byOrgResult[0].id);
+        tenantIdCache.set(cacheKey, idStr);
+        return idStr;
+      }
+    }
+
+    // 4. Try matching by tenant name
+    const byNameResult = await baseSql`
+      SELECT id FROM tenants WHERE LOWER(name) = LOWER(${tenantKey}) LIMIT 1
+    `.catch(() => [])
+    if (byNameResult.length > 0) {
+      const idStr = String(byNameResult[0].id);
       tenantIdCache.set(cacheKey, idStr);
       return idStr;
     }

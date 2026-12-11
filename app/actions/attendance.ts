@@ -1,7 +1,5 @@
 "use server"
 
-import { ensureSchemaOnce } from "@/lib/schema-guard"
-
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 
@@ -293,10 +291,6 @@ export interface StaffLeaveRequest {
 
 let leaveSchemaEnsured = false
 async function ensureStaffLeavesSchema(sql: any) {
-  return ensureSchemaOnce("attendance-leaves", () => _ensureStaffLeavesSchemaRaw(sql))
-}
-
-async function _ensureStaffLeavesSchemaRaw(sql: any) {
   if (leaveSchemaEnsured) return
   try {
     await sql`
