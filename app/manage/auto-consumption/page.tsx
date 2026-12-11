@@ -1,8 +1,8 @@
 "use client"
 
 import type React from "react"
-
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useMemo } from "react"
+import Link from "next/link"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,11 +11,26 @@ import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { PageLoader } from "@/components/ui/page-loader"
 import { useToast } from "@/hooks/use-toast"
 import { useRealTimeSync } from "@/lib/websocket"
 import { formatCurrency } from "@/lib/currency"
-import { PageHeader } from "@/components/page-header"
-import { Plus, Search, RefreshCw, Settings, CheckCircle, TrendingUp, Edit, Trash2, Eye, Activity } from "lucide-react"
+import {
+  Plus,
+  Search,
+  RefreshCw,
+  Settings,
+  CheckCircle,
+  TrendingUp,
+  Edit,
+  Trash2,
+  Eye,
+  Activity,
+  ArrowLeft,
+  Download,
+  ArrowRight,
+  Zap,
+} from "lucide-react"
 
 import {
   getAutoConsumptionRules,
@@ -40,6 +55,7 @@ export default function AutoConsumptionPage() {
   const [stats, setStats] = useState<ConsumptionStats | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState("")
+  const [logSearch, setLogSearch] = useState("")
   const [filterStatus, setFilterStatus] = useState<"all" | "active" | "inactive">("all")
   const [filterType, setFilterType] = useState<"all" | "automatic" | "manual" | "conditional">("all")
   const [showCreateModal, setShowCreateModal] = useState(false)
@@ -59,8 +75,6 @@ export default function AutoConsumptionPage() {
   const loadData = useCallback(async () => {
     setIsLoading(true)
     try {
-      console.log("[v0] Loading auto-consumption data...")
-
       const [rulesData, logsData, statsData, servicesData, productsData] = await Promise.all([
         getAutoConsumptionRules(),
         getConsumptionLogs(),
@@ -69,17 +83,12 @@ export default function AutoConsumptionPage() {
         getAvailableProducts(),
       ])
 
-      console.log("[v0] Loaded rules:", rulesData.length)
-      console.log("[v0] Loaded logs:", logsData.length)
-      console.log("[v0] Loaded stats:", statsData)
-
       setRules(rulesData)
       setLogs(logsData)
       setStats(statsData)
       setAvailableServices(servicesData)
       setAvailableProducts(productsData)
-    } catch (error) {
-      console.error("[v0] Error loading auto-consumption data:", error)
+    } catch {
       toast({
         title: "Error",
         description: "Failed to load auto-consumption data",
@@ -90,7 +99,6 @@ export default function AutoConsumptionPage() {
     }
   }, [toast])
 
-  // Real-time refresh
   const handleRefresh = useCallback(async () => {
     setRefreshing(true)
     await loadData()
@@ -101,7 +109,6 @@ export default function AutoConsumptionPage() {
     })
   }, [loadData, toast])
 
-  // Real-time event handlers
   useEffect(() => {
     subscribe("auto_consumption_update", (event) => {
       const updatedRule = event.data
@@ -131,27 +138,64 @@ export default function AutoConsumptionPage() {
     loadData()
   }, [loadData])
 
-  // Filter rules
-  const filteredRules = rules.filter((rule) => {
-    const matchesSearch =
-      (rule.name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (rule.serviceName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (rule.productName || "").toLowerCase().includes(searchTerm.toLowerCase())
+  const filteredRules = useMemo(() => {
+    return rules.filter((rule) => {
+      const q = searchTerm.toLowerCase()
+      const matchesSearch =
+        !q ||
+        (rule.name || "").toLowerCase().includes(q) ||
+        (rule.serviceName || "").toLowerCase().includes(q) ||
+        (rule.productName || "").toLowerCase().includes(q)
 
-    const matchesStatus =
-      filterStatus === "all" ||
-      (filterStatus === "active" && rule.isActive) ||
-      (filterStatus === "inactive" && !rule.isActive)
+      const matchesStatus =
+        filterStatus === "all" ||
+        (filterStatus === "active" && rule.isActive) ||
+        (filterStatus === "inactive" && !rule.isActive)
 
-    const matchesType = filterType === "all" || rule.triggerType === filterType
+      const matchesType = filterType === "all" || rule.triggerType === filterType
 
-    return matchesSearch && matchesStatus && matchesType
-  })
+      return matchesSearch && matchesStatus && matchesType
+    })
+  }, [rules, searchTerm, filterStatus, filterType])
+
+  const filteredLogs = useMemo(() => {
+    const q = logSearch.toLowerCase()
+    if (!q) return logs
+    return logs.filter(
+      (log) =>
+        (log.ruleName || "").toLowerCase().includes(q) ||
+        (log.customerName || "").toLowerCase().includes(q) ||
+        (log.staffName || "").toLowerCase().includes(q) ||
+        (log.productConsumed || "").toLowerCase().includes(q)
+    )
+  }, [logs, logSearch])
+
+  const exportLogsCsv = () => {
+    const headers = ["Timestamp", "Rule", "Customer", "Staff", "Product", "Amount", "Unit", "Cost", "Status"]
+    const rows = filteredLogs.map((l) => [
+      `"${new Date(l.timestamp).toLocaleString()}"`,
+      `"${(l.ruleName || "").replace(/"/g, '""')}"`,
+      `"${(l.customerName || "").replace(/"/g, '""')}"`,
+      `"${(l.staffName || "").replace(/"/g, '""')}"`,
+      `"${(l.productConsumed || "").replace(/"/g, '""')}"`,
+      l.amount,
+      l.unit,
+      l.cost,
+      l.status,
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `consumption-logs-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   const handleToggleRuleStatus = async (ruleId: string, isActive: boolean) => {
     try {
       const result = await toggleRuleStatus(ruleId, isActive)
-
       if (result.success) {
         setRules((prev) => prev.map((rule) => (rule.id === ruleId ? { ...rule, isActive } : rule)))
         broadcast("rule_status_change", { ruleId, isActive })
@@ -160,19 +204,10 @@ export default function AutoConsumptionPage() {
           description: result.message,
         })
       } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive",
-        })
+        toast({ title: "Error", description: result.message, variant: "destructive" })
       }
-    } catch (error) {
-      console.error("[v0] Error toggling rule status:", error)
-      toast({
-        title: "Error",
-        description: "Failed to update rule status",
-        variant: "destructive",
-      })
+    } catch {
+      toast({ title: "Error", description: "Failed to update rule status", variant: "destructive" })
     }
   }
 
@@ -187,67 +222,39 @@ export default function AutoConsumptionPage() {
   }) => {
     try {
       const result = await createAutoConsumptionRule(ruleData)
-
       if (result.success && result.rule) {
         setRules((prev) => [result.rule!, ...prev])
         setShowCreateModal(false)
         broadcast("auto_consumption_update", result.rule)
-        toast({
-          title: "Rule Created",
-          description: result.message,
-        })
-        // Refresh data to get updated stats
+        toast({ title: "Rule Created", description: result.message })
         await loadData()
       } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive",
-        })
+        toast({ title: "Error", description: result.message, variant: "destructive" })
       }
-    } catch (error) {
-      console.error("[v0] Error creating rule:", error)
-      toast({
-        title: "Error",
-        description: "Failed to create auto-consumption rule",
-        variant: "destructive",
-      })
+    } catch {
+      toast({ title: "Error", description: "Failed to create auto-consumption rule", variant: "destructive" })
     }
   }
 
   const handleDeleteRule = async (ruleId: string) => {
+    if (!confirm("Are you sure you want to delete this consumption rule?")) return
     try {
       const result = await deleteAutoConsumptionRule(ruleId)
-
       if (result.success) {
         setRules((prev) => prev.filter((rule) => rule.id !== ruleId))
-        toast({
-          title: "Rule Deleted",
-          description: result.message,
-        })
-        // Refresh data to get updated stats
+        toast({ title: "Rule Deleted", description: result.message })
         await loadData()
       } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive",
-        })
+        toast({ title: "Error", description: result.message, variant: "destructive" })
       }
-    } catch (error) {
-      console.error("[v0] Error deleting rule:", error)
-      toast({
-        title: "Error",
-        description: "Failed to delete rule",
-        variant: "destructive",
-      })
+    } catch {
+      toast({ title: "Error", description: "Failed to delete rule", variant: "destructive" })
     }
   }
 
   const handleUpdateRule = async (ruleId: string, updates: Partial<AutoConsumptionRule>) => {
     try {
       const result = await updateAutoConsumptionRule(ruleId, updates)
-
       if (result.success) {
         setRules((prev) =>
           prev.map((rule) =>
@@ -256,74 +263,48 @@ export default function AutoConsumptionPage() {
         )
         setEditingRule(null)
         broadcast("auto_consumption_update", { id: ruleId, ...updates })
-        toast({
-          title: "Rule Updated",
-          description: result.message,
-        })
+        toast({ title: "Rule Updated", description: result.message })
       } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive",
-        })
+        toast({ title: "Error", description: result.message, variant: "destructive" })
       }
-    } catch (error) {
-      console.error("[v0] Error updating rule:", error)
-      toast({
-        title: "Error",
-        description: "Failed to update rule",
-        variant: "destructive",
-      })
+    } catch {
+      toast({ title: "Error", description: "Failed to update rule", variant: "destructive" })
     }
   }
 
   if (isLoading) {
-    return (
-      <div className="container mx-auto p-6 space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-bold">Auto Consumption</h1>
-            <p className="text-muted-foreground">Manage automatic product consumption rules</p>
-          </div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          {[...Array(4)].map((_, i) => (
-            <Card key={i}>
-              <CardHeader className="pb-2">
-                <div className="h-4 bg-gray-200 rounded animate-pulse" />
-              </CardHeader>
-              <CardContent>
-                <div className="h-8 bg-gray-200 rounded animate-pulse" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading auto-consumption rules..." />
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <PageHeader
-          title="Auto Consumption"
-          subtitle="Manage automatic product consumption rules with real-time updates"
-          showBackButton
-          backHref="/manage"
-          className="mb-0"
-        />
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 text-sm">
-            <div className={`h-2 w-2 rounded-full ${isConnected ? "bg-green-500" : "bg-red-500"}`} />
-            {isConnected ? "Connected" : "Disconnected"}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/manage">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Auto Consumption</h1>
+            <p className="text-sm text-muted-foreground">
+              Automatically deduct salon products whenever linked services are billed
+            </p>
           </div>
-          <Button variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing}>
-            <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? "animate-spin" : ""}`} />
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-xs font-medium text-slate-700">
+            <span className={`h-2 w-2 rounded-full ${isConnected ? "bg-emerald-500" : "bg-rose-500"}`} />
+            {isConnected ? "Connected" : "Offline"}
+          </div>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleRefresh} disabled={refreshing}>
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
             Refresh
           </Button>
-          <Button onClick={() => setShowCreateModal(true)}>
-            <Plus className="h-4 w-4 mr-2" />
+          <Button size="sm" className="h-9 gap-1.5" onClick={() => setShowCreateModal(true)}>
+            <Plus className="h-4 w-4" />
             Create Rule
           </Button>
         </div>
@@ -331,219 +312,249 @@ export default function AutoConsumptionPage() {
 
       {/* Stats Cards */}
       {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Rules</CardTitle>
-              <Settings className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalRules}</div>
-              <p className="text-xs text-muted-foreground">{stats.activeRules} active</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card variant="neumorphic">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Total Rules</p>
+                <p className="text-2xl font-bold tracking-tight mt-0.5">{stats.totalRules}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">{stats.activeRules} active</p>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                <Settings className="h-5 w-5" />
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Consumptions</CardTitle>
-              <Activity className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.totalConsumptions}</div>
-              <p className="text-xs text-muted-foreground">
-                Avg {stats.avgConsumptionPerService.toFixed(1)} per service
-              </p>
+          <Card variant="neumorphic">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Total Consumptions</p>
+                <p className="text-2xl font-bold tracking-tight text-blue-600 mt-0.5">{stats.totalConsumptions}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  Avg {stats.avgConsumptionPerService.toFixed(1)} per service
+                </p>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                <Activity className="h-5 w-5" />
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Total Cost</CardTitle>
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats ? formatCurrency(stats.totalCost) : "0"}</div>
-              <p className="text-xs text-muted-foreground">Product consumption value</p>
+          <Card variant="neumorphic">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Total Cost</p>
+                <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                  {formatCurrency(stats.totalCost)}
+                </p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">Product consumption value</p>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <TrendingUp className="h-5 w-5" />
+              </div>
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Active Rules</CardTitle>
-              <CheckCircle className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stats.activeRules}</div>
-              <p className="text-xs text-muted-foreground">
-                {stats.totalRules > 0 ? ((stats.activeRules / stats.totalRules) * 100).toFixed(0) : 0}% of total
-              </p>
+          <Card variant="neumorphic">
+            <CardContent className="p-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-muted-foreground">Active Rules</p>
+                <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">{stats.activeRules}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  {stats.totalRules > 0 ? ((stats.activeRules / stats.totalRules) * 100).toFixed(0) : 0}% of total
+                </p>
+              </div>
+              <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+                <CheckCircle className="h-5 w-5" />
+              </div>
             </CardContent>
           </Card>
         </div>
       )}
 
       {/* Main Content */}
-      <Tabs defaultValue="rules" className="space-y-6">
+      <Tabs defaultValue="rules" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="rules">Consumption Rules</TabsTrigger>
-          <TabsTrigger value="logs">Consumption Logs</TabsTrigger>
+          <TabsTrigger value="rules">Consumption Rules ({rules.length})</TabsTrigger>
+          <TabsTrigger value="logs">Consumption Logs ({logs.length})</TabsTrigger>
           <TabsTrigger value="analytics">Analytics</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="rules" className="space-y-6">
-          {/* Filters */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Filter Rules</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-col md:flex-row gap-4">
-                <div className="flex-1">
-                  <Label htmlFor="search">Search Rules</Label>
-                  <div className="relative">
-                    <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                    <Input
-                      id="search"
-                      placeholder="Search by rule name, service, or product..."
-                      value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="status-filter">Status</Label>
-                  <Select value={filterStatus} onValueChange={(value: any) => setFilterStatus(value)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="type-filter">Trigger Type</Label>
-                  <Select value={filterType} onValueChange={(value: any) => setFilterType(value)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Types</SelectItem>
-                      <SelectItem value="automatic">Automatic</SelectItem>
-                      <SelectItem value="manual">Manual</SelectItem>
-                      <SelectItem value="conditional">Conditional</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
+        <TabsContent value="rules" className="space-y-4">
+          {/* Compact Filter Toolbar */}
+          <Card className="py-0 gap-0 shadow-sm">
+            <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { key: "all", label: `All (${rules.length})` },
+                    { key: "active", label: "Active" },
+                    { key: "inactive", label: "Inactive" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setFilterStatus(tab.key)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                      filterStatus === tab.key
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
               </div>
-            </CardContent>
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="relative w-full sm:w-64">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search rule, service, or product..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-9 h-9"
+                  />
+                </div>
+                <Select value={filterType} onValueChange={(value: any) => setFilterType(value)}>
+                  <SelectTrigger className="w-full sm:w-40 h-9">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Triggers</SelectItem>
+                    <SelectItem value="automatic">Automatic</SelectItem>
+                    <SelectItem value="manual">Manual</SelectItem>
+                    <SelectItem value="conditional">Conditional</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </Card>
 
           {/* Rules Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredRules.map((rule) => (
-              <Card key={rule.id} className="hover:shadow-lg transition-shadow">
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="text-lg">{rule.name}</CardTitle>
-                      <CardDescription className="mt-1">
-                        {rule.serviceName || "Unknown Service"} → {rule.productName || "Unknown Product"}
-                      </CardDescription>
+          {filteredRules.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredRules.map((rule) => (
+                <Card key={rule.id} className="py-0 gap-0 shadow-sm hover:shadow-md transition-shadow">
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-sm text-slate-900 truncate">{rule.name}</h3>
+                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1 flex-wrap">
+                          <span className="font-medium text-slate-700 truncate">{rule.serviceName || "Service"}</span>
+                          <ArrowRight className="h-3 w-3 shrink-0 text-slate-400" />
+                          <span className="font-medium text-emerald-700 truncate">{rule.productName || "Product"}</span>
+                        </div>
+                      </div>
+                      <Switch
+                        checked={rule.isActive}
+                        onCheckedChange={(checked) => handleToggleRuleStatus(rule.id, checked)}
+                      />
                     </div>
-                    <Switch
-                      checked={rule.isActive}
-                      onCheckedChange={(checked) => handleToggleRuleStatus(rule.id, checked)}
-                    />
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Consumption</span>
-                    <span className="font-medium">
-                      {rule.consumptionAmount} {rule.unit}
-                    </span>
-                  </div>
 
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Trigger Type</span>
-                    <Badge variant={rule.triggerType === "automatic" ? "default" : "secondary"}>
-                      {rule.triggerType}
-                    </Badge>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Total Uses</span>
-                    <span className="font-medium">{rule.totalConsumptions}</span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Est. Cost</span>
-                    <span className="font-medium">{formatCurrency(rule.estimatedCost)}</span>
-                  </div>
-
-                  {rule.lastTriggered && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-muted-foreground">Last Used</span>
-                      <span className="text-sm">{new Date(rule.lastTriggered).toLocaleDateString()}</span>
+                    <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+                      <span className="text-muted-foreground">Deduct per service</span>
+                      <span className="font-semibold text-slate-900">
+                        {rule.consumptionAmount} {rule.unit}
+                      </span>
                     </div>
-                  )}
 
-                  <div className="flex items-center gap-2 pt-2">
-                    <Button variant="outline" size="sm" onClick={() => setSelectedRule(rule)}>
-                      <Eye className="h-4 w-4 mr-1" />
-                      View
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => setEditingRule(rule)}>
-                      <Edit className="h-4 w-4 mr-1" />
-                      Edit
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => handleDeleteRule(rule.id)}>
-                      <Trash2 className="h-4 w-4 mr-1" />
-                      Delete
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+                    <div className="grid grid-cols-3 gap-2 text-center pt-1">
+                      <div className="rounded-md border px-2 py-1.5">
+                        <div className="text-[10px] text-muted-foreground uppercase">Trigger</div>
+                        <div className="text-xs font-medium capitalize mt-0.5">{rule.triggerType}</div>
+                      </div>
+                      <div className="rounded-md border px-2 py-1.5">
+                        <div className="text-[10px] text-muted-foreground uppercase">Uses</div>
+                        <div className="text-xs font-semibold mt-0.5">{rule.totalConsumptions}</div>
+                      </div>
+                      <div className="rounded-md border px-2 py-1.5">
+                        <div className="text-[10px] text-muted-foreground uppercase">Est. Cost</div>
+                        <div className="text-xs font-semibold mt-0.5">{formatCurrency(rule.estimatedCost)}</div>
+                      </div>
+                    </div>
 
-          {filteredRules.length === 0 && (
-            <Card>
-              <CardContent className="text-center py-12">
-                <Settings className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-medium mb-2">No Rules Found</h3>
-                <p className="text-muted-foreground mb-4">
+                    <div className="flex items-center justify-between pt-2 border-t">
+                      <span className="text-[11px] text-muted-foreground">
+                        {rule.lastTriggered
+                          ? `Last: ${new Date(rule.lastTriggered).toLocaleDateString()}`
+                          : "Never triggered"}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setSelectedRule(rule)}>
+                          <Eye className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => setEditingRule(rule)}>
+                          <Edit className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-xs text-rose-600 hover:text-rose-700"
+                          onClick={() => handleDeleteRule(rule.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <Card className="py-0 gap-0 shadow-sm">
+              <CardContent className="text-center py-12 px-4">
+                <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                  <Zap className="h-6 w-6" />
+                </div>
+                <h3 className="text-base font-semibold text-slate-900 mb-1">No Auto-Consumption Rules Found</h3>
+                <p className="text-xs text-muted-foreground max-w-md mx-auto mb-4">
                   {searchTerm || filterStatus !== "all" || filterType !== "all"
-                    ? "No rules match your current filters."
-                    : "Create your first auto-consumption rule to get started."}
+                    ? "No rules match your current search or filters."
+                    : "Link salon services to backbar products so inventory deducts automatically when a service is billed."}
                 </p>
-                <Button onClick={() => setShowCreateModal(true)}>
-                  <Plus className="h-4 w-4 mr-2" />
-                  Create Rule
+                <Button size="sm" onClick={() => setShowCreateModal(true)}>
+                  <Plus className="h-4 w-4 mr-1.5" />
+                  Create First Rule
                 </Button>
               </CardContent>
             </Card>
           )}
         </TabsContent>
 
-        <TabsContent value="logs" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Recent Consumption Logs</CardTitle>
-              <CardDescription>Real-time log of all product consumptions triggered by rules</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {logs.length > 0 ? (
-                  logs.map((log) => (
-                    <div key={log.id} className="flex items-center justify-between p-4 border rounded-lg">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-medium">{log.ruleName}</h4>
+        <TabsContent value="logs" className="space-y-4">
+          <Card className="py-0 gap-0 shadow-sm">
+            <div className="px-5 py-4 border-b flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-slate-900">Recent Consumption Logs</h3>
+                <p className="text-xs text-muted-foreground">Real-time audit trail of automatic product deductions</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative w-full sm:w-60">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                  <Input
+                    placeholder="Search logs..."
+                    value={logSearch}
+                    onChange={(e) => setLogSearch(e.target.value)}
+                    className="pl-9 h-9"
+                  />
+                </div>
+                <Button variant="outline" size="sm" className="h-9 gap-1.5 shrink-0" onClick={exportLogsCsv}>
+                  <Download className="h-4 w-4" />
+                  Export
+                </Button>
+              </div>
+            </div>
+            <CardContent className="p-0">
+              {filteredLogs.length > 0 ? (
+                <div className="divide-y">
+                  {filteredLogs.map((log) => (
+                    <div key={log.id} className="flex items-center justify-between px-5 py-3.5 hover:bg-slate-50/50">
+                      <div className="min-w-0 pr-4">
+                        <div className="flex items-center gap-2 mb-0.5">
+                          <h4 className="font-medium text-sm text-slate-900 truncate">{log.ruleName}</h4>
                           <Badge
                             variant={
                               log.status === "completed"
@@ -552,86 +563,87 @@ export default function AutoConsumptionPage() {
                                   ? "secondary"
                                   : "destructive"
                             }
+                            className="text-[10px]"
                           >
                             {log.status}
                           </Badge>
                         </div>
-                        <p className="text-sm text-muted-foreground">
+                        <p className="text-xs text-muted-foreground truncate">
                           {log.customerName} • {log.staffName} • {log.productConsumed}
                         </p>
-                        <p className="text-xs text-muted-foreground">{new Date(log.timestamp).toLocaleString()}</p>
+                        <p className="text-[11px] text-muted-foreground mt-0.5">
+                          {new Date(log.timestamp).toLocaleString()}
+                        </p>
                       </div>
-                      <div className="text-right">
-                        <div className="font-medium">
+                      <div className="text-right shrink-0">
+                        <div className="font-semibold text-sm text-slate-900">
                           {log.amount} {log.unit}
                         </div>
-                        <div className="text-sm text-muted-foreground">{formatCurrency(log.cost)}</div>
+                        <div className="text-xs text-muted-foreground">{formatCurrency(log.cost)}</div>
                       </div>
                     </div>
-                  ))
-                ) : (
-                  <div className="text-center py-8">
-                    <Activity className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                    <h3 className="text-lg font-medium mb-2">No Consumption Logs</h3>
-                    <p className="text-muted-foreground">No product consumptions have been logged yet.</p>
-                  </div>
-                )}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-12">
+                  <Activity className="h-10 w-10 text-muted-foreground/50 mx-auto mb-3" />
+                  <h3 className="text-sm font-medium text-slate-700 mb-1">No Consumption Logs</h3>
+                  <p className="text-xs text-muted-foreground">No product consumptions have been logged yet.</p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
 
-        <TabsContent value="analytics" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Top Consumed Products</CardTitle>
+        <TabsContent value="analytics" className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card className="py-0 gap-0 shadow-sm">
+              <CardHeader className="px-5 py-4 border-b">
+                <CardTitle className="text-base font-semibold">Top Consumed Products</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
+              <CardContent className="p-5">
+                <div className="space-y-3">
                   {stats?.topConsumedProducts && stats.topConsumedProducts.length > 0 ? (
                     stats.topConsumedProducts.map((product: any, index: number) => (
-                      <div key={index} className="flex items-center justify-between">
+                      <div key={index} className="flex items-center justify-between py-1.5 border-b last:border-0">
                         <div>
-                          <div className="font-medium">{product.productName}</div>
-                          <div className="text-sm text-muted-foreground">{product.totalAmount} units consumed</div>
+                          <div className="font-medium text-sm">{product.productName}</div>
+                          <div className="text-xs text-muted-foreground">{product.totalAmount} units consumed</div>
                         </div>
-                        <div className="text-right">
-                          <div className="font-medium">{formatCurrency(product.totalCost)}</div>
-                        </div>
+                        <div className="font-semibold text-sm">{formatCurrency(product.totalCost)}</div>
                       </div>
                     ))
                   ) : (
                     <div className="text-center py-8">
-                      <TrendingUp className="h-8 w-8 text-muted-foreground mx-auto mb-2" />
-                      <p className="text-muted-foreground">No consumption data available yet.</p>
+                      <TrendingUp className="h-8 w-8 text-muted-foreground/50 mx-auto mb-2" />
+                      <p className="text-xs text-muted-foreground">No consumption data available yet.</p>
                     </div>
                   )}
                 </div>
               </CardContent>
             </Card>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Consumption Overview</CardTitle>
+            <Card className="py-0 gap-0 shadow-sm">
+              <CardHeader className="px-5 py-4 border-b">
+                <CardTitle className="text-base font-semibold">Consumption Overview</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Total Rules</span>
-                    <span className="font-medium">{stats?.totalRules || 0}</span>
+              <CardContent className="p-5">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between py-1.5 border-b">
+                    <span className="text-sm text-muted-foreground">Total Rules</span>
+                    <span className="font-semibold text-sm">{stats?.totalRules || 0}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Active Rules</span>
-                    <span className="font-medium">{stats?.activeRules || 0}</span>
+                  <div className="flex items-center justify-between py-1.5 border-b">
+                    <span className="text-sm text-muted-foreground">Active Rules</span>
+                    <span className="font-semibold text-sm text-emerald-600">{stats?.activeRules || 0}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Total Consumptions</span>
-                    <span className="font-medium">{stats?.totalConsumptions || 0}</span>
+                  <div className="flex items-center justify-between py-1.5 border-b">
+                    <span className="text-sm text-muted-foreground">Total Consumptions</span>
+                    <span className="font-semibold text-sm">{stats?.totalConsumptions || 0}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Total Cost</span>
-                    <span className="font-medium">{formatCurrency(stats?.totalCost || 0)}</span>
+                  <div className="flex items-center justify-between py-1.5">
+                    <span className="text-sm text-muted-foreground">Total Consumption Value</span>
+                    <span className="font-semibold text-sm">{formatCurrency(stats?.totalCost || 0)}</span>
                   </div>
                 </div>
               </CardContent>
