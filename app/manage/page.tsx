@@ -343,7 +343,7 @@ const integrationSections: ManageSection[] = [
   {
     title: "WhatsApp Configuration",
     description:
-      "Configure your entire Meta WhatsApp integration directly from Zylu, and manage details about your WhatsApp setup, plan, and billing.",
+      "Configure your entire Meta WhatsApp integration directly from Hanva, and manage details about your WhatsApp setup, plan, and billing.",
     icon: MessageSquare,
     href: "/manage/whatsapp-config",
     color: "bg-green-50 text-green-600",

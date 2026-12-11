@@ -1,6 +1,6 @@
 # Public Booking Page Redesign
 
-We will completely overhaul the `app/book/[slug]/page.tsx` UI to match the modern, premium aesthetic shown in the reference screenshots (Zylu style).
+We will completely overhaul the `app/book/[slug]/page.tsx` UI to match the modern, premium aesthetic shown in the reference screenshots (modern salon style).
 
 ## 1. Top Section (Cover & Info)
 - Add a large placeholder cover image (using a generic salon stock image or gradient).
