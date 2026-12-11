@@ -56,20 +56,11 @@ export function PermissionsProvider({ children }: { children: React.ReactNode })
   })
   const [isLoading, setIsLoading] = useState(true)
 
-  const PERM_CACHE_KEY = "hanva:permissions:v1"
-  const PERM_TTL_MS = 5 * 60 * 1000
-
   const fetchPermissions = async () => {
     try {
       const res = await getMyPermissions()
       if (res) {
         setData(res)
-        try {
-          sessionStorage.setItem(
-            PERM_CACHE_KEY,
-            JSON.stringify({ data: res, at: Date.now() })
-          )
-        } catch {}
       }
     } catch (err) {
       console.warn("Failed to load permissions, falling back to full access:", err)
@@ -87,16 +78,6 @@ export function PermissionsProvider({ children }: { children: React.ReactNode })
   }
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(PERM_CACHE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (parsed?.data && Date.now() - (parsed.at || 0) < PERM_TTL_MS) {
-          setData(parsed.data)
-          setIsLoading(false)
-        }
-      }
-    } catch {}
     fetchPermissions()
   }, [])
 
