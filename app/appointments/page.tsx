@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useMemo } from "react"
-import { PageHeader } from "@/components/page-header"
+import Link from "next/link"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -29,6 +30,10 @@ import {
   RefreshCw,
   UserPlus,
   Loader2,
+  ArrowLeft,
+  Download,
+  IndianRupee,
+  Receipt,
 } from "lucide-react"
 import { getBookings, createBooking, updateBookingStatus, deleteBooking, type Booking } from "@/app/actions/bookings"
 import { getServices, type Service } from "@/app/actions/services"
@@ -89,6 +94,7 @@ export default function AppointmentsPage() {
   const [loading, setLoading] = useState(true)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
+  const [statusFilter, setStatusFilter] = useState<"all" | "confirmed" | "pending" | "completed" | "cancelled">("all")
 
   const [appointmentForm, setAppointmentForm] = useState({
     customerId: null as number | null,
@@ -160,7 +166,7 @@ export default function AppointmentsPage() {
 
   const mapAndSetBookings = (rawBookings: Booking[]) => {
     const mapped: Appointment[] = rawBookings.map((b) => {
-      const rawDate = b.booking_date ? String(b.booking_date).split("T")[0] : ""
+      const rawDate = b.booking_date ? String(b.booking_date).split("T")[0] : ((b as any).created_at ? String((b as any).created_at).split("T")[0] : "")
       const rawTime = b.booking_time ? String(b.booking_time).slice(0, 5) : ""
       return {
         id: b.id,
@@ -367,15 +373,39 @@ export default function AppointmentsPage() {
   const filteredAppointments = appointments
     .filter((apt) => {
       const matchesDate = viewMode === "day" ? apt.date === selectedDateStr : true
+      const matchesStatus = statusFilter === "all" || apt.status === statusFilter
       const matchesQuery =
         !searchQuery ||
         apt.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         apt.service.toLowerCase().includes(searchQuery.toLowerCase()) ||
         apt.staff.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (apt.bookingNumber && apt.bookingNumber.toLowerCase().includes(searchQuery.toLowerCase()))
-      return matchesDate && matchesQuery
+      return matchesDate && matchesStatus && matchesQuery
     })
     .sort((a, b) => a.time.localeCompare(b.time))
+
+  const exportCsv = () => {
+    const headers = ["Booking #", "Date", "Time", "Customer", "Phone", "Service", "Staff", "Amount", "Status"]
+    const rows = filteredAppointments.map((a) => [
+      a.bookingNumber || a.id,
+      a.date,
+      a.time,
+      `"${(a.customerName || "").replace(/"/g, '""')}"`,
+      `"${a.customerPhone || ""}"`,
+      `"${(a.service || "").replace(/"/g, '""')}"`,
+      `"${(a.staff || "").replace(/"/g, '""')}"`,
+      a.price,
+      a.status,
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `appointments-${selectedDateStr}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   const todayConfirmed = filteredAppointments.filter((apt) => apt.status === "confirmed").length
   const todayPending = filteredAppointments.filter((apt) => apt.status === "pending").length
@@ -384,75 +414,97 @@ export default function AppointmentsPage() {
     .reduce((sum, apt) => sum + apt.price, 0)
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center p-12">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-2 text-sm text-gray-600">Loading live appointments...</p>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading live appointments..." />
   }
 
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Appointments"
-        subtitle="Manage live salon appointments, scheduling, and staff assignments."
-      />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card className="border-slate-200">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Selected Day Total</p>
-                    <p className="text-2xl font-bold text-gray-900">{filteredAppointments.length}</p>
-                  </div>
-                  <Calendar className="w-8 h-8 text-blue-600" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Confirmed</p>
-                    <p className="text-2xl font-bold text-green-600">{todayConfirmed}</p>
-                  </div>
-                  <CheckCircle className="w-8 h-8 text-green-600" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Pending</p>
-                    <p className="text-2xl font-bold text-yellow-600">{todayPending}</p>
-                  </div>
-                  <Clock className="w-8 h-8 text-yellow-600" />
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="border-slate-200">
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Scheduled Revenue</p>
-                    <p className="text-2xl font-bold text-purple-600">{formatCurrency(todayRevenue)}</p>
-                  </div>
-                  <div className="text-2xl font-bold text-purple-600">₹</div>
-                </div>
-              </CardContent>
-            </Card>
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Unified Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/manage">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Appointments</h1>
+            <p className="text-sm text-muted-foreground">
+              Manage live salon appointments, scheduling, and staff assignments
+            </p>
           </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleRefresh}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={exportCsv}>
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+          <Button size="sm" className="h-9 gap-1.5" onClick={() => setShowAddModal(true)}>
+            <Plus className="h-4 w-4" />
+            New Appointment
+          </Button>
+        </div>
+      </div>
+
+      {/* Summary Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">
+                {viewMode === "day" ? "Selected Day Total" : "All Appointments"}
+              </p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{filteredAppointments.length}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Calendar className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Confirmed</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">{todayConfirmed}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircle className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Pending</p>
+              <p className="text-2xl font-bold tracking-tight text-amber-600 mt-0.5">{todayPending}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Clock className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Scheduled Revenue</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">
+                {formatCurrency(todayRevenue)}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
           {/* Controls */}
           <Card className="border-slate-200">
@@ -514,11 +566,13 @@ export default function AppointmentsPage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-8 text-xs gap-1.5"
-                    onClick={handleRefresh}
+                    className="h-8 text-xs"
+                    onClick={() => {
+                      setSelectedDate(new Date())
+                      setViewMode("day")
+                    }}
                   >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                    Refresh
+                    Today
                   </Button>
                 </div>
 
@@ -829,6 +883,30 @@ export default function AppointmentsPage() {
                   </Dialog>
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-1.5 mt-4 pt-3 border-t">
+                {(
+                  [
+                    { key: "all", label: "All Status" },
+                    { key: "confirmed", label: "Confirmed" },
+                    { key: "pending", label: "Pending" },
+                    { key: "completed", label: "Completed" },
+                    { key: "cancelled", label: "Cancelled" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key)}
+                    className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors ${
+                      statusFilter === tab.key
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </CardContent>
           </Card>
 
@@ -949,6 +1027,15 @@ export default function AppointmentsPage() {
                                 </>
                               )}
 
+                              {(appointment.status === "confirmed" || appointment.status === "pending") && (
+                                <Link href={`/new-sale?booking_id=${appointment.id}`}>
+                                  <Button size="sm" variant="outline" className="h-8 text-xs gap-1">
+                                    <Receipt className="w-3.5 h-3.5" />
+                                    Bill
+                                  </Button>
+                                </Link>
+                              )}
+
                               {appointment.status === "confirmed" && (
                                 <Button
                                   size="sm"
@@ -978,8 +1065,6 @@ export default function AppointmentsPage() {
               )}
             </CardContent>
           </Card>
-        </div>
-      </main>
     </div>
   )
 }
