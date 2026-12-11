@@ -29,6 +29,7 @@ export async function getActivePackages(): Promise<ServicePackage[]> {
           SELECT * FROM service_packages 
           WHERE (is_active = true OR is_active = 'true' OR is_active IS NULL)
           AND (tenant_id = ${tenantId} OR tenant_id IS NULL)
+          AND (name NOT LIKE '[DELETED] %')
           ORDER BY created_at DESC
         `
       } catch {
@@ -57,6 +58,7 @@ export async function getAllPackages(): Promise<ServicePackage[]> {
         packages = await sql`
           SELECT * FROM service_packages 
           WHERE (tenant_id = ${tenantId} OR tenant_id IS NULL)
+          AND (name NOT LIKE '[DELETED] %')
           ORDER BY created_at DESC
         `
       } catch {
@@ -142,11 +144,30 @@ export async function updatePackage(id: number, packageData: Partial<ServicePack
 export async function deletePackage(id: number) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      await sql`DELETE FROM service_packages WHERE id = ${id} AND tenant_id = ${tenantId}`
-      return { success: true }
+      const deleted = await sql`
+        DELETE FROM service_packages
+        WHERE id = ${id} AND (tenant_id = ${tenantId} OR tenant_id IS NULL)
+        RETURNING id
+      `
+      if (deleted && deleted.length > 0) {
+        return { success: true }
+      }
+      return { success: false, error: "Package not found or already deleted" }
     } catch (error) {
-      console.error("Error deleting package:", error)
-      return { success: false, error: "Failed to delete package" }
+      // If referenced by historical customer_packages/invoices, archive it cleanly
+      try {
+        await sql`
+          UPDATE service_packages
+          SET is_active = false,
+              name = CASE WHEN name LIKE '[DELETED] %' THEN name ELSE '[DELETED] ' || name END,
+              updated_at = NOW()
+          WHERE id = ${id} AND (tenant_id = ${tenantId} OR tenant_id IS NULL)
+        `
+        return { success: true, archived: true }
+      } catch (archiveErr) {
+        console.error("Error deleting/archiving package:", error, archiveErr)
+        return { success: false, error: "Failed to delete package" }
+      }
     }
   })
 }

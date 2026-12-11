@@ -15,6 +15,7 @@ export async function GET() {
           SELECT * FROM service_packages
           WHERE (tenant_id = ${tenantId} OR tenant_id IS NULL)
           AND (is_active = true OR is_active = 'true' OR is_active IS NULL)
+          AND (name NOT LIKE '[DELETED] %')
           ORDER BY id DESC
         `
       } catch {

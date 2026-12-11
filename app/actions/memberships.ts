@@ -123,6 +123,7 @@ export async function getAllMembershipPlans(): Promise<MembershipPlan[]> {
           updated_at
         FROM membership_plans 
         WHERE tenant_id = ${tenantId}
+        AND COALESCE(status, 'active') != 'deleted'
         ORDER BY created_at DESC
       `
 
@@ -320,11 +321,19 @@ export async function updateMembershipPlan(
 export async function deleteMembershipPlan(id: string): Promise<{ success: boolean; error?: string }> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      await sql`
-        UPDATE membership_plans 
-        SET status = 'inactive', updated_at = CURRENT_TIMESTAMP 
-        WHERE id = ${id} AND tenant_id = ${tenantId}
-      `
+      try {
+        await sql`
+          DELETE FROM membership_plans
+          WHERE id = ${id} AND (tenant_id = ${tenantId} OR tenant_id IS NULL)
+        `
+      } catch {
+        // Fallback if customer_memberships references this plan
+        await sql`
+          UPDATE membership_plans 
+          SET status = 'deleted', updated_at = CURRENT_TIMESTAMP 
+          WHERE id = ${id} AND (tenant_id = ${tenantId} OR tenant_id IS NULL)
+        `
+      }
 
       revalidatePath("/manage/memberships")
       return { success: true }
@@ -350,6 +359,7 @@ export async function getMembershipStats(): Promise<{
           COUNT(*) FILTER (WHERE status = 'active') as active 
         FROM membership_plans
         WHERE tenant_id = ${tenantId}
+        AND COALESCE(status, 'active') != 'deleted'
       `
 
       const membersResult = await sql`

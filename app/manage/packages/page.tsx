@@ -158,7 +158,15 @@ export default function PackagesPage() {
     if (!confirm("Are you sure you want to delete this package?")) return
 
     try {
-      await deletePackage(id)
+      const res = await deletePackage(id)
+      if (res && res.success === false) {
+        toast({
+          title: "Error",
+          description: res.error || "Failed to delete package",
+          variant: "destructive",
+        })
+        return
+      }
       toast({
         title: "Success",
         description: "Package deleted successfully",

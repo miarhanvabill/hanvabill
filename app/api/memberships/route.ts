@@ -126,3 +126,29 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: "Failed to update membership" }, { status: 500 })
   }
 }
+
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url)
+    const id = searchParams.get("id")
+
+    if (!id) {
+      return NextResponse.json({ error: "ID is required" }, { status: 400 })
+    }
+
+    const result = await withTenantAuth(async () => {
+      const { deleteMembershipPlan } = await import("@/app/actions/memberships")
+      return await deleteMembershipPlan(id)
+    })
+
+    if (result.success) {
+      return NextResponse.json({ success: true })
+    } else {
+      return NextResponse.json({ error: result.error || "Failed to delete membership plan" }, { status: 400 })
+    }
+  } catch (error) {
+    console.error("Error deleting membership:", error)
+    return NextResponse.json({ error: "Failed to delete membership" }, { status: 500 })
+  }
+}

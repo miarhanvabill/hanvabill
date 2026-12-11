@@ -330,11 +330,19 @@ export default function MembershipsPage() {
     if (!confirm("Are you sure you want to delete this membership plan?")) return
 
     try {
-      setPlans(plans.filter((p) => p.id !== id))
+      const response = await fetch(`/api/memberships?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      })
+      const result = await response.json()
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || "Failed to delete membership plan")
+      }
+      setPlans((prev) => prev.filter((p) => p.id !== id))
       toast({
         title: "Success",
         description: "Membership plan deleted successfully",
       })
+      fetchData()
     } catch (error) {
       toast({
         title: "Error",
