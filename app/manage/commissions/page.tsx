@@ -21,7 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { Plus, Edit, Trash2, IndianRupee, Percent, Users, TrendingUp, Search, Filter } from "lucide-react"
+import { Plus, Edit, Trash2, IndianRupee, Percent, Users, TrendingUp, Search, Filter, ArrowLeft, Download } from "lucide-react"
 import {
   getCommissionProfiles,
   createCommissionProfile,
