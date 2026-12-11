@@ -886,8 +886,6 @@ export default function StaffAvailabilityPage() {
               )}
             </CardContent>
           </Card>
-        </div>
-      </main>
 
       {/* Edit Dialog */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
