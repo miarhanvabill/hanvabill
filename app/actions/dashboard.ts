@@ -20,9 +20,28 @@ export async function getDashboardStats() {
       const lastMonthStart = `${lastMonthYear}-${pad(lastMonth)}-01`
       const lastMonthEndDay = new Date(Date.UTC(lastMonthYear, lastMonth, 0)).getUTCDate()
       const lastMonthEnd = `${lastMonthYear}-${pad(lastMonth)}-${pad(lastMonthEndDay)}`
+      const sevenDaysAgo = getISTDateParts(-6).iso
 
-      // Today's stats: revenue strictly counts paid/completed invoices & completed bookings in IST (no drafts)
-      const [todayInvoiceRevenue, todayFallbackBookingRevenue, todayBookings, todayCustomers, todayServices] = await Promise.all([
+      // Execute all independent dashboard queries in a single parallel batch
+      const [
+        todayInvoiceRevenue,
+        todayFallbackBookingRevenue,
+        todayBookings,
+        todayCustomers,
+        todayServices,
+        monthInvoiceRevenue,
+        monthFallbackBookingRevenue,
+        monthBookings,
+        monthCustomers,
+        lastMonthInvoiceRevenue,
+        lastMonthFallbackRevenue,
+        recentBookings,
+        topServices,
+        dailyInvoiceRows,
+        dailyBookingCountRows,
+        todayPaymentRows,
+        topStaffRows,
+      ] = await Promise.all([
         sql`
           SELECT COALESCE(SUM(i.amount), 0) as revenue
           FROM invoices i
@@ -67,10 +86,7 @@ export async function getDashboardStats() {
             AND b.status = 'completed'
             AND b.tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
-      ])
-
-      // This month's stats
-      const [monthInvoiceRevenue, monthFallbackBookingRevenue, monthBookings, monthCustomers] = await Promise.all([
+,
         sql`
           SELECT COALESCE(SUM(i.amount), 0) as revenue
           FROM invoices i
@@ -112,10 +128,7 @@ export async function getDashboardStats() {
             AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date <= ${today}::date
             AND tenant_id = ${tenantId}
         `.catch(() => [{ count: 0 }]),
-      ])
-
-      // Last month's revenue for growth calculation
-      const [lastMonthInvoiceRevenue, lastMonthFallbackRevenue] = await Promise.all([
+,
         sql`
           SELECT COALESCE(SUM(i.amount), 0) as revenue
           FROM invoices i
@@ -138,22 +151,9 @@ export async function getDashboardStats() {
               SELECT 1 FROM invoices i2 WHERE i2.booking_id = b.id AND i2.tenant_id = ${tenantId}
             )
         `.catch(() => [{ revenue: 0 }]),
-      ])
+,
 
-      // Calculate growth percentage
-      const todayTotalRev =
-        (Number(todayInvoiceRevenue[0]?.revenue) || 0) +
-        (Number(todayFallbackBookingRevenue[0]?.revenue) || 0)
-      const currentMonthRev =
-        (Number(monthInvoiceRevenue[0]?.revenue) || 0) +
-        (Number(monthFallbackBookingRevenue[0]?.revenue) || 0)
-      const lastMonthRev =
-        (Number(lastMonthInvoiceRevenue[0]?.revenue) || 0) +
-        (Number(lastMonthFallbackRevenue[0]?.revenue) || 0)
-      const growth = lastMonthRev > 0 ? ((currentMonthRev - lastMonthRev) / lastMonthRev) * 100 : 0
-
-      // Recent bookings (aggregated per booking so multi-service bookings do not duplicate)
-      const recentBookings = await sql`
+        sql`
         SELECT
           b.id,
           b.total_amount AS amount,
@@ -181,10 +181,9 @@ export async function getDashboardStats() {
         GROUP BY b.id, b.total_amount, b.booking_time, b.status, c.full_name, st.name, inv.payment_method, b.payment_method, inv.status, b.created_at
         ORDER BY b.created_at DESC
         LIMIT 6
-      `.catch(() => [])
+      `.catch(() => []),
 
-      // Top services (last 30 days)
-      const topServices = await sql`
+        sql`
         SELECT
           s.name,
           COUNT(bs.id) AS bookings,
@@ -198,11 +197,7 @@ export async function getDashboardStats() {
         GROUP BY s.id, s.name
         ORDER BY revenue DESC
         LIMIT 5
-      `.catch(() => [])
-
-      // 7-day revenue & bookings trend (IST)
-      const sevenDaysAgo = getISTDateParts(-6).iso
-      const [dailyInvoiceRows, dailyBookingCountRows, todayPaymentRows, topStaffRows] = await Promise.all([
+      `.catch(() => []),
         sql`
           SELECT
             COALESCE(i.invoice_date::date, ((i.created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date)::text AS day,

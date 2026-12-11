@@ -16,6 +16,9 @@ const SettingsContext = createContext<SettingsContextType>({
   refreshSettings: async () => {},
 })
 
+const SETTINGS_CACHE_KEY = "hanva:settings:v1"
+const CACHE_TTL_MS = 5 * 60 * 1000
+
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [settings, setSettings] = useState<BusinessSettings | null>(null)
   const [loading, setLoading] = useState(true)
@@ -24,6 +27,12 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     try {
       const businessSettings = await getBusinessSettings()
       setSettings(businessSettings)
+      try {
+        sessionStorage.setItem(
+          SETTINGS_CACHE_KEY,
+          JSON.stringify({ data: businessSettings, at: Date.now() })
+        )
+      } catch {}
     } catch (error) {
       console.error("Failed to load settings:", error)
     } finally {
@@ -32,6 +41,16 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(SETTINGS_CACHE_KEY)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (parsed?.data && Date.now() - (parsed.at || 0) < CACHE_TTL_MS) {
+          setSettings(parsed.data)
+          setLoading(false)
+        }
+      }
+    } catch {}
     refreshSettings()
   }, [])
 
