@@ -1,8 +1,14 @@
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { withTenantAuth } from "@/lib/withTenantAuth"
 
 async function ensureAdjustmentsSchema(sql: any) {
+  return ensureSchemaOnce("adjustments", () => _ensureAdjustmentsSchemaRaw(sql))
+}
+
+async function _ensureAdjustmentsSchemaRaw(sql: any) {
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS inventory_adjustments (

@@ -1,5 +1,7 @@
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { revalidatePath } from "next/cache"
 import { getAuthenticatedSql } from "@/lib/db"
 import {
@@ -17,6 +19,10 @@ import {
  * Guaranteed to be idempotent and safe across multi-tenant environments.
  */
 export async function ensureStaffPortalSchema(sql: any): Promise<void> {
+  return ensureSchemaOnce("staff-portal", () => _ensureStaffPortalSchemaRaw(sql))
+}
+
+async function _ensureStaffPortalSchemaRaw(sql: any): Promise<void> {
   try {
     // 1. Staff table enhancements
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS pin_hash VARCHAR(255);`.catch(() => {})

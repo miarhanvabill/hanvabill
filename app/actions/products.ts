@@ -1,6 +1,8 @@
 // app/actions/products.ts
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { withTenantAuth } from '@/lib/withTenantAuth'
 
 const FALLBACK_PRODUCTS = [
@@ -21,6 +23,10 @@ function isUndefinedTable(err: any) {
 
 let productsSchemaEnsured = false;
 async function ensureProductsSchema(sql: any) {
+  return ensureSchemaOnce("products", () => _ensureProductsSchemaRaw(sql))
+}
+
+async function _ensureProductsSchemaRaw(sql: any) {
   if (productsSchemaEnsured) return;
   try {
     await sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS tenant_id TEXT`.catch(() => {});

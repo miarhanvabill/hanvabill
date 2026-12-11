@@ -1,4 +1,6 @@
 "use server"
+
+import { ensureSchemaOnce } from "@/lib/schema-guard"
 import crypto from 'crypto';
 
 import { revalidatePath } from "next/cache"
@@ -97,7 +99,7 @@ export async function finalizeCheckout(
       // 1. Idempotency Check: prevent double charges or duplicate invoices on retry
       if (input.idempotency_key) {
         try {
-          await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(255);`.catch(() => {})
+          await ensureSchemaOnce("checkout:invoices_idempotency", () => sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(255);`.catch(() => {}))
           const existingInvoices = await sql`
             SELECT * FROM invoices 
             WHERE tenant_id = ${tenantId} AND idempotency_key = ${input.idempotency_key}
@@ -642,20 +644,22 @@ export async function finalizeCheckout(
 
       // --- Staff Commission Splits (Services & Retail Products) ---
       try {
-        await sql`
-          CREATE TABLE IF NOT EXISTS staff_commission_splits (
-            id SERIAL PRIMARY KEY,
-            tenant_id INTEGER NOT NULL,
-            invoice_id INTEGER NOT NULL,
-            service_item_name TEXT NOT NULL,
-            staff_id INTEGER NOT NULL,
-            split_percentage NUMERIC(5,2) NOT NULL DEFAULT 50.00,
-            revenue_amount NUMERIC(10,2) NOT NULL DEFAULT 0.00,
-            created_at TIMESTAMPTZ DEFAULT NOW()
-          );
-        `
-        await sql`CREATE INDEX IF NOT EXISTS idx_commission_splits_invoice ON staff_commission_splits(invoice_id);`
-        await sql`CREATE INDEX IF NOT EXISTS idx_commission_splits_staff ON staff_commission_splits(staff_id, tenant_id);`
+        await ensureSchemaOnce("checkout:staff_commission_splits", async () => {
+          await sql`
+            CREATE TABLE IF NOT EXISTS staff_commission_splits (
+              id SERIAL PRIMARY KEY,
+              tenant_id INTEGER NOT NULL,
+              invoice_id INTEGER NOT NULL,
+              service_item_name TEXT NOT NULL,
+              staff_id INTEGER NOT NULL,
+              split_percentage NUMERIC(5,2) NOT NULL DEFAULT 50.00,
+              revenue_amount NUMERIC(10,2) NOT NULL DEFAULT 0.00,
+              created_at TIMESTAMPTZ DEFAULT NOW()
+            );
+          `
+          await sql`CREATE INDEX IF NOT EXISTS idx_commission_splits_invoice ON staff_commission_splits(invoice_id);`
+          await sql`CREATE INDEX IF NOT EXISTS idx_commission_splits_staff ON staff_commission_splits(staff_id, tenant_id);`
+        })
 
         const commissionItems = input.items.filter((item) => (item.staff_members && item.staff_members.length > 0) || item.staff_id)
         for (const item of commissionItems) {

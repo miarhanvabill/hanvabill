@@ -1,5 +1,7 @@
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { revalidatePath } from "next/cache"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { cacheFetch, cacheDel } from "@/lib/cache"
@@ -32,6 +34,10 @@ export interface BillingHistory {
 let billingSchemaEnsured = false
 
 async function ensureBillingTablesSchema(sql: any) {
+  return ensureSchemaOnce("tenant-billing", () => _ensureBillingTablesSchemaRaw(sql))
+}
+
+async function _ensureBillingTablesSchemaRaw(sql: any) {
   if (billingSchemaEnsured) return
   try {
     await sql`

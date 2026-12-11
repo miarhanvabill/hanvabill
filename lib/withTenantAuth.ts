@@ -7,6 +7,8 @@ import { getAuthenticatedSql, findTenantIdStrict, sql as baseSql } from "./db"
 // placed in another salon. Set ALLOW_DEFAULT_TENANT_FALLBACK=true to restore the
 // old "first salon" behaviour in an emergency.
 const userTenantCache = new Map<string, { tenantId: string | null; at: number }>()
+const userOrgCache = new Map<string, { orgId?: string; orgSlug?: string; orgRole?: string; at: number }>()
+const orgSlugCache = new Map<string, { slug?: string; at: number }>()
 const USER_TENANT_TTL_MS = 5 * 60 * 1000
 
 async function resolveTenantForUser(userId: string): Promise<string | null> {
@@ -77,21 +79,29 @@ export async function withTenantAuth<T>(
     const sessionClaims = (authData?.sessionClaims || {}) as any
     let claimRole = sessionClaims.org_role || sessionClaims.role
 
-    // 1. If user is authenticated but no active org is in session, auto-resolve their organization from Clerk
+    // 1. If user is authenticated but no active org is in session, auto-resolve their organization from Clerk (cached 5m)
     if (!orgId && userId) {
-      try {
-        const client = await clerkClient()
-        const userOrgs = await client.users.getOrganizationMembershipList({ userId })
-        if (userOrgs?.data && userOrgs.data.length > 0) {
-          const firstMembership = userOrgs.data[0]
-          orgId = firstMembership.organization.id
-          orgSlug = firstMembership.organization.slug || orgSlug
-          if (!orgRole) {
-            orgRole = firstMembership.role
+      const cachedOrg = userOrgCache.get(userId)
+      if (cachedOrg && Date.now() - cachedOrg.at < USER_TENANT_TTL_MS) {
+        orgId = cachedOrg.orgId || orgId
+        orgSlug = cachedOrg.orgSlug || orgSlug
+        if (!orgRole && cachedOrg.orgRole) orgRole = cachedOrg.orgRole
+      } else {
+        try {
+          const client = await clerkClient()
+          const userOrgs = await client.users.getOrganizationMembershipList({ userId })
+          if (userOrgs?.data && userOrgs.data.length > 0) {
+            const firstMembership = userOrgs.data[0]
+            orgId = firstMembership.organization.id
+            orgSlug = firstMembership.organization.slug || orgSlug
+            if (!orgRole) {
+              orgRole = firstMembership.role
+            }
           }
+          userOrgCache.set(userId, { orgId, orgSlug, orgRole, at: Date.now() })
+        } catch (clerkErr) {
+          console.warn("[withTenantAuth] Failed to auto-resolve user org:", clerkErr)
         }
-      } catch (clerkErr) {
-        console.warn("[withTenantAuth] Failed to auto-resolve user org:", clerkErr)
       }
     }
 
@@ -108,16 +118,22 @@ export async function withTenantAuth<T>(
       })
     }
 
-    // 2. If orgSlug is missing, try fetching it
+    // 2. If orgSlug is missing, try fetching it (cached 5m)
     if (orgId && !orgSlug) {
-      try {
-        const client = await clerkClient()
-        const org = await client.organizations.getOrganization({ organizationId: orgId })
-        if (org?.slug) {
-          orgSlug = org.slug
+      const cachedSlug = orgSlugCache.get(orgId)
+      if (cachedSlug && Date.now() - cachedSlug.at < USER_TENANT_TTL_MS) {
+        if (cachedSlug.slug) orgSlug = cachedSlug.slug
+      } else {
+        try {
+          const client = await clerkClient()
+          const org = await client.organizations.getOrganization({ organizationId: orgId })
+          if (org?.slug) {
+            orgSlug = org.slug
+          }
+          orgSlugCache.set(orgId, { slug: orgSlug, at: Date.now() })
+        } catch (orgErr) {
+          console.warn("[withTenantAuth] Failed to fetch organization details:", orgErr)
         }
-      } catch (orgErr) {
-        console.warn("[withTenantAuth] Failed to fetch organization details:", orgErr)
       }
     }
 

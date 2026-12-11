@@ -1,5 +1,7 @@
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 import { cacheFetch, cacheDel } from '@/lib/cache'
@@ -34,6 +36,10 @@ export interface Staff {
 
 let portalSchemaEnsured = false
 async function ensureStaffPortalSchema(sql: any) {
+  return ensureSchemaOnce("staff-portal-staff", () => _ensureStaffPortalSchemaRaw(sql))
+}
+
+async function _ensureStaffPortalSchemaRaw(sql: any) {
   if (portalSchemaEnsured) return
   try {
     const { ensureStaffPortalSchema: fullEnsure } = await import("@/app/actions/staff-portal")

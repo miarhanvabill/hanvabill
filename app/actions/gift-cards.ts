@@ -1,6 +1,8 @@
 // app/actions/gift-cards.ts
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { revalidatePath } from "next/cache"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 
@@ -57,6 +59,10 @@ export interface CreateGiftCardInput {
 }
 
 export async function ensureGiftCardSchema(sql: any, tenantId: string) {
+  return ensureSchemaOnce(`gift-cards:${tenantId}`, () => _ensureGiftCardSchemaRaw(sql, tenantId))
+}
+
+async function _ensureGiftCardSchemaRaw(sql: any, tenantId: string) {
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS gift_cards (

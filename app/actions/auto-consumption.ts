@@ -1,10 +1,16 @@
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import type { AutoConsumptionRule, ConsumptionLog, ConsumptionStats } from "@/types/auto-consumption"
 
 let autoConsumptionSchemaEnsured = false
 async function ensureAutoConsumptionSchema(sql: any) {
+  return ensureSchemaOnce("auto-consumption", () => _ensureAutoConsumptionSchemaRaw(sql))
+}
+
+async function _ensureAutoConsumptionSchemaRaw(sql: any) {
   if (autoConsumptionSchemaEnsured) return
   try {
     await sql`

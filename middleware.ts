@@ -62,9 +62,9 @@ const clerkMw = clerkMiddleware(async (auth, req) => {
     return NextResponse.next();
   }
 
-  // 2) Protect protected routes
+  // 2) Protect protected routes (single auth() call)
+  const authObject = await auth();
   if (isProtectedRoute(req) && !isPublicRoute(req)) {
-    const authObject = await auth();
     if (!authObject.userId) {
       // Force redirect to local /sign-in instead of accounts.hanva.in
       const signInUrl = new URL("/sign-in", req.url);
@@ -74,7 +74,6 @@ const clerkMw = clerkMiddleware(async (auth, req) => {
   }
 
   // 3) Resolve tenant from Clerk session claims
-  const authObject = await auth();
   const claims = (authObject.sessionClaims || {}) as Record<string, any>;
   const tenantId =
     (claims.org_id as string) ||

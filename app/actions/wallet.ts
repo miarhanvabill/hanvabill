@@ -1,5 +1,7 @@
 "use server"
 
+import { ensureSchemaOnce } from "@/lib/schema-guard"
+
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 import { cacheDel } from "@/lib/cache"
@@ -44,6 +46,10 @@ export interface DigitalWalletTransaction {
 }
 
 async function ensureWalletSchema(sql: any, tenantId: string) {
+  return ensureSchemaOnce(`wallet:${tenantId}`, () => _ensureWalletSchemaRaw(sql, tenantId))
+}
+
+async function _ensureWalletSchemaRaw(sql: any, tenantId: string) {
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS wallet_transactions (
