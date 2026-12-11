@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { PageHeader } from "@/components/page-header"
+import Link from "next/link"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -11,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { toast } from "@/hooks/use-toast"
-import { Plus, Search, Wallet, TrendingUp, Users, Gift, Eye, History } from "lucide-react"
+import { Plus, Search, Wallet, TrendingUp, Users, Gift, Eye, History, ArrowLeft, RefreshCw, Download, Star, Share2 } from "lucide-react"
 import { formatCurrency } from "@/lib/currency"
 import { getCustomerWallets, getWalletTransactions, addWalletPoints, topUpWallet } from "@/app/actions/wallet"
 interface WalletTransaction {
@@ -45,6 +46,7 @@ export default function WalletManagePage() {
   const [isOnline, setIsOnline] = useState(true)
   const [lastFetch, setLastFetch] = useState<Date | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
+  const [tierFilter, setTierFilter] = useState<string>("all")
   const [selectedWallet, setSelectedWallet] = useState<CustomerWallet | null>(null)
   const [isAddPointsDialogOpen, setIsAddPointsDialogOpen] = useState(false)
   const [isTransactionHistoryOpen, setIsTransactionHistoryOpen] = useState(false)
@@ -198,10 +200,34 @@ export default function WalletManagePage() {
     }
   }
 
-  const filteredWallets = wallets.filter(
-    (wallet) =>
-      wallet.customerName.toLowerCase().includes(searchTerm.toLowerCase()) || wallet.customerPhone.includes(searchTerm),
-  )
+  const filteredWallets = wallets.filter((wallet) => {
+    const matchesSearch =
+      wallet.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      wallet.customerPhone.includes(searchTerm)
+    const matchesTier = tierFilter === "all" || String(wallet.tier || "").toLowerCase() === tierFilter
+    return matchesSearch && matchesTier
+  })
+
+  const exportWalletsCsv = () => {
+    const headers = ["Customer", "Phone", "Tier", "Prepaid Balance", "Reward Points", "Lifetime Earned", "Lifetime Redeemed"]
+    const rows = filteredWallets.map((w) => [
+      `"${(w.customerName || "").replace(/"/g, '""')}"`,
+      `"${w.customerPhone || ""}"`,
+      w.tier,
+      w.walletBalance || 0,
+      w.totalPoints,
+      w.lifetimeEarned,
+      w.lifetimeRedeemed,
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `customer-wallets-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   const getTierColor = (tier: string) => {
     switch (tier) {
@@ -224,122 +250,166 @@ export default function WalletManagePage() {
   const averagePoints = totalCustomers > 0 ? Math.round(totalPoints / totalCustomers) : 0
 
   if (loading) {
-    return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
-          <p className="mt-2 text-gray-600">Loading wallet data...</p>
-        </div>
-      </div>
-    )
+    return <PageLoader fullScreen label="Loading wallet & loyalty balances..." />
   }
 
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader
-        title="Wallet & Loyalty Management"
-        subtitle="Manage customer prepaid wallet balances (₹) and reward points"
-        action={
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2 text-sm">
-              <div className={`w-2 h-2 rounded-full ${isOnline ? "bg-green-500" : "bg-red-500"}`} />
-              <span className="text-gray-600">
-                {isOnline ? "Live" : "Offline"} • {wallets.length} wallets
-                {lastFetch && <span className="ml-2 text-gray-400">Updated {lastFetch.toLocaleTimeString()}</span>}
-              </span>
-              <Button variant="ghost" size="sm" onClick={fetchWalletData} disabled={loading} className="ml-2">
-                🔄 Refresh
-              </Button>
-            </div>
-            <Button
-              onClick={() => setIsTransactionHistoryOpen(true)}
-              variant="outline"
-              className="gap-2 bg-transparent"
-            >
-              <History className="w-4 h-4" />
-              Transaction History
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/manage">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back
             </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Customer Wallets</h1>
+            <p className="text-sm text-muted-foreground">
+              Manage prepaid wallet balances (₹), store credits, and reward points
+            </p>
           </div>
-        }
-      />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Prepaid Balance</p>
-                    <p className="text-2xl font-bold text-green-700">{formatCurrency(totalWalletBalance)}</p>
-                  </div>
-                  <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                    <Wallet className="w-4 h-4 text-green-700" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Total Reward Points</p>
-                    <p className="text-2xl font-bold text-purple-700">{totalPoints.toLocaleString()} pts</p>
-                  </div>
-                  <div className="w-8 h-8 bg-purple-100 rounded-full flex items-center justify-center">
-                    <Gift className="w-4 h-4 text-purple-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Active Wallets</p>
-                    <p className="text-2xl font-bold">{totalCustomers}</p>
-                  </div>
-                  <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center">
-                    <Users className="w-4 h-4 text-blue-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium text-gray-600">Gold+ Members</p>
-                    <p className="text-2xl font-bold">
-                      {wallets.filter((w) => w.tier === "gold" || w.tier === "platinum").length}
-                    </p>
-                  </div>
-                  <div className="w-8 h-8 bg-yellow-100 rounded-full flex items-center justify-center">
-                    <TrendingUp className="w-4 h-4 text-yellow-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-xs font-medium text-slate-700">
+            <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-emerald-500" : "bg-rose-500"}`} />
+            <span>{wallets.length} wallets</span>
           </div>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={fetchWalletData} disabled={loading}>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={exportWalletsCsv}>
+            <Download className="w-4 h-4" />
+            Export CSV
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setIsTransactionHistoryOpen(true)}>
+            <History className="w-4 h-4" />
+            Transaction History
+          </Button>
+        </div>
+      </div>
 
-          {/* Search */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="relative max-w-md">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                <Input
-                  placeholder="Search customers by name or phone..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </CardContent>
-          </Card>
+      {/* Quick Cross-Navigation Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Link href="/manage/loyalty">
+          <Button variant="outline" size="sm" className="h-8 rounded-full text-xs">
+            Loyalty Settings &amp; Tiers
+          </Button>
+        </Link>
+        <Link href="/manage/loyalty-transactions">
+          <Button variant="outline" size="sm" className="h-8 rounded-full text-xs">
+            Loyalty Transactions
+          </Button>
+        </Link>
+        <Link href="/manage/referral-program">
+          <Button variant="outline" size="sm" className="h-8 rounded-full text-xs gap-1.5">
+            <Share2 className="w-3.5 h-3.5" />
+            Refer &amp; Earn Program
+          </Button>
+        </Link>
+        <Button size="sm" className="h-8 rounded-full text-xs bg-slate-900 text-white hover:bg-slate-800 gap-1.5">
+          <Wallet className="w-3.5 h-3.5" />
+          Customer Wallets
+        </Button>
+      </div>
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Prepaid Balance</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                {formatCurrency(totalWalletBalance)}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Wallet className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Reward Points</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">
+                {totalPoints.toLocaleString()} pts
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <Gift className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Active Wallets</p>
+              <p className="text-2xl font-bold tracking-tight text-blue-600 mt-0.5">{totalCustomers}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Users className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Gold+ Members</p>
+              <p className="text-2xl font-bold tracking-tight text-amber-600 mt-0.5">
+                {wallets.filter((w) => w.tier === "gold" || w.tier === "platinum").length}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <Star className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filter Toolbar */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <div className="px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${wallets.length})` },
+                { key: "bronze", label: "Bronze" },
+                { key: "silver", label: "Silver" },
+                { key: "gold", label: "Gold" },
+                { key: "platinum", label: "Platinum" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setTierFilter(tab.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  tierFilter === tab.key
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full lg:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search customer name or phone..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-9 h-9"
+            />
+          </div>
+        </div>
+      </Card>
 
           {/* Wallets Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -462,14 +532,26 @@ export default function WalletManagePage() {
           </div>
 
           {filteredWallets.length === 0 && (
-            <Card>
+            <Card className="py-0 gap-0 shadow-sm">
               <CardContent className="p-12 text-center">
-                <p className="text-gray-500">No wallets found matching your criteria.</p>
+                <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                  <Wallet className="h-6 w-6" />
+                </div>
+                <h3 className="text-sm font-semibold text-slate-900 mb-1">No Customer Wallets Found</h3>
+                <p className="text-xs text-muted-foreground max-w-sm mx-auto mb-4">
+                  {wallets.length === 0
+                    ? "Customer wallets are created automatically when clients earn loyalty points or top up store credit."
+                    : "No wallets match your search or tier filter."}
+                </p>
+                <Link href="/customers">
+                  <Button size="sm" variant="outline">
+                    <Users className="w-4 h-4 mr-1.5" />
+                    Browse Customers
+                  </Button>
+                </Link>
               </CardContent>
             </Card>
           )}
-        </div>
-      </main>
 
       {/* Add Points Dialog */}
       <Dialog open={isAddPointsDialogOpen} onOpenChange={setIsAddPointsDialogOpen}>

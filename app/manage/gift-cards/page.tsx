@@ -515,9 +515,11 @@ export default function GiftCardsPage() {
                   ? "No gift cards match your search criteria. Try a different query."
                   : "Issue prepaid gift vouchers to delight clients, boost seasonal cash flow, and attract new visitors."}
               </p>
-              <Button onClick={() => setIsCreateModalOpen(true)} className="bg-slate-900 hover:bg-slate-800 text-white">
-                <Plus className="w-4 h-4 mr-1.5" /> Issue First Gift Card
-              </Button>
+              <div className="flex justify-center">
+                <Button onClick={() => setIsCreateModalOpen(true)} size="sm" className="bg-slate-900 hover:bg-slate-800 text-white">
+                  <Plus className="w-4 h-4 mr-1.5" /> Issue First Gift Card
+                </Button>
+              </div>
             </Card>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
