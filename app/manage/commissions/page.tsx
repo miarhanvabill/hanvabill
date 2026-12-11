@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { PageHeader } from "@/components/page-header"
+import Link from "next/link"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -248,109 +249,122 @@ export default function CommissionProfilesPage() {
     setTierFormData(updated)
   }
 
+  const exportCsv = () => {
+    const headers = ["Profile Name", "Type", "Rate", "Applies To", "Staff Count", "Status"]
+    const rows = filteredProfiles.map((p) => [
+      `"${(p.name || "").replace(/"/g, '""')}"`,
+      p.commission_type,
+      p.base_rate,
+      p.applies_to,
+      p.staff_count,
+      p.is_active ? "Active" : "Inactive",
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `commission-profiles-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader title="Commission Profiles" subtitle="Manage commission structures and rates for your staff" />
-
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center">
-                    <IndianRupee className="w-6 h-6 text-blue-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Total Profiles</p>
-                    <p className="text-2xl font-bold">{profiles.length}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-green-50 rounded-lg flex items-center justify-center">
-                    <Users className="w-6 h-6 text-green-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Staff Assigned</p>
-                    <p className="text-2xl font-bold">{profiles.reduce((sum, p) => sum + p.staff_count, 0)}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-purple-50 rounded-lg flex items-center justify-center">
-                    <Percent className="w-6 h-6 text-purple-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Avg Commission</p>
-                    <p className="text-2xl font-bold">
-                      {profiles.length > 0
-                        ? `${(profiles.reduce((sum, p) => sum + p.base_rate, 0) / profiles.length).toFixed(1)}%`
-                        : "0%"}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-orange-50 rounded-lg flex items-center justify-center">
-                    <TrendingUp className="w-6 h-6 text-orange-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Active Profiles</p>
-                    <p className="text-2xl font-bold">{profiles.filter((p) => p.is_active).length}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/manage">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Commission Profiles</h1>
+            <p className="text-sm text-muted-foreground">Manage commission structures and incentive rates for your staff</p>
           </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={exportCsv}>
+            <Download className="h-4 w-4" />
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            className="h-9 gap-1.5"
+            onClick={() => {
+              resetForm()
+              setIsCreateDialogOpen(true)
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Create Profile
+          </Button>
+        </div>
+      </div>
 
-          {/* Controls */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex flex-col sm:flex-row gap-4 justify-between">
-                <div className="flex flex-col sm:flex-row gap-4 flex-1">
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                    <Input
-                      placeholder="Search profiles..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-10"
-                    />
-                  </div>
-                  <Select value={filterType} onValueChange={setFilterType}>
-                    <SelectTrigger className="w-48">
-                      <Filter className="w-4 h-4 mr-2" />
-                      <SelectValue placeholder="Filter by type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Types</SelectItem>
-                      <SelectItem value="percentage">Percentage</SelectItem>
-                      <SelectItem value="fixed">Fixed Amount</SelectItem>
-                      <SelectItem value="tiered">Tiered</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button>
-                      <Plus className="w-4 h-4 mr-2" />
-                      Create Profile
-                    </Button>
-                  </DialogTrigger>
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Profiles</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{profiles.length}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <IndianRupee className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Staff Assigned</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">
+                {profiles.reduce((sum, p) => sum + p.staff_count, 0)}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Users className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Avg Commission</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">
+                {profiles.length > 0
+                  ? `${(profiles.reduce((sum, p) => sum + p.base_rate, 0) / profiles.length).toFixed(1)}%`
+                  : "0%"}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <Percent className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Active Profiles</p>
+              <p className="text-2xl font-bold tracking-tight text-amber-600 mt-0.5">
+                {profiles.filter((p) => p.is_active).length}
+              </p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <TrendingUp className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Create Profile Dialog (kept outside toolbar) */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
                   <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
                     <DialogHeader>
                       <DialogTitle>Create Commission Profile</DialogTitle>
@@ -519,25 +533,73 @@ export default function CommissionProfilesPage() {
                       </div>
                     </div>
                   </DialogContent>
-                </Dialog>
-              </div>
-            </CardContent>
-          </Card>
+      </Dialog>
 
-          {/* Profiles Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Commission Profiles</CardTitle>
-              <CardDescription>
-                Manage commission structures for different staff roles and performance levels
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                </div>
-              ) : (
+      {/* Profiles Table */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <div className="px-5 py-4 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${profiles.length})` },
+                { key: "percentage", label: "Percentage" },
+                { key: "fixed", label: "Fixed Amount" },
+                { key: "tiered", label: "Tiered" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setFilterType(tab.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  filterType === tab.key
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="relative w-full lg:w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search commission profiles..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 h-9"
+            />
+          </div>
+        </div>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="py-12">
+              <PageLoader label="Loading commission profiles..." />
+            </div>
+          ) : filteredProfiles.length === 0 ? (
+            <div className="text-center py-12 px-4">
+              <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                <Percent className="h-6 w-6" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">No Commission Profiles Found</h3>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto mb-4">
+                {profiles.length === 0
+                  ? "Create percentage, fixed, or tiered commission structures and assign them to your staff."
+                  : "No profiles match your search or filter."}
+              </p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  resetForm()
+                  setIsCreateDialogOpen(true)
+                }}
+              >
+                <Plus className="h-4 w-4 mr-1.5" />
+                Create Profile
+              </Button>
+            </div>
+          ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>

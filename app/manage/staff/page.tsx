@@ -32,6 +32,7 @@ import {
   Eye,
   EyeOff,
   Lock,
+  Download,
 } from "lucide-react"
 import { formatCurrency } from "@/lib/currency"
 import {
@@ -73,6 +74,7 @@ export default function StaffManagePage() {
   const [error, setError] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedRole, setSelectedRole] = useState("all")
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive" | "portal">("all")
   
   // Dialog states
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -399,7 +401,12 @@ export default function StaffManagePage() {
       member.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       member.phone?.includes(searchTerm)
     const matchesRole = selectedRole === "all" || member.role === selectedRole
-    return matchesSearch && matchesRole
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && member.is_active) ||
+      (statusFilter === "inactive" && !member.is_active) ||
+      (statusFilter === "portal" && Boolean(member.portal_enabled))
+    return matchesSearch && matchesRole && matchesStatus
   })
 
   const getRoleInfo = (roleId: string | null | undefined) => {
@@ -418,6 +425,27 @@ export default function StaffManagePage() {
         </Card>
       </div>
     )
+  }
+
+  const exportStaffCsv = () => {
+    const headers = ["Name", "Role", "Phone", "Email", "Status", "Portal Enabled", "Salary"]
+    const rows = filteredStaff.map((m) => [
+      `"${(m.name || "").replace(/"/g, '""')}"`,
+      `"${(m.role || "").replace(/"/g, '""')}"`,
+      `"${m.phone || ""}"`,
+      `"${m.email || ""}"`,
+      m.is_active ? "Active" : "Inactive",
+      m.portal_enabled ? "Yes" : "No",
+      Number(m.salary) || 0,
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `staff-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -545,11 +573,32 @@ export default function StaffManagePage() {
                   </Select>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <Smartphone className="w-3.5 h-3.5" />
-                    Portal: staff.biz.hanva.in
-                  </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { key: "all", label: `All (${staff.length})` },
+                      { key: "active", label: "Active" },
+                      { key: "portal", label: "Portal Active" },
+                      { key: "inactive", label: "Inactive" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                        statusFilter === tab.key
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                  <Button variant="outline" size="sm" className="h-8 gap-1.5 ml-1" onClick={exportStaffCsv}>
+                    <Download className="w-3.5 h-3.5" />
+                    Export CSV
+                  </Button>
                 </div>
               </div>
             </CardContent>

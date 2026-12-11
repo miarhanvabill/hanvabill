@@ -1,7 +1,8 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { PageHeader } from "@/components/page-header"
+import Link from "next/link"
+import { PageLoader } from "@/components/ui/page-loader"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -34,6 +35,8 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
+  ArrowLeft,
+  Download,
 } from "lucide-react"
 
 interface StaffAvailability {
@@ -485,148 +488,127 @@ export default function StaffAvailabilityPage() {
   const unavailableSchedules = availabilities.filter((a) => !a.is_available).length
   const uniqueStaff = new Set(availabilities.map((a) => a.staff_id)).size
 
-  return (
-    <div className="flex-1 flex flex-col">
-      <PageHeader title="Staff Availability" subtitle="Manage staff working hours and availability schedules" />
+  const exportCsv = () => {
+    const headers = ["Staff", "Role", "Day", "Start Time", "End Time", "Break Start", "Break End", "Available", "Notes"]
+    const rows = filteredAvailabilities.map((a) => [
+      `"${(a.staff_name || "").replace(/"/g, '""')}"`,
+      `"${(a.staff_role || "").replace(/"/g, '""')}"`,
+      getDayName(a.day_of_week),
+      a.start_time,
+      a.end_time,
+      a.break_start || "",
+      a.break_end || "",
+      a.is_available ? "Available" : "Unavailable",
+      `"${(a.notes || "").replace(/"/g, '""')}"`,
+    ])
+    const csv = [headers.join(","), ...rows.map((r) => r.join(","))].join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement("a")
+    a.href = url
+    a.download = `staff-availability-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
-      <div className="bg-white border-b px-6 py-2">
-        <div className="max-w-7xl mx-auto flex items-center justify-between text-sm">
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              {isOnline ? <Wifi className="w-4 h-4 text-green-600" /> : <WifiOff className="w-4 h-4 text-red-600" />}
-              <span className={isOnline ? "text-green-600" : "text-red-600"}>{isOnline ? "Connected" : "Offline"}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-gray-500" />
-              <span className="text-gray-600">
-                {staffLoading ? "Loading..." : `${staffMembers.length} staff members`}
-              </span>
-            </div>
-            {lastFetchTime && <div className="text-gray-500">Last updated: {lastFetchTime.toLocaleTimeString()}</div>}
+  return (
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Link href="/manage">
+            <Button variant="outline" size="sm" className="h-9 gap-1.5">
+              <ArrowLeft className="h-4 w-4" />
+              Back
+            </Button>
+          </Link>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Staff Availability</h1>
+            <p className="text-sm text-muted-foreground">
+              Manage staff working hours, shifts, and break schedules ({staffLoading ? "..." : `${staffMembers.length} staff`})
+            </p>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleManualRefresh}
-            disabled={isRefreshing}
-            className="flex items-center gap-2"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 text-xs font-medium text-slate-700">
+            {isOnline ? <Wifi className="w-3.5 h-3.5 text-emerald-600" /> : <WifiOff className="w-3.5 h-3.5 text-rose-600" />}
+            {isOnline ? "Live" : "Offline"}
+          </div>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={handleManualRefresh} disabled={isRefreshing}>
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? "animate-spin" : ""}`} />
             Refresh
+          </Button>
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={exportCsv}>
+            <Download className="w-4 h-4" />
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            className="h-9 gap-1.5"
+            onClick={() => {
+              resetForm()
+              setIsCreateDialogOpen(true)
+            }}
+          >
+            <Plus className="w-4 h-4" />
+            Add Schedule
           </Button>
         </div>
       </div>
 
-      <main className="flex-1 p-6 bg-gray-50">
-        <div className="max-w-7xl mx-auto space-y-6">
-          {/* Stats Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center">
-                    <Calendar className="w-6 h-6 text-blue-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Total Schedules</p>
-                    <p className="text-2xl font-bold">{totalSchedules}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Total Schedules</p>
+              <p className="text-2xl font-bold tracking-tight mt-0.5">{totalSchedules}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <Calendar className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
 
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-green-50 rounded-lg flex items-center justify-center">
-                    <CheckCircle className="w-6 h-6 text-green-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Available</p>
-                    <p className="text-2xl font-bold">{availableSchedules}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Available Shifts</p>
+              <p className="text-2xl font-bold tracking-tight text-emerald-600 mt-0.5">{availableSchedules}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <CheckCircle className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
 
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-red-50 rounded-lg flex items-center justify-center">
-                    <XCircle className="w-6 h-6 text-red-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Unavailable</p>
-                    <p className="text-2xl font-bold">{unavailableSchedules}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Unavailable</p>
+              <p className="text-2xl font-bold tracking-tight text-rose-600 mt-0.5">{unavailableSchedules}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+              <XCircle className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
 
-            <Card>
-              <CardContent className="p-6">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 bg-purple-50 rounded-lg flex items-center justify-center">
-                    <Users className="w-6 h-6 text-purple-600" />
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-600">Staff Members</p>
-                    <p className="text-2xl font-bold">{uniqueStaff}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+        <Card variant="neumorphic">
+          <CardContent className="p-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-muted-foreground">Staff Scheduled</p>
+              <p className="text-2xl font-bold tracking-tight text-purple-600 mt-0.5">{uniqueStaff}</p>
+            </div>
+            <div className="h-10 w-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center shrink-0">
+              <Users className="h-5 w-5" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
 
-          {/* Controls */}
-          <Card>
-            <CardContent className="p-6">
-              <div className="flex flex-col sm:flex-row gap-4 justify-between">
-                <div className="flex flex-col sm:flex-row gap-4 flex-1">
-                  <div className="relative flex-1 max-w-md">
-                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
-                    <Input
-                      placeholder="Search staff..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      className="pl-10"
-                    />
-                  </div>
-                  <Select value={filterDay} onValueChange={setFilterDay}>
-                    <SelectTrigger className="w-48">
-                      <Filter className="w-4 h-4 mr-2" />
-                      <SelectValue placeholder="Filter by day" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Days</SelectItem>
-                      {DAYS_OF_WEEK.map((day) => (
-                        <SelectItem key={day.value} value={day.value.toString()}>
-                          {day.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={filterStaff} onValueChange={setFilterStaff}>
-                    <SelectTrigger className="w-48">
-                      <SelectValue placeholder="Filter by staff" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Staff</SelectItem>
-                      {staffMembers.map((staff) => (
-                        <SelectItem key={staff.id} value={staff.id}>
-                          {staff.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button>
-                      <Plus className="w-4 h-4 mr-2" />
-                      Add Schedule
-                    </Button>
-                  </DialogTrigger>
+      {/* Create Schedule Dialog */}
+      <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
                   <DialogContent className="max-w-2xl">
                     <DialogHeader>
                       <DialogTitle>Add Staff Availability</DialogTitle>
@@ -755,23 +737,81 @@ export default function StaffAvailabilityPage() {
                       </div>
                     </div>
                   </DialogContent>
-                </Dialog>
-              </div>
-            </CardContent>
-          </Card>
+      </Dialog>
 
-          {/* Availability Table */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Staff Availability Schedules</CardTitle>
-              <CardDescription>Manage working hours and availability for all staff members</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {loading ? (
-                <div className="flex items-center justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
-                </div>
-              ) : (
+      {/* Availability Table */}
+      <Card className="py-0 gap-0 shadow-sm">
+        <div className="px-5 py-4 border-b flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Staff Availability Schedules</h2>
+            <p className="text-xs text-muted-foreground">Weekly shift hours and break windows</p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <div className="relative w-full sm:w-56">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search staff..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-9 h-9"
+              />
+            </div>
+            <Select value={filterDay} onValueChange={setFilterDay}>
+              <SelectTrigger className="w-full sm:w-36 h-9">
+                <SelectValue placeholder="All Days" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Days</SelectItem>
+                {DAYS_OF_WEEK.map((day) => (
+                  <SelectItem key={day.value} value={day.value.toString()}>
+                    {day.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterStaff} onValueChange={setFilterStaff}>
+              <SelectTrigger className="w-full sm:w-44 h-9">
+                <SelectValue placeholder="All Staff" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Staff</SelectItem>
+                {staffMembers.map((staff) => (
+                  <SelectItem key={staff.id} value={staff.id}>
+                    {staff.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="py-12">
+              <PageLoader label="Loading staff schedules..." />
+            </div>
+          ) : filteredAvailabilities.length === 0 ? (
+            <div className="text-center py-12 px-4">
+              <div className="h-12 w-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto mb-3">
+                <Calendar className="h-6 w-6" />
+              </div>
+              <h3 className="text-sm font-semibold text-slate-900 mb-1">No Availability Schedules Found</h3>
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto mb-4">
+                {availabilities.length === 0
+                  ? "Set working hours and break times for your staff so online bookings match their shifts."
+                  : "No schedules match your current day or staff filter."}
+              </p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  resetForm()
+                  setIsCreateDialogOpen(true)
+                }}
+              >
+                <Plus className="w-4 h-4 mr-1.5" />
+                Add Schedule
+              </Button>
+            </div>
+          ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
