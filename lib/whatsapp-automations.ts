@@ -645,6 +645,8 @@ export async function triggerWhatsAppAutomation(
 
     const templateMapping = EVENT_TO_FONADA_TEMPLATE[canonicalEvent]
     let dispatchedViaFonada = false
+    let delivered = false
+    let deliveryError: string | null = null
 
     if (templateMapping) {
       const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
@@ -675,12 +677,14 @@ export async function triggerWhatsAppAutomation(
 
         if (fonadaRes.success) {
           dispatchedViaFonada = true
+          delivered = true
           sendResult = {
             safePhone: fullPhone,
             msgId: fonadaRes.campaign_id || `camp_${Date.now()}`,
           }
           console.log(`[WhatsApp Automations] Successfully dispatched Meta template "${templateMapping.templateName}" via Fonada (campaign_id: ${fonadaRes.campaign_id})`)
         } else {
+          deliveryError = fonadaRes.error || `Template "${templateMapping.templateName}" failed`
           console.warn(`[WhatsApp Automations] Fonada campaign dispatch for "${templateMapping.templateName}" returned: ${fonadaRes.error}. (Template must be submitted and approved in Meta WhatsApp Business Manager before live delivery).`)
         }
       } else {
@@ -691,8 +695,11 @@ export async function triggerWhatsAppAutomation(
     if (!dispatchedViaFonada) {
       try {
         sendResult = await sendViaHanvaOldApi(waConfig, recipientPhone, messageContent)
+        delivered = true
+        deliveryError = null
       } catch (oldErr: any) {
-        console.warn(`[WhatsApp Automations] Legacy API fallback also failed: ${oldErr?.message || oldErr}`)
+        deliveryError = oldErr?.message || deliveryError || "Failed to send WhatsApp message"
+        console.warn(`[WhatsApp Automations] Legacy API fallback also failed: ${deliveryError}`)
       }
     }
 
@@ -720,13 +727,14 @@ export async function triggerWhatsAppAutomation(
       const tenant = await sqlClient`SELECT tenant_key FROM tenants WHERE id = ${tenantId} LIMIT 1`;
       const tenantKey = tenant.length > 0 ? tenant[0].tenant_key : null;
       
+      const logStatus = delivered ? "sent" : "failed"
       await sqlClient`
         INSERT INTO whatsapp_messages (
           tenant_id, tenant_key, customer_id, phone_number, message_type,
           message_content, direction, status, msg_id, created_at
         ) VALUES (
           ${tenantId}, ${tenantKey}, ${finalCustomerId || null}, ${sendResult.safePhone}, 'text',
-          ${messageContent}, 'outbound', 'sent', ${sendResult.msgId || null}, NOW()
+          ${messageContent}, 'outbound', ${logStatus}, ${sendResult.msgId || null}, NOW()
         )
       `
     } catch (msgErr) {
@@ -742,9 +750,18 @@ export async function triggerWhatsAppAutomation(
       recipientPhone: sendResult.safePhone,
       messageContent,
       referenceId,
-      status: "sent",
+      status: delivered ? "sent" : "failed",
+      errorMessage: delivered ? null : deliveryError,
       msgId: sendResult.msgId || null,
     })
+
+    if (!delivered) {
+      return {
+        success: false,
+        error: deliveryError || "WhatsApp delivery failed",
+        messageContent,
+      }
+    }
 
     return {
       success: true,
