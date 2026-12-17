@@ -56,8 +56,37 @@ export async function fetchMetaTemplates(
 ): Promise<MetaTemplate[]> {
   let fetchedTemplates: MetaTemplate[] = []
 
+  let accountId = FONADA_AI_HANVA_ACCOUNT_ID
   try {
-    const accountId = await getTenantFonadaAccountId()
+    accountId = await getTenantFonadaAccountId()
+    const mapTemplates = (raw: any[]): MetaTemplate[] =>
+      raw.map((t: any) => ({
+        id: t.id || t.local_id || t.template_id || `tpl_${Date.now()}_${Math.random()}`,
+        template_id: t.template_id || t.id,
+        name: t.template_name || t.name || "unnamed_template",
+        template_name: t.template_name || t.name || "unnamed_template",
+        category: (t.category || "UTILITY").toUpperCase(),
+        language: t.language || "en",
+        status: (t.status || "APPROVED").toUpperCase(),
+        rejection_reason: t.rejection_reason || null,
+        quality_score:
+          typeof t.quality_score === "object"
+            ? t.quality_score?.score || "UNKNOWN"
+            : t.quality_score || "GREEN",
+        components: Array.isArray(t.components) ? t.components : [],
+        created_at: t.created_at,
+        updated_at: t.updated_at,
+      }))
+
+    const extractTemplates = (data: any): any[] => {
+      if (Array.isArray(data)) return data
+      if (Array.isArray(data?.data?.templates)) return data.data.templates
+      if (Array.isArray(data?.success?.templates)) return data.success.templates
+      if (Array.isArray(data?.templates)) return data.templates
+      if (Array.isArray(data?.data)) return data.data
+      return []
+    }
+
     const url = new URL(FONADA_AI_TEMPLATES_URL)
     url.searchParams.set("account_id", accountId)
     if (status && status !== "ALL") {
@@ -77,35 +106,62 @@ export async function fetchMetaTemplates(
     })
 
     if (res.ok) {
-      const data = await res.json()
-      const rawTemplates = data?.data?.templates || data?.templates || []
+      const data = await res.json().catch(() => null)
+      const rawTemplates = extractTemplates(data)
+      if (rawTemplates.length > 0) {
+        fetchedTemplates = mapTemplates(rawTemplates)
+      }
+    }
 
-      if (Array.isArray(rawTemplates) && rawTemplates.length > 0) {
-        fetchedTemplates = rawTemplates.map((t: any) => ({
-          id: t.id || t.local_id || t.template_id || `tpl_${Date.now()}_${Math.random()}`,
-          template_id: t.template_id || t.id,
-          name: t.template_name || t.name || "unnamed_template",
-          template_name: t.template_name || t.name || "unnamed_template",
-          category: (t.category || "UTILITY").toUpperCase(),
-          language: t.language || "en",
-          status: (t.status || "APPROVED").toUpperCase(),
-          rejection_reason: t.rejection_reason || null,
-          quality_score:
-            typeof t.quality_score === "object"
-              ? t.quality_score?.score || "UNKNOWN"
-              : t.quality_score || "GREEN",
-          components: Array.isArray(t.components) ? t.components : [],
-          created_at: t.created_at,
-          updated_at: t.updated_at,
-        }))
+    if (fetchedTemplates.length === 0) {
+      const postRes = await fetch(FONADA_AI_TEMPLATES_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${FONADA_AI_DEFAULT_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ account_id: accountId }),
+        cache: "no-store",
+      })
+      if (postRes.ok) {
+        const postData = await postRes.json().catch(() => null)
+        const rawTemplates = extractTemplates(postData)
+        if (rawTemplates.length > 0) {
+          fetchedTemplates = mapTemplates(rawTemplates)
+        }
+      }
+    }
+
+    if (fetchedTemplates.length === 0) {
+      const syncRes = await fetch(FONADA_AI_TEMPLATE_MANAGER_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${FONADA_AI_DEFAULT_TOKEN}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "sync", account_id: accountId }),
+        cache: "no-store",
+      })
+      if (syncRes.ok) {
+        const syncData = await syncRes.json().catch(() => null)
+        const rawTemplates = extractTemplates(syncData)
+        if (rawTemplates.length > 0) {
+          fetchedTemplates = mapTemplates(rawTemplates)
+        }
       }
     }
   } catch (error) {
-    console.warn("[fetchMetaTemplates] Fonada fetch failed, falling back to canonical templates:", error)
+    console.warn("[fetchMetaTemplates] Fonada fetch failed:", error)
   }
 
-  // Base list: fetched from Fonada or canonical salon templates
-  let baseList = fetchedTemplates.length > 0 ? fetchedTemplates : [...CANONICAL_SALON_TEMPLATES]
+  // Only fall back to canonical Hanva templates for the default Hanva WABA account;
+  // custom WABA tenants see their exact Meta templates so they aren't misled about approval status.
+  let baseList =
+    fetchedTemplates.length > 0
+      ? fetchedTemplates
+      : accountId === FONADA_AI_HANVA_ACCOUNT_ID
+        ? [...CANONICAL_SALON_TEMPLATES]
+        : []
 
   // Include custom templates configured via AI Smart Campaigns
   try {
