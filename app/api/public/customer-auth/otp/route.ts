@@ -95,11 +95,8 @@ export async function POST(req: NextRequest) {
     // Retrieve WhatsApp credentials (with automatic fallback to master tenant and env)
     const waConfig = await getTenantWhatsAppConfig(sql, String(internalTenantId))
 
-    // Build candidate WABA numbers
+    // Login OTP always sends from the default Hanva WABA number only
     const officialHanvaTen = "7965373459"
-    const rawConfigWaba = String(waConfig.wabaNumber || DEFAULT_HANVA_WABA_NUMBER).trim()
-    const rawDigitsWaba = rawConfigWaba.replace(/[^0-9]/g, '')
-    const tenDigitsWaba = rawDigitsWaba.length >= 10 ? rawDigitsWaba.slice(-10) : officialHanvaTen
 
     const candidateWabas: string[] = [
       `91${officialHanvaTen}`,                // "917965373459" (Standard Fonada format: Country code + 10 digits)
@@ -109,10 +106,7 @@ export async function POST(req: NextRequest) {
       `+91 79 6537 3459`,                     // Official user format
       `91 79 6537 3459`,
       `079 6537 3459`,
-      rawConfigWaba,                          // Custom tenant configuration if valid
-      tenDigitsWaba !== officialHanvaTen ? `91${tenDigitsWaba}` : '',
-      tenDigitsWaba !== officialHanvaTen ? tenDigitsWaba : '',
-    ].filter((v, i, a) => Boolean(v) && !v.includes("78543347642") && a.indexOf(v) === i)
+    ]
 
     let sendSuccess = false
     let fonadaError = ''
@@ -216,13 +210,7 @@ export async function POST(req: NextRequest) {
 
               console.log(`[Customer OTP] ✅ SUCCESS! Fonada accepted wabaNumber "${testWaba}". Msg ID: ${sentMsgId}`)
 
-              // Persist the winning wabaNumber so future calls are instant
-              try {
-                await sql`
-                  UPDATE store_settings SET setting_value = ${testWaba}, updated_at = NOW()
-                  WHERE setting_key = 'whatsapp.wabaNumber'
-                `.catch(() => {})
-              } catch {}
+
 
               // Record in whatsapp_messages table
               try {

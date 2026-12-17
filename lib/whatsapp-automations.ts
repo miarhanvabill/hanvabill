@@ -444,6 +444,8 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
       currency: "₹",
     }
 
+    let hasCustomWaba = false
+
     if (Array.isArray(rows)) {
       for (const row of rows) {
         const key = row.setting_key
@@ -464,6 +466,7 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
             } catch {}
           } else {
             config.wabaNumber = clean
+            hasCustomWaba = true
           }
         }
         if (key === "profile.salonName") config.salonName = val || config.salonName
@@ -488,7 +491,7 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
           for (const row of masterRows) {
             if (row.setting_key === "whatsapp.userid" && !config.userid) config.userid = row.setting_value
             if (row.setting_key === "whatsapp.password" && !config.password) config.password = row.setting_value
-            if (row.setting_key === "whatsapp.wabaNumber" && row.setting_value) {
+            if (!hasCustomWaba && row.setting_key === "whatsapp.wabaNumber" && row.setting_value) {
               const clean = String(row.setting_value).trim()
               if (!clean.includes("78543347642") && clean) {
                 config.wabaNumber = clean
@@ -511,7 +514,7 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
     if (!config.password) {
       config.password = process.env.FONADA_PASSWORD || process.env.WHATSAPP_PASSWORD || ""
     }
-    if (process.env.FONADA_WABA_NUMBER || process.env.WHATSAPP_WABA_NUMBER) {
+    if (!hasCustomWaba && (process.env.FONADA_WABA_NUMBER || process.env.WHATSAPP_WABA_NUMBER)) {
       const envWaba = String(process.env.FONADA_WABA_NUMBER || process.env.WHATSAPP_WABA_NUMBER).trim()
       if (!envWaba.includes("78543347642") && envWaba) {
         config.wabaNumber = envWaba
