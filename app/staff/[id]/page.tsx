@@ -193,6 +193,49 @@ async function StaffDetailsContent({ staffId }: { staffId: string }) {
                     </div>
                   </div>
 
+                  <Separator />
+
+                  {/* Staff Portal & Self-Billing */}
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-sm font-semibold text-gray-900">Staff Portal &amp; Self-Billing</h3>
+                      <Link href={`/staff/${staff.id}/edit`} className="text-xs font-medium text-indigo-600 hover:underline">
+                        Configure
+                      </Link>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                      <div>
+                        <p className="text-xs text-gray-500">Portal Access</p>
+                        <Badge variant={staff.portal_enabled ? "default" : "secondary"} className="mt-1">
+                          {staff.portal_enabled ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500">Self-Billing (/bill)</p>
+                        <Badge
+                          variant="outline"
+                          className={
+                            staff.can_create_bills
+                              ? "mt-1 bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "mt-1 text-gray-600"
+                          }
+                        >
+                          {staff.can_create_bills ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500">Manual Discounts</p>
+                        <p className="text-sm font-medium mt-1">
+                          {staff.can_create_bills && staff.can_apply_discounts
+                            ? Number(staff.max_billing_discount_percent || 0) > 0
+                              ? `Up to ${Number(staff.max_billing_discount_percent)}%`
+                              : "Store Limit"
+                            : "Not Allowed"}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Specialties */}
                   {displaySpecialties.length > 0 && (
                     <>

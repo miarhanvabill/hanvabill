@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/badge"
 import { ArrowLeft, Save, X, Plus, Smartphone, KeyRound, Copy } from "lucide-react"
 import Link from "next/link"
 import { createStaff, setStaffPin, type Staff } from "@/app/actions/staff"
+import { StaffBillingPermissionsFields } from "@/components/staff/StaffBillingPermissionsFields"
 import { getCommissionProfiles, type CommissionProfile } from "@/app/actions/commissions"
 import { useToast } from "@/hooks/use-toast"
 import { useEffect } from "react"
@@ -59,6 +60,9 @@ export default function CreateStaffPage() {
     is_active: true,
     avatar_url: "",
     portal_enabled: true,
+    can_create_bills: false,
+    can_apply_discounts: false,
+    max_billing_discount_percent: "",
     pin: "",
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -164,6 +168,12 @@ export default function CreateStaffPage() {
           emergency_contact: null, // Not in form, set to null
           avatar_url: formData.avatar_url || null,
           portal_enabled: formData.portal_enabled,
+          can_create_bills: Boolean(formData.portal_enabled && formData.can_create_bills),
+          can_apply_discounts: Boolean(formData.portal_enabled && formData.can_create_bills && formData.can_apply_discounts),
+          max_billing_discount_percent:
+            formData.portal_enabled && formData.can_create_bills && formData.can_apply_discounts
+              ? Math.max(0, Math.min(100, Number(formData.max_billing_discount_percent) || 0))
+              : 0,
         }
 
         const result = await createStaff(staffData)
@@ -478,6 +488,16 @@ export default function CreateStaffPage() {
                           </Button>
                         </div>
                       </div>
+
+                      <StaffBillingPermissionsFields
+                        idPrefix="create_staff"
+                        canCreateBills={formData.can_create_bills}
+                        canApplyDiscounts={formData.can_apply_discounts}
+                        maxDiscountPercent={formData.max_billing_discount_percent}
+                        onToggleCreateBills={(checked) => handleInputChange("can_create_bills", checked)}
+                        onToggleApplyDiscounts={(checked) => handleInputChange("can_apply_discounts", checked)}
+                        onChangeMaxDiscount={(val) => handleInputChange("max_billing_discount_percent", val)}
+                      />
                     </div>
                   )}
                 </CardContent>

@@ -13,6 +13,7 @@ import { toast } from "@/hooks/use-toast"
 import { Plus, Edit, Trash2, Users, UserCheck, UserMinus, UserPlus, Search, Phone, Mail, MapPin, Clock } from 'lucide-react'
 import { formatCurrency } from "@/lib/currency"
 import { getStaff, getStaffStats, createStaff, updateStaff, deleteStaff, Staff, StaffStats } from "@/app/actions/staff"
+import { StaffBillingPermissionsFields } from "@/components/staff/StaffBillingPermissionsFields"
 import { Skeleton } from "@/components/ui/skeleton"
 import Link from "next/link"
 
@@ -57,6 +58,9 @@ export default function StaffManagePage() {
     emergency_contact: string
     commission_rate: string
     skills: string
+    can_create_bills: boolean
+    can_apply_discounts: boolean
+    max_billing_discount_percent: string
   }>({
     name: "",
     email: "",
@@ -70,6 +74,9 @@ export default function StaffManagePage() {
     emergency_contact: "",
     commission_rate: "", // As per DB schema, it's TEXT, use string in form
     skills: "", // As per DB schema, it's TEXT, use string in form
+    can_create_bills: false,
+    can_apply_discounts: false,
+    max_billing_discount_percent: "",
   })
 
   const fetchData = useCallback(async () => {
@@ -138,6 +145,9 @@ export default function StaffManagePage() {
       emergency_contact: "",
       commission_rate: "",
       skills: "",
+      can_create_bills: false,
+      can_apply_discounts: false,
+      max_billing_discount_percent: "",
     })
     setEditingStaff(null)
   }
@@ -165,6 +175,13 @@ export default function StaffManagePage() {
         emergency_contact: formData.emergency_contact || null,
         commission_rate: formData.commission_rate || null, // Send as string
         skills: formData.skills || null, // Send as string
+        ...(formData.can_create_bills ? { portal_enabled: true } : {}),
+        can_create_bills: Boolean(formData.can_create_bills),
+        can_apply_discounts: Boolean(formData.can_create_bills && formData.can_apply_discounts),
+        max_billing_discount_percent:
+          formData.can_create_bills && formData.can_apply_discounts
+            ? Math.max(0, Math.min(100, Number(formData.max_billing_discount_percent) || 0))
+            : 0,
       }
 
       let result;
@@ -207,6 +224,9 @@ export default function StaffManagePage() {
       emergency_contact: member.emergency_contact || "",
       commission_rate: member.commission_rate || "", // Populate as string
       skills: member.skills || "", // Populate as string (already string from DB)
+      can_create_bills: Boolean(member.can_create_bills),
+      can_apply_discounts: Boolean(member.can_apply_discounts),
+      max_billing_discount_percent: member.max_billing_discount_percent ? String(member.max_billing_discount_percent) : "",
     })
     setIsAddDialogOpen(true)
   }
@@ -410,6 +430,16 @@ export default function StaffManagePage() {
                 </Select>
               </div>
 
+              <StaffBillingPermissionsFields
+                idPrefix="list_modal_staff"
+                canCreateBills={formData.can_create_bills}
+                canApplyDiscounts={formData.can_apply_discounts}
+                maxDiscountPercent={formData.max_billing_discount_percent}
+                onToggleCreateBills={(checked) => handleSelectChange("can_create_bills", checked)}
+                onToggleApplyDiscounts={(checked) => handleSelectChange("can_apply_discounts", checked)}
+                onChangeMaxDiscount={(val) => handleSelectChange("max_billing_discount_percent", val)}
+              />
+
               <div className="flex space-x-2">
                 <Button
                   variant="outline"
@@ -558,8 +588,13 @@ export default function StaffManagePage() {
                                     </AvatarFallback>
                                   </Avatar>
                                   <div className="min-w-0">
-                                    <div className="font-medium text-foreground group-hover:underline truncate">
-                                      {member.name}
+                                    <div className="font-medium text-foreground group-hover:underline truncate flex items-center gap-1.5">
+                                      <span className="truncate">{member.name}</span>
+                                      {member.can_create_bills && (
+                                        <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold shrink-0">
+                                          Self-Bill
+                                        </span>
+                                      )}
                                     </div>
                                     {member.skills && (
                                       <div className="text-[11px] text-muted-foreground truncate max-w-[200px]">
@@ -667,6 +702,11 @@ export default function StaffManagePage() {
                               <div className="flex items-center gap-2">
                                 <span className="font-medium text-sm truncate">{member.name}</span>
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${roleInfo.color}`} />
+                                {member.can_create_bills && (
+                                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-semibold shrink-0">
+                                    Self-Bill
+                                  </span>
+                                )}
                               </div>
                               <div className="text-xs text-muted-foreground truncate">
                                 {roleInfo.name} • {member.phone || member.email || "No contact"}

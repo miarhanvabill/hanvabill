@@ -446,6 +446,7 @@ export async function updateStaff(id: number, data: Partial<Staff>) {
       revalidatePath("/staff")
       revalidatePath("/manage/staff")
       revalidatePath(`/staff/${id}`)
+      revalidatePath(`/staff/${id}/edit`)
       await cacheDel(`staff:${tenantId}`);
       return { success: true, message: "Staff member updated successfully!", data: formattedStaff }
     } catch (error) {
@@ -753,6 +754,7 @@ export async function setStaffPin(staffId: number, pin: string) {
       revalidatePath("/staff")
       revalidatePath("/manage/staff")
       revalidatePath(`/staff/${staffId}`)
+      revalidatePath(`/staff/${staffId}/edit`)
       await cacheDel(`staff:${tenantId}`)
 
       return {

@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch"
 import { ArrowLeft, Save, X, Smartphone, KeyRound, Copy } from 'lucide-react'
 import Link from "next/link"
 import { getStaffMember, updateStaff, setStaffPin, type Staff } from "@/app/actions/staff"
+import { StaffBillingPermissionsFields } from "@/components/staff/StaffBillingPermissionsFields"
 import { getCommissionProfiles, type CommissionProfile } from "@/app/actions/commissions"
 import { useRouter } from "next/navigation"
 import { useToast } from "@/components/ui/use-toast"
@@ -45,6 +46,9 @@ function EditStaffForm({ staff }: { staff: Staff }) {
     is_active: staff.is_active ?? true,
     avatar_url: staff.avatar_url || "",
     portal_enabled: staff.portal_enabled ?? true,
+    can_create_bills: Boolean(staff.can_create_bills),
+    can_apply_discounts: Boolean(staff.can_apply_discounts),
+    max_billing_discount_percent: staff.max_billing_discount_percent ? String(staff.max_billing_discount_percent) : "",
     pin: "",
   })
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -124,6 +128,12 @@ function EditStaffForm({ staff }: { staff: Staff }) {
           emergency_contact: null, // Not in form, set to null
           avatar_url: formData.avatar_url || null,
           portal_enabled: formData.portal_enabled,
+          can_create_bills: Boolean(formData.portal_enabled && formData.can_create_bills),
+          can_apply_discounts: Boolean(formData.portal_enabled && formData.can_create_bills && formData.can_apply_discounts),
+          max_billing_discount_percent:
+            formData.portal_enabled && formData.can_create_bills && formData.can_apply_discounts
+              ? Math.max(0, Math.min(100, Number(formData.max_billing_discount_percent) || 0))
+              : 0,
         }
 
         const result = await updateStaff(staff.id, updateData)
@@ -426,7 +436,7 @@ function EditStaffForm({ staff }: { staff: Staff }) {
 
                   {formData.portal_enabled && (
                     <div className="pt-2 border-t space-y-4">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                           <Label htmlFor="pin" className="flex items-center gap-1.5">
                             <KeyRound className="w-3.5 h-3.5 text-indigo-600" />
@@ -468,6 +478,16 @@ function EditStaffForm({ staff }: { staff: Staff }) {
                           </Button>
                         </div>
                       </div>
+
+                      <StaffBillingPermissionsFields
+                        idPrefix="edit_staff"
+                        canCreateBills={formData.can_create_bills}
+                        canApplyDiscounts={formData.can_apply_discounts}
+                        maxDiscountPercent={formData.max_billing_discount_percent}
+                        onToggleCreateBills={(checked) => handleInputChange("can_create_bills", checked)}
+                        onToggleApplyDiscounts={(checked) => handleInputChange("can_apply_discounts", checked)}
+                        onChangeMaxDiscount={(val) => handleInputChange("max_billing_discount_percent", val)}
+                      />
                     </div>
                   )}
                 </CardContent>
