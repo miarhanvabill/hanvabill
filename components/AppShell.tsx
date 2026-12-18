@@ -26,6 +26,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Hide sidebar/header on public invoice, customer booking, and auth pages
   const isPublic = 
     isStaffRoute ||
+    pathname === '/inv' ||
     pathname?.startsWith('/inv/') || 
     pathname?.startsWith('/sign-in') || 
     pathname?.startsWith('/sign-up') || 

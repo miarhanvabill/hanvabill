@@ -24,6 +24,7 @@ const isPublicRoute = createRouteMatcher([
   "/sign-up(.*)",
   "/api/public(.*)",
   "/api/health",
+  "/inv",
   "/inv/(.*)",
   "/login",
   "/api/webhooks(.*)",
@@ -187,6 +188,11 @@ export default async function middleware(req: NextRequest, event: any) {
         return NextResponse.redirect(new URL("/staff-portal/login", req.url));
       }
       return NextResponse.next({ request: { headers: requestHeaders } });
+    }
+
+    // Redirect bare 32-char hex receipt share tokens at root to /inv/[token]
+    if (/^\/[0-9a-f]{32}$/i.test(pathname)) {
+      return NextResponse.redirect(new URL(`/inv${pathname}`, req.url));
     }
 
     return await clerkMw(req, event);

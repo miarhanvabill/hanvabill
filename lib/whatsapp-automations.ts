@@ -1,7 +1,7 @@
 // lib/whatsapp-automations.ts
 import { sql as defaultSql } from "@/lib/db"
 import { sendViaHanvaOldApi } from "@/lib/whatsapp"
-import { sendFonadaCampaign, resolveFonadaAccountIdByWaba, listFonadaTemplates } from "@/lib/fonada-ai"
+import { sendFonadaCampaign, resolveFonadaAccountIdByWaba, listFonadaTemplates, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai"
 
 export const DEFAULT_HANVA_WABA_NUMBER = "917965373459" // Official Hanva WABA Endpoint (+91 79 6537 3459)
 
@@ -63,6 +63,11 @@ export interface WhatsAppTemplateVariables {
   booking_date?: string
   booking_time?: string
   staff_name?: string
+  invoice_number?: string
+  booking_number?: string
+  service_names?: string
+  payment_method?: string
+  share_token?: string
   total_amount?: string | number
   invoice_url?: string
   gmb_url?: string
@@ -673,19 +678,46 @@ export async function triggerWhatsAppAutomation(
             ? ["new_sale_receipt", "invoice_receipt"]
             : [templateMapping.templateName]
 
+        let cachedAccountTemplates: any[] = []
+        if (canonicalEvent === "invoice_receipt") {
+          cachedAccountTemplates = await Promise.race([
+            getCachedFonadaTemplates(fonadaAccountId).catch(() => []),
+            new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1500)),
+          ])
+        }
+
+        const buildReceiptRowForTemplate = (tplNameToBuild: string) => {
+          const matchedTplMeta = cachedAccountTemplates.find(
+            (t: any) => String(t?.template_name || t?.name || "").toLowerCase() === tplNameToBuild.toLowerCase()
+          )
+          const components = Array.isArray(matchedTplMeta?.components) ? matchedTplMeta.components : null
+          const bodyText = String(components?.find((c: any) => String(c?.type || "").toUpperCase() === "BODY")?.text || "")
+          const usesExtendedReceipt = tplNameToBuild === "new_sale_receipt" || /\{\{\s*[5-7]\s*\}\}/.test(bodyText)
+
+          if (matchedTplMeta && usesExtendedReceipt) {
+            const btns = components?.find((c: any) => String(c?.type || "").toUpperCase() === "BUTTONS")?.buttons
+            console.log(`[WhatsApp Automations] Using template "${tplNameToBuild}" metadata: buttons=${JSON.stringify(btns || [])}`)
+          }
+
+          if (!usesExtendedReceipt) return audienceRow
+
+          return buildNewSaleReceiptAudienceRow({
+            phone: fullPhone,
+            customerName: String(mergedVariables.customer_name || "Valued Guest"),
+            businessName: String(mergedVariables.business_name || waConfig.salonName || "Hanva Salon"),
+            invoiceNumber: String(mergedVariables.invoice_number || mergedVariables.booking_number || "INV"),
+            serviceNames: String(mergedVariables.service_names || mergedVariables.service_name || "Salon Services"),
+            paymentMethod: String(mergedVariables.payment_method || ""),
+            totalAmount: mergedVariables.total_amount,
+            shareToken: mergedVariables.share_token ? String(mergedVariables.share_token) : undefined,
+            invoiceUrl: mergedVariables.invoice_url ? String(mergedVariables.invoice_url) : undefined,
+            templateComponents: components,
+          })
+        }
+
         let notFoundOnly = true
         for (const tplName of candidateTemplates) {
-          const tplAudienceRow =
-            tplName === "new_sale_receipt"
-              ? {
-                  ...audienceRow,
-                  BODY_1: String(mergedVariables.customer_name || "Valued Guest"),
-                  BODY_2: String(mergedVariables.business_name || waConfig.salonName || "Hanva Salon"),
-                  BODY_3: `#${mergedVariables.invoice_number || mergedVariables.booking_number || "INV"} • ${waConfig.currency || "₹"}${mergedVariables.total_amount || 0}`,
-                  BODY_4: String(mergedVariables.service_names || "Salon Services"),
-                  ...(mergedVariables.share_token ? { Button_1: String(mergedVariables.share_token) } : {}),
-                }
-              : audienceRow
+          const tplAudienceRow = buildReceiptRowForTemplate(tplName)
 
           console.log(`[WhatsApp Automations] Dispatching Meta template "${tplName}" via Fonada Campaign API (account: ${fonadaAccountId}) to ${fullPhone}...`)
 
@@ -758,7 +790,7 @@ export async function triggerWhatsAppAutomation(
                     event_type: canonicalEvent,
                     customer_id: customerId,
                   },
-                  audience_rows: [audienceRow],
+                  audience_rows: [buildReceiptRowForTemplate(matched.name)],
                 })
                 if (matchRes.success) {
                   dispatchedViaFonada = true

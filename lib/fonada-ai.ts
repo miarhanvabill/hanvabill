@@ -362,6 +362,153 @@ export async function resolveFonadaAccountIdByWaba(
   return null
 }
 
+const fonadaTemplatesCache = new Map<string, { templates: any[]; fetchedAt: number }>()
+
+/**
+ * Normalize a checkout payment method string into a crisp customer-facing label for WhatsApp receipts
+ */
+export function formatReceiptPaymentMethod(rawMethod?: string | null): string {
+  const raw = String(rawMethod || "").trim()
+  if (!raw) return "Paid"
+  const lower = raw.toLowerCase()
+
+  if (lower.startsWith("split")) {
+    const parts: string[] = []
+    if (/cash/i.test(raw)) parts.push("Cash")
+    if (/upi/i.test(raw)) parts.push("UPI")
+    if (/card/i.test(raw)) parts.push("Card")
+    if (/wallet/i.test(raw)) parts.push("Wallet")
+    if (parts.length > 0) return parts.join(" + ")
+    return "Split Payment"
+  }
+
+  const normalizedMap: Record<string, string> = {
+    upi: "UPI",
+    cash: "Cash",
+    card: "Card",
+    wallet: "Wallet",
+    online: "Online",
+    bank_transfer: "Bank Transfer",
+    gift_card: "Gift Card",
+    netbanking: "NetBanking",
+    membership: "Membership",
+    package: "Package",
+  }
+  if (normalizedMap[lower]) return normalizedMap[lower]
+
+  return raw
+    .split(/[\s_]+/)
+    .filter(Boolean)
+    .map((w) => (w.toUpperCase() === "UPI" ? "UPI" : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(" ")
+}
+
+/**
+ * Format numeric receipt amount without currency prefix (since template already renders ₹{{6}})
+ */
+export function formatReceiptAmount(rawAmount?: string | number | null): string {
+  if (rawAmount === undefined || rawAmount === null || rawAmount === "") return "0"
+  const numericStr = String(rawAmount).replace(/[^0-9.-]/g, "")
+  const num = Number.parseFloat(numericStr)
+  if (!Number.isFinite(num)) return String(rawAmount).replace(/^[₹\s]+/g, "").trim() || "0"
+  return new Intl.NumberFormat("en-IN", {
+    minimumFractionDigits: Number.isInteger(num) ? 0 : 2,
+    maximumFractionDigits: 2,
+  }).format(num)
+}
+
+/**
+ * Inspect Meta URL button placeholder and build exact 1:1 audience row for `new_sale_receipt`
+ * Template placeholders:
+ *   {{1}} Customer Name
+ *   {{2}} Business Name
+ *   {{3}} Invoice Number
+ *   {{4}} Services / Items
+ *   {{5}} Paid via (Payment Method)
+ *   {{6}} Total Amount (without ₹)
+ *   {{7}} Digital Receipt Link
+ *   Button_1: Dynamic URL suffix for View Digital Bill
+ */
+export function buildNewSaleReceiptAudienceRow(params: {
+  phone: string
+  customerName?: string | null
+  businessName?: string | null
+  invoiceNumber?: string | null
+  serviceNames?: string | null
+  paymentMethod?: string | null
+  totalAmount?: string | number | null
+  shareToken?: string | null
+  invoiceUrl?: string | null
+  templateComponents?: any[] | null
+}): FonadaAudienceRow & { phone: string } {
+  const rawUrlToken = String(params.invoiceUrl || "").match(/\/inv\/([^/?#]+)/i)?.[1] || ""
+  const shareToken = String(params.shareToken || rawUrlToken || "").trim()
+  const cleanInvoice = String(params.invoiceNumber || "INV").replace(/^#+/, "").trim() || "INV"
+  const receiptUrl =
+    String(params.invoiceUrl || "").trim() ||
+    (shareToken ? `https://biz.hanva.in/inv/${shareToken}` : "https://biz.hanva.in")
+
+  let buttonParam: string | undefined = shareToken || undefined
+  if (Array.isArray(params.templateComponents) && params.templateComponents.length > 0) {
+    const buttonsComp = params.templateComponents.find((c: any) => String(c?.type || "").toUpperCase() === "BUTTONS")
+    const urlBtn = Array.isArray(buttonsComp?.buttons)
+      ? buttonsComp.buttons.find((b: any) => String(b?.type || "").toUpperCase() === "URL")
+      : null
+
+    if (urlBtn) {
+      const btnUrl = String(urlBtn.url || "").trim()
+      if (!/\{\{\s*\d+\s*\}\}/.test(btnUrl)) {
+        // Static URL button takes no variable
+        buttonParam = undefined
+      } else if (btnUrl === "{{1}}" || /^\{\{\s*1\s*\}\}$/.test(btnUrl)) {
+        buttonParam = receiptUrl
+      } else if (/\/inv\/\{\{/i.test(btnUrl)) {
+        buttonParam = shareToken || undefined
+      } else if (/^https?:\/\/[^/]+\/\{\{/i.test(btnUrl)) {
+        // Button base URL ends right at host root (e.g. https://biz.hanva.in/{{1}})
+        buttonParam = shareToken ? `inv/${shareToken}` : "inv"
+      } else {
+        buttonParam = shareToken || undefined
+      }
+    }
+  }
+
+  return {
+    phone: params.phone,
+    Phone: params.phone,
+    BODY_1: String(params.customerName || "Valued Guest").trim() || "Valued Guest",
+    BODY_2: String(params.businessName || "Hanva Salon").trim() || "Hanva Salon",
+    BODY_3: `#${cleanInvoice}`,
+    BODY_4: String(params.serviceNames || "Salon Services").trim() || "Salon Services",
+    BODY_5: formatReceiptPaymentMethod(params.paymentMethod),
+    BODY_6: formatReceiptAmount(params.totalAmount),
+    BODY_7: receiptUrl,
+    ...(buttonParam ? { BUTTON_1: buttonParam } : {}),
+  }
+}
+
+export async function getCachedFonadaTemplates(
+  accountId: string = FONADA_AI_HANVA_ACCOUNT_ID,
+  apiToken: string = FONADA_AI_DEFAULT_TOKEN
+): Promise<any[]> {
+  const now = Date.now()
+  const cached = fonadaTemplatesCache.get(accountId)
+  if (cached && now - cached.fetchedAt <= 5 * 60 * 1000 && cached.templates.length > 0) {
+    return cached.templates
+  }
+  const resp = await listFonadaTemplates(accountId, apiToken)
+  const rawList: any[] = Array.isArray(resp)
+    ? resp
+    : resp?.templates || resp?.raw?.postData?.templates || resp?.raw?.getData?.templates || []
+  const scoped = (Array.isArray(rawList) ? rawList : []).filter(
+    (t: any) => !t?.account_id || String(t.account_id) === String(accountId)
+  )
+  if (scoped.length > 0) {
+    fonadaTemplatesCache.set(accountId, { templates: scoped, fetchedAt: now })
+  }
+  return scoped
+}
+
 /**
  * Fetch approved templates for a given account
  */

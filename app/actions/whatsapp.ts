@@ -1033,14 +1033,43 @@ export async function sendCustomerQuickAction(data: {
         let invNumber = data.metadata?.invoiceNumber
         let amount = data.metadata?.amount
         let shareToken = data.metadata?.shareToken
+        let paymentMethod = data.metadata?.paymentMethod || ""
+        let serviceNames = data.metadata?.serviceNames || ""
         let couponCode = data.metadata?.couponCode || ""
+
+        const extractItemNames = (row: any) => {
+          const parseList = (v: any) => {
+            if (Array.isArray(v)) return v
+            if (typeof v === "string") { try { const p = JSON.parse(v); return Array.isArray(p) ? p : [] } catch { return [] } }
+            return []
+          }
+          return [...parseList(row?.service_details), ...parseList(row?.product_details)]
+            .map((it: any) => it?.name || it?.description)
+            .filter(Boolean)
+            .join(", ")
+        }
+
+        if (invNumber && (!paymentMethod || !serviceNames || !shareToken)) {
+          const existingRows = await sql`
+            SELECT i.invoice_number, i.amount, i.share_token, i.payment_method, i.service_details, i.product_details
+            FROM invoices i
+            WHERE i.invoice_number = ${invNumber} AND i.tenant_id = ${tenantId}
+            LIMIT 1
+          `.catch(() => [])
+          if (existingRows.length > 0) {
+            amount = amount ?? existingRows[0].amount
+            shareToken = shareToken || existingRows[0].share_token
+            paymentMethod = paymentMethod || existingRows[0].payment_method || ""
+            serviceNames = serviceNames || extractItemNames(existingRows[0])
+          }
+        }
 
         if (!invNumber) {
           const cleanPhone = data.phoneNumber.replace(/^\+/, "").slice(-10)
 
           // 1. Try invoices table
           const invRows = await sql`
-            SELECT i.id, i.invoice_number, i.amount, i.share_token
+            SELECT i.id, i.invoice_number, i.amount, i.share_token, i.payment_method, i.service_details, i.product_details
             FROM invoices i
             LEFT JOIN customers c ON i.customer_id = c.id
             WHERE (i.customer_id = ${data.customerId || 0} OR c.phone_number LIKE ${'%' + cleanPhone})
@@ -1053,6 +1082,8 @@ export async function sendCustomerQuickAction(data: {
             invNumber = invRows[0].invoice_number
             amount = invRows[0].amount
             shareToken = invRows[0].share_token
+            paymentMethod = invRows[0].payment_method || ""
+            serviceNames = extractItemNames(invRows[0])
           } else {
             // 2. Try bookings table for customer's completed/confirmed booking
             const bkgRows = await sql`
@@ -1102,6 +1133,10 @@ export async function sendCustomerQuickAction(data: {
         eventType = "invoice_receipt"
         variables = {
           booking_number: invNumber,
+          invoice_number: invNumber,
+          service_names: serviceNames || "Salon Services",
+          payment_method: paymentMethod || "Paid",
+          share_token: shareToken,
           total_amount: amount,
           invoice_url: `https://biz.hanva.in/inv/${shareToken}`,
           coupon_code: couponCode,

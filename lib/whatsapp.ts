@@ -1,6 +1,6 @@
 import { sql as baseSql } from "@/lib/db";
 import { getTenantWhatsAppConfig, DEFAULT_HANVA_WABA_NUMBER } from "@/lib/whatsapp-automations";
-import { sendFonadaCampaign, sendFonadaDirectMessage, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai";
+import { sendFonadaCampaign, sendFonadaDirectMessage, resolveFonadaAccountIdByWaba, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai";
 
 export { DEFAULT_HANVA_WABA_NUMBER };
 
@@ -10,6 +10,8 @@ export interface WhatsAppInvoiceData {
   amount: number;
   pdfUrl?: string; // If we generate a PDF
   shareToken?: string; // The token for the public invoice view
+  serviceNames?: string;
+  paymentMethod?: string;
 }
 
 export async function sendViaHanvaOldApi(creds: any, phone: string, text: string) {
@@ -119,22 +121,41 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     try {
       const fonadaAccountId = await resolveFonadaAccountIdByWaba(config);
       if (fonadaAccountId) {
+        const cachedTemplates = await Promise.race([
+          getCachedFonadaTemplates(fonadaAccountId).catch(() => []),
+          new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1500)),
+        ]);
         for (const tplName of ["new_sale_receipt", "invoice_receipt"]) {
-          const campaignRes = await sendFonadaCampaign({
-            campaign_name: `inv_${tenDigit}_${Date.now()}`,
-            template_name: tplName,
-            account_id: fonadaAccountId,
-            check_duplicate: false,
-            audience_rows: [
-              {
+          const tplMeta = cachedTemplates.find(
+            (t: any) => String(t?.template_name || t?.name || "").toLowerCase() === tplName
+          );
+          const row = tplName === "new_sale_receipt"
+            ? buildNewSaleReceiptAudienceRow({
+                phone: `91${tenDigit}`,
+                customerName: data.customerName || "Valued Guest",
+                businessName: salonName,
+                invoiceNumber: data.bookingNumber,
+                serviceNames: data.serviceNames || "Salon Services",
+                paymentMethod: data.paymentMethod,
+                totalAmount: data.amount,
+                shareToken: data.shareToken,
+                invoiceUrl,
+                templateComponents: Array.isArray(tplMeta?.components) ? tplMeta.components : null,
+              })
+            : {
                 phone: `91${tenDigit}`,
                 Phone: `91${tenDigit}`,
                 BODY_1: data.customerName || "Valued Guest",
                 BODY_2: salonName,
                 BODY_3: String(data.amount || 0),
                 BODY_4: invoiceUrl,
-              },
-            ],
+              };
+          const campaignRes = await sendFonadaCampaign({
+            campaign_name: `inv_${tenDigit}_${Date.now()}`,
+            template_name: tplName,
+            account_id: fonadaAccountId,
+            check_duplicate: false,
+            audience_rows: [row],
           });
 
           if (campaignRes.success) {

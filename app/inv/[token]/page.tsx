@@ -2,7 +2,7 @@ export const revalidate = 0;
 export const fetchCache = 'force-no-store';
 export const dynamic = 'force-dynamic';
 
-import { notFound } from "next/navigation"
+import { PublicInvoiceLookup } from "@/components/public-invoice-lookup"
 import { getInvoiceByShareToken } from "@/app/actions/invoices"
 import { InvoiceTemplate } from "@/components/invoice-template"
 import { ReviewWidget } from "@/components/review-widget"
@@ -11,7 +11,7 @@ import { InvoiceReferralGiftCard } from "@/components/invoice-referral-gift-card
 export default async function PublicInvoicePage({ params }: { params: Promise<{ token: string }> }) {
   const resolvedParams = await params;
   const res = await getInvoiceByShareToken(resolvedParams.token)
-  if (!res.success || !res.invoice) return notFound()
+  if (!res.success || !res.invoice) return <PublicInvoiceLookup invalidToken={resolvedParams.token} />
 
   const inv = res.invoice
   const bizProfile: Record<string, any> = res.businessSettings?.profile || {}

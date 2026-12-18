@@ -901,7 +901,10 @@ export async function finalizeCheckout(
                 customer_name: customer.full_name,
                 booking_number: invoiceNumber,
                 invoice_number: invoiceNumber,
-                service_names: input.items.map((it) => it.name).filter(Boolean).join(", "),
+                service_names: input.items.map((it) => it.name).filter(Boolean).join(", ") || "Salon Services",
+                payment_method: input.payment_splits?.length
+                  ? input.payment_splits.map((sp) => sp.method).filter(Boolean).join(" + ")
+                  : input.payment_method,
                 share_token: invoice.share_token,
                 total_amount: total,
                 invoice_url: `https://biz.hanva.in/inv/${invoice.share_token}`,

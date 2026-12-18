@@ -205,14 +205,28 @@ export async function getInvoiceByShareToken(token: string) {
   try {
     // PUBLIC endpoint: Do not use withTenantAuth. Look up by unguessable token.
     const sql = baseSql;
-    
-    const result = await sql`
-      SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone, c.email as customer_email, c.referral_code as customer_referral_code
-      FROM invoices i
-      LEFT JOIN customers c ON i.customer_id = c.id
-      WHERE i.share_token = ${token}
-      LIMIT 1
-    `
+    let cleanToken = String(token || "").trim();
+    try { cleanToken = decodeURIComponent(cleanToken).trim(); } catch {}
+    if (!cleanToken) return { success: false, message: "Invoice not found" };
+
+    let result: any[] = [];
+    try {
+      result = await sql`
+        SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone, c.email as customer_email, c.referral_code as customer_referral_code
+        FROM invoices i
+        LEFT JOIN customers c ON i.customer_id = c.id
+        WHERE i.share_token = ${cleanToken}
+        LIMIT 1
+      `;
+    } catch {
+      result = await sql`
+        SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone
+        FROM invoices i
+        LEFT JOIN customers c ON i.customer_id = c.id
+        WHERE i.share_token = ${cleanToken}
+        LIMIT 1
+      `;
+    }
     if (result.length === 0) return { success: false, message: "Invoice not found" }
     
     // If service_details is missing or empty, but booking_id exists, hydrate from booking_services
@@ -402,4 +416,39 @@ export async function deleteInvoice(id: string) {
       return { success: false, message: "Failed to delete invoice" }
     }
   });
+}
+
+export async function lookupPublicInvoiceByNumberAndPhone(invoiceNumber: string, phoneNumber: string) {
+  noStore();
+  try {
+    const cleanInv = String(invoiceNumber || "").replace(/^#+/, "").trim();
+    const cleanPhone = String(phoneNumber || "").replace(/\D/g, "").slice(-10);
+    if (!cleanInv || cleanPhone.length < 10) {
+      return { success: false, message: "Please enter your invoice number and 10-digit mobile number." };
+    }
+    const sql = baseSql;
+    const rows: any[] = await sql`
+      SELECT i.id, i.share_token, i.invoice_number
+      FROM invoices i
+      INNER JOIN customers c ON i.customer_id = c.id
+      WHERE UPPER(REGEXP_REPLACE(COALESCE(i.invoice_number, ''), '^#', '')) = UPPER(${cleanInv})
+        AND RIGHT(REGEXP_REPLACE(COALESCE(c.phone_number, ''), '[^0-9]', '', 'g'), 10) = ${cleanPhone}
+      ORDER BY i.created_at DESC
+      LIMIT 1
+    `.catch(() => []);
+
+    if (!rows || rows.length === 0) {
+      return { success: false, message: "No matching receipt found for that invoice number and mobile number." };
+    }
+
+    let token = rows[0].share_token;
+    if (!token) {
+      token = genShareToken();
+      await sql`UPDATE invoices SET share_token = ${token}, updated_at = NOW() WHERE id = ${rows[0].id}`.catch(() => {});
+    }
+    return { success: true, share_token: String(token) };
+  } catch (err) {
+    console.error("lookupPublicInvoiceByNumberAndPhone error:", err);
+    return { success: false, message: "Unable to look up receipt right now. Please try again." };
+  }
 }
