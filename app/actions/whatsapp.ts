@@ -643,7 +643,7 @@ export async function sendInteractiveChatButtons(params: {
       const safePhone = `91${tenDigit}`
 
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
       if (!fonadaAccountId) {
         return {
           success: false,
@@ -761,7 +761,7 @@ export async function sendMediaChatAttachment(params: {
       const safePhone = `91${tenDigit}`
 
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
       if (!fonadaAccountId) {
         return {
           success: false,
@@ -947,7 +947,7 @@ export async function sendReengagementTemplate(params: {
       }
 
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
 
       let campaignRes: { success: boolean; campaign_id?: string; error?: string } = {
         success: false,

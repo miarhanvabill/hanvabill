@@ -431,6 +431,8 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
       userid: string
       password: string
       wabaNumber: string
+      wabaId: string
+      fonadaAccountId: string
       salonName: string
       googleMyBusinessUrl: string
       currency: string
@@ -439,6 +441,8 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
       userid: "",
       password: "",
       wabaNumber: DEFAULT_HANVA_WABA_NUMBER,
+      wabaId: "",
+      fonadaAccountId: "",
       salonName: "Hanva Salon",
       googleMyBusinessUrl: "",
       currency: "₹",
@@ -454,6 +458,8 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
         if (key === "whatsapp.enabled") config.enabled = val === "true" || val === true
         if (key === "whatsapp.userid") config.userid = val || ""
         if (key === "whatsapp.password") config.password = val || ""
+        if (key === "whatsapp.wabaId") config.wabaId = val ? String(val).trim() : ""
+        if (key === "whatsapp.fonadaAccountId") config.fonadaAccountId = val ? String(val).trim() : ""
         if (key === "whatsapp.wabaNumber") {
           const clean = val ? String(val).trim() : ""
           if (clean.includes("78543347642") || !clean) {
@@ -540,6 +546,8 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
       userid: "",
       password: "",
       wabaNumber: DEFAULT_HANVA_WABA_NUMBER,
+      wabaId: "",
+      fonadaAccountId: "",
       salonName: "Hanva Salon",
       googleMyBusinessUrl: "",
       currency: "₹",
@@ -649,7 +657,7 @@ export async function triggerWhatsAppAutomation(
     let deliveryError: string | null = null
 
     if (templateMapping) {
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
       if (fonadaAccountId) {
         const cleanDigits = recipientPhone.replace(/[^0-9]/g, "")
         const tenDigit = cleanDigits.slice(-10)
@@ -1449,7 +1457,7 @@ export async function runAutomationsCronForTenant(
                   Body_5: bookingLink,
                 };
 
-                const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber);
+                const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig);
                 if (fonadaAccountId) {
                   const campaignRes = await sendFonadaCampaign({
                     campaign_name: `${targetTemplate}_${Date.now()}`,

@@ -72,6 +72,11 @@ const DEFAULT_BUSINESS_SETTINGS: BusinessSettings = {
   },
   whatsapp: {
     enabled: false,
+    userid: "",
+    password: "",
+    wabaNumber: "",
+    wabaId: "",
+    fonadaAccountId: "",
     resellerToken: "",
     phoneNumberId: "",
     autoInvoice: false,

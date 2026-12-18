@@ -7,6 +7,7 @@ import {
   FONADA_AI_DEFAULT_TOKEN,
   FONADA_AI_HANVA_ACCOUNT_ID,
   resolveFonadaAccountIdByWaba,
+  getFonadaAccountsList,
 } from "@/lib/fonada-ai"
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
 
@@ -14,7 +15,7 @@ async function getTenantFonadaAccountId(): Promise<string> {
   try {
     return await withTenantAuth(async ({ sql, tenantId }) => {
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
-      const resolved = await resolveFonadaAccountIdByWaba(waConfig.wabaNumber)
+      const resolved = await resolveFonadaAccountIdByWaba(waConfig)
       return resolved || FONADA_AI_HANVA_ACCOUNT_ID
     })
   } catch {
@@ -752,4 +753,17 @@ export async function updateAfterHoursSettings(
       }
     }
   })
+}
+
+
+/**
+ * Lists connected Fonada AI messaging accounts (Account ID + WABA ID) for UI selection.
+ */
+export async function getAvailableFonadaAccounts() {
+  try {
+    const accounts = await getFonadaAccountsList()
+    return { success: true, accounts }
+  } catch (err: any) {
+    return { success: false, accounts: [], error: err?.message || "Failed to fetch accounts" }
+  }
 }

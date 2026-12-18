@@ -117,7 +117,7 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     let dispatchedViaFonada = false;
 
     try {
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(wabaNumber);
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(config);
       if (fonadaAccountId) {
         for (const tplName of ["new_sale_receipt", "invoice_receipt"]) {
           const campaignRes = await sendFonadaCampaign({
@@ -217,7 +217,7 @@ export async function sendWhatsAppText(tenantId: string, customerPhone: string, 
 
     // 1. Dispatch via modern Fonada AI WhatsApp message sender (only if tenant's WABA matches a Fonada AI account)
     try {
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(config.wabaNumber);
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(config);
       if (fonadaAccountId) {
         const fonadaRes = await sendFonadaDirectMessage({
           phone: customerPhone,

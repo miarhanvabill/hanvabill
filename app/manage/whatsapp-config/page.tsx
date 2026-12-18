@@ -79,6 +79,7 @@ import {
   deleteMetaTemplate,
   getAfterHoursSettings,
   updateAfterHoursSettings,
+  getAvailableFonadaAccounts,
 } from "@/app/actions/whatsapp-templates"
 import {
   type MetaTemplate,
@@ -142,9 +143,12 @@ export default function WhatsAppConfigPage() {
     userid: "",
     password: "",
     wabaNumber: "917965373459",
+    wabaId: "",
+    fonadaAccountId: "",
     salonName: "Hanva Salon",
     openaiApiKey: "",
   })
+  const [fonadaAccounts, setFonadaAccounts] = useState<Array<{ id: string; waba_id: string; phone: string; name: string }>>([])
   const [showAiKey, setShowAiKey] = useState(false)
 
   // Automation Rules
@@ -260,14 +264,18 @@ export default function WhatsAppConfigPage() {
   const loadAllData = async () => {
     setLoading(true)
     try {
-      const [settings, fetchedRules, fetchedAnalytics, smartRulesRes, fetchedAfterHours, fetchedTemplates] = await Promise.all([
+      const [settings, fetchedRules, fetchedAnalytics, smartRulesRes, fetchedAfterHours, fetchedTemplates, fonadaAcctsRes] = await Promise.all([
         getBusinessSettings().catch((err) => { console.warn("[loadAllData] settings error:", err); return null; }),
         getAutomationRules().catch((err) => { console.warn("[loadAllData] rules error:", err); return []; }),
         getWhatsAppAnalytics().catch((err) => { console.warn("[loadAllData] analytics error:", err); return null; }),
         getSmartCampaignRules().catch((err) => { console.warn("[loadAllData] smart rules error:", err); return null; }),
         getAfterHoursSettings().catch((err) => { console.warn("[loadAllData] after hours error:", err); return null; }),
         fetchMetaTemplates().catch((err) => { console.warn("[loadAllData] templates error:", err); return []; }),
+        getAvailableFonadaAccounts().catch(() => ({ success: false, accounts: [] })),
       ])
+      if (fonadaAcctsRes?.success && Array.isArray(fonadaAcctsRes.accounts)) {
+        setFonadaAccounts(fonadaAcctsRes.accounts)
+      }
 
       if (smartRulesRes?.success && smartRulesRes?.data) {
         setSmartRules(smartRulesRes.data)
@@ -287,6 +295,8 @@ export default function WhatsAppConfigPage() {
           userid: settings.whatsapp?.userid || "",
           password: settings.whatsapp?.password || "",
           wabaNumber: settings.whatsapp?.wabaNumber || "917965373459",
+          wabaId: settings.whatsapp?.wabaId || "",
+          fonadaAccountId: settings.whatsapp?.fonadaAccountId || "",
           salonName: settings.profile?.salonName || "Hanva Luxury Salon",
           openaiApiKey: settings.whatsapp?.openaiApiKey || "",
         })
@@ -455,6 +465,8 @@ export default function WhatsAppConfigPage() {
         userid: gatewayData.userid,
         password: gatewayData.password,
         wabaNumber: gatewayData.wabaNumber,
+        wabaId: gatewayData.wabaId.trim(),
+        fonadaAccountId: gatewayData.fonadaAccountId.trim(),
         openaiApiKey: gatewayData.openaiApiKey,
       })
       
@@ -466,6 +478,9 @@ export default function WhatsAppConfigPage() {
       if (result.success) {
         toast.success("WhatsApp Gateway credentials saved successfully")
         checkConnection()
+        fetchMetaTemplates(templateStatusFilter, templateCategoryFilter)
+          .then((tpls) => setMetaTemplates(tpls || []))
+          .catch(() => {})
       } else {
         toast.error(result.message || "Failed to save settings")
       }
@@ -1279,6 +1294,73 @@ export default function WhatsAppConfigPage() {
                         <p className="text-[11px] text-slate-500">
                           Used in automated dynamic placeholders across all templates.
                         </p>
+                      </div>
+                    </div>
+
+                    {/* Explicit Meta WABA ID & Messaging Account ID */}
+                    <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <Label className="text-xs font-semibold text-slate-800">
+                            Meta WABA ID &amp; Messaging Account ID (Recommended for Custom Numbers)
+                          </Label>
+                          <p className="text-[11px] text-slate-500">
+                            Specify your exact WABA ID or Fonada Messaging Account ID if your number isn&apos;t matched automatically.
+                          </p>
+                        </div>
+                        {fonadaAccounts.length > 0 && (
+                          <Select
+                            value={gatewayData.fonadaAccountId || ""}
+                            onValueChange={(accId) => {
+                              const picked = fonadaAccounts.find((a) => a.id === accId)
+                              setGatewayData({
+                                ...gatewayData,
+                                fonadaAccountId: accId,
+                                wabaId: picked?.waba_id || gatewayData.wabaId,
+                              })
+                            }}
+                          >
+                            <SelectTrigger className="w-full sm:w-64 h-8 bg-white text-xs">
+                              <SelectValue placeholder="Quick pick Fonada account..." />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {fonadaAccounts.map((acc) => (
+                                <SelectItem key={acc.id} value={acc.id} className="text-xs font-mono">
+                                  {acc.waba_id ? `WABA ${acc.waba_id}` : acc.id.slice(0, 12)}
+                                  {acc.phone ? ` (${acc.phone})` : ""}
+                                  {acc.name ? ` • ${acc.name}` : ""}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <Label htmlFor="wabaId" className="text-xs font-medium text-slate-700">
+                            Meta WABA ID
+                          </Label>
+                          <Input
+                            id="wabaId"
+                            className="bg-white font-mono text-xs h-9"
+                            placeholder="e.g. 3011755442517557"
+                            value={gatewayData.wabaId}
+                            onChange={(e) => setGatewayData({ ...gatewayData, wabaId: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor="fonadaAccountId" className="text-xs font-medium text-slate-700">
+                            Message Account ID (UUID)
+                          </Label>
+                          <Input
+                            id="fonadaAccountId"
+                            className="bg-white font-mono text-xs h-9"
+                            placeholder="e.g. 14afe48a-05c9-4b4f-9a93-512cf036bb5c"
+                            value={gatewayData.fonadaAccountId}
+                            onChange={(e) => setGatewayData({ ...gatewayData, fonadaAccountId: e.target.value })}
+                          />
+                        </div>
                       </div>
                     </div>
 

@@ -203,71 +203,130 @@ const fonadaAccountsCache: {
  * - Otherwise, queries list_accounts (cached 5m) and matches by last 10 digits.
  * - Returns null if the custom WABA number is not linked in Fonada AI (so caller uses legacy SendMsgOld with the tenant's wabaNumber instead of falling back to Hanva's default number).
  */
+export interface WabaLookupInput {
+  wabaNumber?: string
+  wabaId?: string
+  fonadaAccountId?: string
+}
+
+async function fetchFonadaAccountsCached(apiToken: string = FONADA_AI_DEFAULT_TOKEN): Promise<any[]> {
+  const now = Date.now()
+  if (now - fonadaAccountsCache.fetchedAt <= 5 * 60 * 1000 && fonadaAccountsCache.accounts.length > 0) {
+    return fonadaAccountsCache.accounts
+  }
+
+  const extractList = (res: any): any[] => {
+    if (Array.isArray(res)) return res
+    if (Array.isArray(res?.accounts)) return res.accounts
+    if (Array.isArray(res?.data?.accounts)) return res.data.accounts
+    if (Array.isArray(res?.data)) return res.data
+    if (Array.isArray(res?.items)) return res.items
+    if (Array.isArray(res?.wabas)) return res.wabas
+    return []
+  }
+
+  let res = await listFonadaAccounts(apiToken)
+  let list = extractList(res)
+
+  if (list.length === 0) {
+    try {
+      const mgrRes = await fetch("https://app.fonada.ai/functions/v1/whatsapp_template_manager", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "list_accounts" }),
+      })
+      const mgrJson = await mgrRes.json().catch(() => null)
+      list = extractList(mgrJson)
+      if (list.length === 0) {
+        console.warn("[Fonada AI] list_accounts returned no list:", { templatesRes: res, managerRes: mgrJson })
+      }
+    } catch {}
+  }
+
+  if (list.length > 0) {
+    fonadaAccountsCache.accounts = list
+    fonadaAccountsCache.fetchedAt = now
+    console.log(
+      "[Fonada AI] Account fields sample:",
+      JSON.stringify(Object.keys(list[0] || {})),
+      "example:",
+      JSON.stringify(list[0])
+    )
+  }
+
+  return fonadaAccountsCache.accounts
+}
+
+export async function getFonadaAccountsList(apiToken: string = FONADA_AI_DEFAULT_TOKEN) {
+  const list = await fetchFonadaAccountsCached(apiToken)
+  return list.map((acc: any) => ({
+    id: String(acc?.id || acc?.account_id || ""),
+    waba_id: acc?.waba_id ? String(acc.waba_id) : "",
+    phone: String(
+      acc?.phone ||
+        acc?.phone_number ||
+        acc?.display_phone_number ||
+        acc?.waba_number ||
+        acc?.mobile ||
+        acc?.whatsapp_number ||
+        acc?.number ||
+        ""
+    ),
+    name: String(acc?.name || acc?.business_name || acc?.verified_name || ""),
+    status: String(acc?.status || ""),
+  }))
+}
+
+/**
+ * Resolve a Fonada AI account_id cleanly by:
+ * 1. Explicit Messaging/Fonada Account ID (UUID)
+ * 2. Explicit Meta WABA ID (matched against list_accounts waba_id)
+ * 3. Configured WABA Mobile Number (exact last-10-digit match, or default Hanva account if default/empty)
+ */
 export async function resolveFonadaAccountIdByWaba(
-  wabaNumber?: string,
+  input?: string | WabaLookupInput,
   apiToken: string = FONADA_AI_DEFAULT_TOKEN
 ): Promise<string | null> {
-  const digits = String(wabaNumber || "").replace(/[^0-9]/g, "")
+  const opts: WabaLookupInput = typeof input === "string" ? { wabaNumber: input } : input || {}
+  const explicitAccountId = String(opts.fonadaAccountId || "").trim()
+  const explicitWabaId = String(opts.wabaId || "").replace(/[^0-9]/g, "")
+  const digits = String(opts.wabaNumber || "").replace(/[^0-9]/g, "")
   const tenDigit = digits.length >= 10 ? digits.slice(-10) : ""
   const defaultTen = FONADA_AI_HANVA_PHONE.slice(-10)
 
-  if (!tenDigit || tenDigit === defaultTen) {
-    return FONADA_AI_HANVA_ACCOUNT_ID
+  // 1. Direct explicit Fonada / Messaging Account ID
+  if (explicitAccountId) {
+    return explicitAccountId
   }
 
   try {
-    const now = Date.now()
-    if (now - fonadaAccountsCache.fetchedAt > 5 * 60 * 1000 || fonadaAccountsCache.accounts.length === 0) {
-      const extractList = (res: any): any[] => {
-        if (Array.isArray(res)) return res
-        if (Array.isArray(res?.accounts)) return res.accounts
-        if (Array.isArray(res?.data?.accounts)) return res.data.accounts
-        if (Array.isArray(res?.data)) return res.data
-        if (Array.isArray(res?.items)) return res.items
-        if (Array.isArray(res?.wabas)) return res.wabas
-        return []
-      }
+    const accounts = await fetchFonadaAccountsCached(apiToken)
 
-      let res = await listFonadaAccounts(apiToken)
-      let list = extractList(res)
-
-      if (list.length === 0) {
-        try {
-          const mgrRes = await fetch("https://app.fonada.ai/functions/v1/whatsapp_template_manager", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiToken}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ action: "list_accounts" }),
-          })
-          const mgrJson = await mgrRes.json().catch(() => null)
-          list = extractList(mgrJson)
-          if (list.length === 0) {
-            console.warn("[Fonada AI] list_accounts returned no list:", { templatesRes: res, managerRes: mgrJson })
-          }
-        } catch {}
+    // 2. Match by explicit Meta WABA ID
+    if (explicitWabaId) {
+      if (explicitWabaId === FONADA_AI_HANVA_WABA_ID) {
+        return FONADA_AI_HANVA_ACCOUNT_ID
       }
-
-      if (list.length > 0) {
-        fonadaAccountsCache.accounts = list
-        fonadaAccountsCache.fetchedAt = now
-        console.log(
-          "[Fonada AI] Discovered accounts:",
-          JSON.stringify(
-            list.map((a: any) => ({
-              id: a?.id,
-              account_id: a?.account_id,
-              phone: a?.phone || a?.phone_number || a?.display_phone_number || a?.waba_number,
-              waba_id: a?.waba_id,
-              name: a?.name || a?.business_name,
-            }))
-          )
-        )
+      for (const acc of accounts) {
+        const accWaba = String(acc?.waba_id || acc?.whatsapp_business_account_id || "").replace(/[^0-9]/g, "")
+        if (accWaba && accWaba === explicitWabaId) {
+          const resolvedId = acc?.id || acc?.account_id
+          if (resolvedId) return String(resolvedId)
+        }
       }
+      console.warn(`[Fonada AI] WABA ID ${explicitWabaId} not found in list_accounts`)
+      return null
     }
 
-    for (const acc of fonadaAccountsCache.accounts) {
+    // 3. Match by WABA Phone Number
+    if (!tenDigit || tenDigit === defaultTen) {
+      return FONADA_AI_HANVA_ACCOUNT_ID
+    }
+
+    for (const acc of accounts) {
       const candidates = [
         acc?.phone,
         acc?.phone_number,
@@ -277,6 +336,8 @@ export async function resolveFonadaAccountIdByWaba(
         acc?.whatsapp_number,
         acc?.wabaNumber,
         acc?.number,
+        acc?.sender_id,
+        acc?.phone_no,
       ]
       let matched = false
       for (const c of candidates) {
