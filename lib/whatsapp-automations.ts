@@ -1,7 +1,7 @@
 // lib/whatsapp-automations.ts
 import { sql as defaultSql } from "@/lib/db"
 import { sendViaHanvaOldApi } from "@/lib/whatsapp"
-import { sendFonadaCampaign, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai"
+import { sendFonadaCampaign, resolveFonadaAccountIdByWaba, listFonadaTemplates } from "@/lib/fonada-ai"
 
 export const DEFAULT_HANVA_WABA_NUMBER = "917965373459" // Official Hanva WABA Endpoint (+91 79 6537 3459)
 
@@ -665,6 +665,7 @@ export async function triggerWhatsAppAutomation(
             ? ["new_sale_receipt", "invoice_receipt"]
             : [templateMapping.templateName]
 
+        let notFoundOnly = true
         for (const tplName of candidateTemplates) {
           console.log(`[WhatsApp Automations] Dispatching Meta template "${tplName}" via Fonada Campaign API (account: ${fonadaAccountId}) to ${fullPhone}...`)
 
@@ -694,8 +695,62 @@ export async function triggerWhatsAppAutomation(
             deliveryError = fonadaRes.error || `Template "${tplName}" failed`
             console.warn(`[WhatsApp Automations] Fonada campaign dispatch for "${tplName}" returned: ${fonadaRes.error}.`)
             if (!String(fonadaRes.error || "").toLowerCase().includes("no template found")) {
+              notFoundOnly = false
               break
             }
+          }
+        }
+
+        // If exact template names were not found, inspect the account's synced templates to log exact names and auto-match if possible
+        if (!dispatchedViaFonada && notFoundOnly) {
+          try {
+            const tplResp = await listFonadaTemplates(fonadaAccountId)
+            const rawList: any[] = Array.isArray(tplResp)
+              ? tplResp
+              : tplResp?.data?.templates || tplResp?.templates || tplResp?.success?.templates || tplResp?.data || []
+            const summary = (Array.isArray(rawList) ? rawList : []).map((t: any) => ({
+              name: t.template_name || t.name,
+              status: t.status,
+            }))
+            console.log(`[WhatsApp Automations] Available templates on account ${fonadaAccountId}:`, JSON.stringify(summary))
+
+            if (canonicalEvent === "invoice_receipt") {
+              const matched = summary.find(
+                (t) =>
+                  t.name &&
+                  String(t.status || "").toUpperCase() === "APPROVED" &&
+                  /(receipt|invoice|bill|sale)/i.test(t.name) &&
+                  !candidateTemplates.includes(t.name)
+              )
+              if (matched?.name) {
+                console.log(`[WhatsApp Automations] Auto-matched approved invoice template "${matched.name}" on account ${fonadaAccountId}`)
+                const matchRes = await sendFonadaCampaign({
+                  campaign_name: `${matched.name}_${tenDigit}_${Date.now()}`,
+                  template_name: matched.name,
+                  account_id: fonadaAccountId,
+                  check_duplicate: false,
+                  metadata: {
+                    tenant_id: tenantId,
+                    event_type: canonicalEvent,
+                    customer_id: customerId,
+                  },
+                  audience_rows: [audienceRow],
+                })
+                if (matchRes.success) {
+                  dispatchedViaFonada = true
+                  delivered = true
+                  deliveryError = null
+                  sendResult = {
+                    safePhone: fullPhone,
+                    msgId: matchRes.campaign_id || `camp_${Date.now()}`,
+                  }
+                } else {
+                  deliveryError = matchRes.error || deliveryError
+                }
+              }
+            }
+          } catch (lookupErr) {
+            console.warn("[WhatsApp Automations] Failed to inspect account templates:", lookupErr)
           }
         }
       } else {
