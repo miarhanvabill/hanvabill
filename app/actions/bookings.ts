@@ -180,19 +180,15 @@ export async function ensurePaidInvoicesLinkedToBookings(
 
 export async function invalidateBookingCache(tenantId: string | number, bookingId?: number, customerId?: number, staffId?: number) {
   try {
-    await bumpCacheVersion(`bookings:${tenantId}`)
-    await cacheDel(`tenant:${tenantId}:bookings:all`)
-    await cacheDel(`tenant:${tenantId}:bookings:list`)
-    await cacheDel(`tenant:${tenantId}:bookings:stats`)
-    if (bookingId) {
-      await cacheDel(`tenant:${tenantId}:booking:${bookingId}`)
-    }
-    if (customerId) {
-      await cacheDel(`tenant:${tenantId}:bookings:customer:${customerId}`)
-    }
-    if (staffId) {
-      await cacheDel(`tenant:${tenantId}:bookings:staff:${staffId}`)
-    }
+    await Promise.all([
+      bumpCacheVersion(`bookings:${tenantId}`),
+      cacheDel(`tenant:${tenantId}:bookings:all`),
+      cacheDel(`tenant:${tenantId}:bookings:list`),
+      cacheDel(`tenant:${tenantId}:bookings:stats`),
+      ...(bookingId ? [cacheDel(`tenant:${tenantId}:booking:${bookingId}`)] : []),
+      ...(customerId ? [cacheDel(`tenant:${tenantId}:bookings:customer:${customerId}`)] : []),
+      ...(staffId ? [cacheDel(`tenant:${tenantId}:bookings:staff:${staffId}`)] : []),
+    ])
   } catch (error) {
     console.error("Error invalidating booking cache:", error)
   }

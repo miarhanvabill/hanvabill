@@ -271,9 +271,10 @@ export async function debitWallet(
   customerId: number | string,
   amount: number,
   description: string = "Wallet deduction for service/product",
-  referenceId?: string | number
+  referenceId?: string | number,
+  context?: { sql: any; tenantId: string }
 ): Promise<{ success: boolean; newBalance?: number; error?: string }> {
-  return await withTenantAuth(async ({ sql, tenantId }) => {
+  const runner = async ({ sql, tenantId }: { sql: any; tenantId: string }) => {
     try {
       await ensureWalletSchema(sql, tenantId)
       const numCustomerId = Number(customerId)
@@ -336,7 +337,9 @@ export async function debitWallet(
       console.error("Error debiting wallet:", error)
       return { success: false, error: error.message || "Failed to debit wallet" }
     }
-  })
+  }
+  if (context) return await runner(context)
+  return await withTenantAuth(runner)
 }
 
 export async function refundToWallet(

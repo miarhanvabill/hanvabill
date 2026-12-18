@@ -331,14 +331,15 @@ export async function getCustomerByPhone(phone: string): Promise<Customer | null
 
 export async function invalidateCustomerCache(tenantId: string | number, customerId?: string) {
   try {
-    await bumpCacheVersion(`customers:${tenantId}`)
-    await cacheDel(`customers:stats:${tenantId}`)
-    await cacheDel(`customers:${tenantId}:all`)
-    await cacheDel(`customers:${tenantId}:stats`)
-    if (customerId) {
-      await cacheDel(`customer:${tenantId}:${customerId}`)
-      await cacheDel(`customers:${tenantId}:customer:${customerId}`)
-    }
+    await Promise.all([
+      bumpCacheVersion(`customers:${tenantId}`),
+      cacheDel(`customers:stats:${tenantId}`),
+      cacheDel(`customers:${tenantId}:all`),
+      cacheDel(`customers:${tenantId}:stats`),
+      ...(customerId
+        ? [cacheDel(`customer:${tenantId}:${customerId}`), cacheDel(`customers:${tenantId}:customer:${customerId}`)]
+        : []),
+    ])
   } catch (error) {
     console.error("Error invalidating customer cache:", error)
   }

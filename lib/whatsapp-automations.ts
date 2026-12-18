@@ -332,7 +332,11 @@ export function interpolateTemplate(template: string, variables: WhatsAppTemplat
 /**
  * Ensures required database schema for WhatsApp automations exists
  */
+let waTablesEnsured = false
+const waRulesEnsuredTenants = new Set<string>()
+
 export async function ensureWhatsAppAutomationTables(sql: any) {
+  if (waTablesEnsured) return
   try {
     await sql`
       CREATE TABLE IF NOT EXISTS whatsapp_automation_rules (
@@ -393,6 +397,7 @@ export async function ensureWhatsAppAutomationTables(sql: any) {
       ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(100),
       ADD COLUMN IF NOT EXISTS msg_id VARCHAR(100)
     `
+    waTablesEnsured = true
   } catch (error) {
     console.error("[WhatsApp Automations] Error ensuring tables:", error)
   }
@@ -402,19 +407,23 @@ export async function ensureWhatsAppAutomationTables(sql: any) {
  * Ensures default automation rules exist for a tenant
  */
 export async function ensureDefaultAutomationRules(sql: any, tenantId: string) {
+  if (waRulesEnsuredTenants.has(tenantId)) return
   try {
     await ensureWhatsAppAutomationTables(sql)
 
-    for (const [eventType, config] of Object.entries(DEFAULT_AUTOMATION_TEMPLATES)) {
-      await sql`
-        INSERT INTO whatsapp_automation_rules (
-          tenant_id, event_type, is_enabled, template_text, delay_minutes, send_time, created_at, updated_at
-        ) VALUES (
-          ${tenantId}, ${eventType}, true, ${config.template}, ${config.delay_minutes}, ${config.send_time}, NOW(), NOW()
-        )
-        ON CONFLICT (tenant_id, event_type) DO NOTHING
-      `
-    }
+    await Promise.all(
+      Object.entries(DEFAULT_AUTOMATION_TEMPLATES).map(([eventType, config]) =>
+        sql`
+          INSERT INTO whatsapp_automation_rules (
+            tenant_id, event_type, is_enabled, template_text, delay_minutes, send_time, created_at, updated_at
+          ) VALUES (
+            ${tenantId}, ${eventType}, true, ${config.template}, ${config.delay_minutes}, ${config.send_time}, NOW(), NOW()
+          )
+          ON CONFLICT (tenant_id, event_type) DO NOTHING
+        `
+      )
+    )
+    waRulesEnsuredTenants.add(tenantId)
   } catch (error) {
     console.error(`[WhatsApp Automations] Error ensuring default rules for tenant ${tenantId}:`, error)
   }

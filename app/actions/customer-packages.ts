@@ -221,9 +221,10 @@ export async function deductPackageSession(
 
 export async function deductBookingPackageSessions(
   bookingId: number,
-  customerId: number
+  customerId: number,
+  context?: { sql: any; tenantId: string }
 ): Promise<{ success: boolean; deducted: Array<{ service_id: number; package_id: number; remaining: number }> }> {
-  return await withTenantAuth(async ({ sql, tenantId }) => {
+  const runner = async ({ sql, tenantId }: { sql: any; tenantId: string }) => {
     try {
       await ensureCustomerPackagesSchema(sql)
 
@@ -303,7 +304,9 @@ export async function deductBookingPackageSessions(
       console.error("Error deducting booking package sessions:", error)
       return { success: false, deducted: [] }
     }
-  })
+  }
+  if (context) return await runner(context)
+  return await withTenantAuth(runner)
 }
 
 export async function transferPackage(customerPackageId: number, toCustomerId: number) {

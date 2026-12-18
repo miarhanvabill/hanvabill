@@ -72,6 +72,8 @@ export interface ProcessReferralCheckoutParams {
   invoiceId: number | string
   totalAmount: number
   tenantId?: string
+  sql?: any
+  skipRevalidate?: boolean
 }
 
 // ==========================================
@@ -932,6 +934,8 @@ export async function processFirstTimeReferralOnCheckout({
   invoiceId,
   totalAmount,
   tenantId,
+  sql: providedSql,
+  skipRevalidate = false,
 }: ProcessReferralCheckoutParams): Promise<{
   success: boolean
   message?: string
@@ -940,7 +944,7 @@ export async function processFirstTimeReferralOnCheckout({
   referrerId?: number
   refereeId?: number
 }> {
-  return await withTenantAuth(async ({ sql, tenantId: authTenantId }) => {
+  const runner = async ({ sql, tenantId: authTenantId }: { sql: any; tenantId: string }) => {
     const resolvedTenantId = tenantId ? await getInternalTenantId(tenantId) : authTenantId
     await ensureReferralSchema(sql, resolvedTenantId)
 
@@ -1147,9 +1151,11 @@ export async function processFirstTimeReferralOnCheckout({
       await invalidateCustomerCache(resolvedTenantId, String(referrerId))
     } catch {}
 
-    revalidatePath("/customers")
-    revalidatePath("/manage/wallet")
-    revalidatePath("/marketing")
+    if (!skipRevalidate) {
+      revalidatePath("/customers")
+      revalidatePath("/manage/wallet")
+      revalidatePath("/marketing")
+    }
 
     return {
       success: true,
@@ -1158,5 +1164,9 @@ export async function processFirstTimeReferralOnCheckout({
       referrerId,
       refereeId: numCustomerId,
     }
-  })
+  }
+  if (providedSql && tenantId) {
+    return await runner({ sql: providedSql, tenantId })
+  }
+  return await withTenantAuth(runner)
 }
