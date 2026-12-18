@@ -268,6 +268,11 @@ export async function getBusinessSettings(): Promise<BusinessSettings> {
               }
             }
 
+            // Do not leak shared platform WABA credentials to client bundles
+            if (settings.whatsapp) {
+              settings.whatsapp.userid = ""
+              settings.whatsapp.password = ""
+            }
             return settings
           } catch (error) {
             console.error("Error fetching business settings rows:", error)
@@ -326,6 +331,11 @@ export async function updateBusinessSettings(
             const fullKey = prefix ? `${prefix}.${key}` : key
 
             if (value === null || value === undefined) {
+              continue
+            }
+
+            // Never overwrite shared WhatsApp gateway credentials with blank strings from frontend forms
+            if ((fullKey === "whatsapp.userid" || fullKey === "whatsapp.password") && String(value).trim() === "") {
               continue
             }
 

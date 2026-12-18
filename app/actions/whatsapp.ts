@@ -410,16 +410,15 @@ export async function testWhatsAppConnection(creds?: {
   wabaId?: string
   fonadaAccountId?: string
 }) {
-  return await withTenantAuth(async () => {
+  return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const settings = await getBusinessSettings()
-      const savedWa = settings?.whatsapp || {}
+      const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
       const testCreds = {
-        userid: creds?.userid ?? savedWa.userid,
-        password: creds?.password ?? savedWa.password,
-        wabaNumber: creds?.wabaNumber ?? savedWa.wabaNumber,
-        wabaId: creds?.wabaId ?? savedWa.wabaId,
-        fonadaAccountId: creds?.fonadaAccountId ?? savedWa.fonadaAccountId,
+        userid: creds?.userid || waConfig.userid,
+        password: creds?.password || waConfig.password,
+        wabaNumber: creds?.wabaNumber ?? waConfig.wabaNumber,
+        wabaId: creds?.wabaId ?? waConfig.wabaId,
+        fonadaAccountId: creds?.fonadaAccountId ?? waConfig.fonadaAccountId,
       }
 
       if (!testCreds.wabaNumber && !testCreds.wabaId && !testCreds.fonadaAccountId) {

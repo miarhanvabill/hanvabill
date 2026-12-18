@@ -142,8 +142,6 @@ export default function WhatsAppConfigPage() {
   // Gateway form data
   const [gatewayData, setGatewayData] = useState({
     enabled: true,
-    userid: "",
-    password: "",
     wabaNumber: "917965373459",
     wabaId: "",
     fonadaAccountId: "",
@@ -151,7 +149,6 @@ export default function WhatsAppConfigPage() {
     openaiApiKey: "",
   })
   const [fonadaAccounts, setFonadaAccounts] = useState<Array<{ id: string; waba_id: string; phone: string; name: string }>>([])
-  const [showGatewayPassword, setShowGatewayPassword] = useState(false)
   const [showAiKey, setShowAiKey] = useState(false)
   const [copiedWebhook, setCopiedWebhook] = useState(false)
 
@@ -303,8 +300,6 @@ export default function WhatsAppConfigPage() {
       if (settings) {
         setGatewayData({
           enabled: settings.whatsapp?.enabled ?? true,
-          userid: settings.whatsapp?.userid || "",
-          password: settings.whatsapp?.password || "",
           wabaNumber: settings.whatsapp?.wabaNumber || "917965373459",
           wabaId: settings.whatsapp?.wabaId || "",
           fonadaAccountId: settings.whatsapp?.fonadaAccountId || "",
@@ -312,7 +307,7 @@ export default function WhatsAppConfigPage() {
           openaiApiKey: settings.whatsapp?.openaiApiKey || "",
         })
 
-        if (settings.whatsapp?.userid && settings.whatsapp?.wabaNumber) {
+        if (settings.whatsapp?.wabaNumber || settings.whatsapp?.wabaId || settings.whatsapp?.fonadaAccountId) {
           setConnectionStatus({
             tested: true,
             connected: true,
@@ -473,8 +468,6 @@ export default function WhatsAppConfigPage() {
     try {
       const result = await updateBusinessSettings("whatsapp", {
         enabled: gatewayData.enabled,
-        userid: gatewayData.userid,
-        password: gatewayData.password,
         wabaNumber: gatewayData.wabaNumber,
         wabaId: gatewayData.wabaId.trim(),
         fonadaAccountId: gatewayData.fonadaAccountId.trim(),
@@ -506,8 +499,6 @@ export default function WhatsAppConfigPage() {
     setTestingConnection(true)
     try {
       const res = await testWhatsAppConnection({
-        userid: gatewayData.userid,
-        password: gatewayData.password,
         wabaNumber: gatewayData.wabaNumber,
         wabaId: gatewayData.wabaId,
         fonadaAccountId: gatewayData.fonadaAccountId,
@@ -1373,46 +1364,13 @@ export default function WhatsAppConfigPage() {
                   </CardHeader>
 
                   <CardContent className="space-y-5 pt-5">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-1.5">
-                        <Label htmlFor="userid" className="text-xs font-semibold text-slate-700">
-                          Fonada / Hanva User ID <span className="text-rose-500">*</span>
-                        </Label>
-                        <div className="relative">
-                          <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                          <Input
-                            id="userid"
-                            className="pl-9 bg-white h-9 text-sm"
-                            placeholder="e.g. hanva_waba_user"
-                            value={gatewayData.userid}
-                            onChange={(e) => setGatewayData({ ...gatewayData, userid: e.target.value })}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <Label htmlFor="password" className="text-xs font-semibold text-slate-700">
-                          API Password / Token <span className="text-rose-500">*</span>
-                        </Label>
-                        <div className="relative">
-                          <Key className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                          <Input
-                            id="password"
-                            type={showGatewayPassword ? "text" : "password"}
-                            className="pl-9 pr-10 bg-white h-9 text-sm"
-                            placeholder="••••••••••••"
-                            value={gatewayData.password}
-                            onChange={(e) => setGatewayData({ ...gatewayData, password: e.target.value })}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowGatewayPassword(!showGatewayPassword)}
-                            className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600 transition-colors"
-                            title={showGatewayPassword ? "Hide password" : "Show password"}
-                          >
-                            {showGatewayPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
+                    <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex items-start gap-2.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5 text-xs">
+                        <p className="font-semibold text-emerald-950">Platform Gateway Authentication Managed Automatically</p>
+                        <p className="text-[11px] text-emerald-800/90">
+                          Shared Fonada / Hanva API credentials are securely provisioned on the server for all salons. Simply configure your business WABA phone number or Account UUID below.
+                        </p>
                       </div>
                     </div>
 
@@ -1947,8 +1905,8 @@ export default function WhatsAppConfigPage() {
                   <CardContent className="pt-4 space-y-3 text-xs">
                     {[
                       {
-                        label: "Fonada User ID & Token entered",
-                        ok: Boolean(gatewayData.userid.trim() && gatewayData.password.trim()),
+                        label: "Hanva Platform Gateway Authentication Active",
+                        ok: true,
                       },
                       {
                         label: "WABA Phone Number or Account UUID mapped",

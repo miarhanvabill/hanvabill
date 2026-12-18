@@ -2252,22 +2252,11 @@ export default function SettingsPage() {
 
               {settings.whatsapp?.enabled && (
                 <div className="space-y-6 pt-4 animate-in fade-in slide-in-from-top-4 duration-300">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
-                      <Label>WhatsApp Hanva User ID</Label>
-                      <Input 
-                        placeholder="Paste your API token"
-                        value={settings.whatsapp?.userid || ""}
-                        onChange={(e) =>
-                          setSettings({
-                            ...settings,
-                            whatsapp: { ...(settings.whatsapp || {}), userid: e.target.value },
-                          })
-                        }
-                      />
-                      <p className="text-xs text-gray-500">Obtained from your WhatsApp provider dashboard.</p>
+                  <div className="space-y-4">
+                    <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                      Fonada / Hanva gateway authentication credentials are managed securely by the platform for all tenants.
                     </div>
-                    <div className="space-y-2">
+                    <div className="space-y-2 max-w-md">
                       <Label>Hanva WABA Number</Label>
                       <Input 
                         placeholder="917965373459"
@@ -2279,7 +2268,7 @@ export default function SettingsPage() {
                           })
                         }
                       />
-                      <p className="text-xs text-gray-500">Official Hanva WABA Endpoint: +91 79 6537 3459.</p>
+                      <p className="text-xs text-gray-500">Active WABA sender number for your salon (Default: +91 79 6537 3459).</p>
                     </div>
                   </div>
 
