@@ -602,7 +602,7 @@ export async function deleteMetaTemplate(templateName: string): Promise<{
 
     return {
       success: true,
-      message: `Template "${templateName}" deleted successfully from Meta and Fonada.`,
+      message: `Template "${templateName}" deleted successfully from Meta & Hanva WABA.`,
     }
   } catch (err: any) {
     console.error("[deleteMetaTemplate] Error:", err)

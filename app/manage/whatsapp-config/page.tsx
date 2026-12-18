@@ -679,7 +679,7 @@ export default function WhatsAppConfigPage() {
   }
 
   const handleDeleteTemplate = async (tpl: MetaTemplate) => {
-    if (!confirm(`Are you sure you want to permanently delete template "${tpl.name}" from Meta and Fonada?`)) {
+    if (!confirm(`Are you sure you want to permanently delete template "${tpl.name}" from Meta & Hanva WABA?`)) {
       return
     }
     setDeletingTemplateName(tpl.name)
@@ -1347,7 +1347,7 @@ export default function WhatsAppConfigPage() {
                           WABA Gateway &amp; Account Credentials
                         </CardTitle>
                         <CardDescription className="text-xs">
-                          Configure your Hanva / Fonada WhatsApp Business API sender credentials and tenant mapping.
+                          Configure your Hanva WhatsApp Business API sender number and tenant routing.
                         </CardDescription>
                       </div>
                       <div className="flex items-center gap-2.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/80 self-start sm:self-auto">
@@ -1369,7 +1369,7 @@ export default function WhatsAppConfigPage() {
                       <div className="space-y-0.5 text-xs">
                         <p className="font-semibold text-emerald-950">Platform Gateway Authentication Managed Automatically</p>
                         <p className="text-[11px] text-emerald-800/90">
-                          Shared Fonada / Hanva API credentials are securely provisioned on the server for all salons. Simply configure your business WABA phone number or Account UUID below.
+                          Platform gateway authentication is securely managed on the server for all salons. Simply configure your business WABA phone number or Account UUID below.
                         </p>
                       </div>
                     </div>
@@ -1411,12 +1411,12 @@ export default function WhatsAppConfigPage() {
                       </div>
                     </div>
 
-                    {/* Explicit Meta WABA ID & Fonada Account ID */}
+                    {/* Explicit Meta WABA ID & Cloud Account ID */}
                     <div className="p-4 rounded-xl bg-slate-50/90 border border-slate-200/80 space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
                           <Label className="text-xs font-semibold text-slate-800">
-                            Meta WABA ID &amp; Fonada Messaging Account Routing
+                            Meta WABA ID &amp; WABA Account Routing
                           </Label>
                           <p className="text-[11px] text-slate-500">
                             Pick or enter your exact WABA / Account UUID to pin dedicated multi-tenant delivery.
@@ -1435,7 +1435,7 @@ export default function WhatsAppConfigPage() {
                             }}
                           >
                             <SelectTrigger className="w-full sm:w-64 h-8 bg-white text-xs">
-                              <SelectValue placeholder="Quick pick Fonada account..." />
+                              <SelectValue placeholder="Quick pick WABA account..." />
                             </SelectTrigger>
                             <SelectContent>
                               {fonadaAccounts.map((acc) => (
@@ -1509,7 +1509,7 @@ export default function WhatsAppConfigPage() {
                           Inbound Webhook &amp; Delivery Receipt Endpoint
                         </CardTitle>
                         <CardDescription className="text-xs mt-0.5">
-                          Paste this tenant-scoped webhook URL into Fonada / Meta to sync live chats, button replies, DLR statuses, and STOP opt-outs.
+                          Paste this tenant-scoped webhook URL into your WABA / Meta webhook settings to sync live chats, button replies, DLR statuses, and STOP opt-outs.
                         </CardDescription>
                       </div>
                       <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 shrink-0">
@@ -1841,7 +1841,7 @@ export default function WhatsAppConfigPage() {
                         <Zap className="w-4 h-4" />
                       </div>
                       <div className="space-y-0.5 min-w-0">
-                        <h4 className="text-xs font-bold text-slate-900">Fonada Cloud API Gateway</h4>
+                        <h4 className="text-xs font-bold text-slate-900">Hanva Cloud API Gateway</h4>
                         <p className="text-xs text-slate-600 font-mono truncate">
                           {gatewayData.wabaNumber ? `+${gatewayData.wabaNumber}` : "No number set"}
                         </p>
@@ -2436,7 +2436,7 @@ export default function WhatsAppConfigPage() {
                   </Badge>
                 </div>
                 <p className="text-xs text-slate-500 max-w-xl">
-                  Create, inspect, and sync WhatsApp Cloud API templates approved for your linked Fonada / WABA sender.
+                  Create, inspect, and sync WhatsApp Cloud API templates approved for your linked Hanva WABA sender.
                 </p>
               </div>
 
@@ -2582,7 +2582,7 @@ export default function WhatsAppConfigPage() {
                   </div>
                   <h3 className="text-sm font-semibold text-slate-800">No matching templates found</h3>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Adjust your filters or sync the latest approved templates directly from Meta &amp; Fonada.
+                    Adjust your filters or sync the latest approved templates directly from Meta &amp; Hanva WABA.
                   </p>
                   <div className="flex items-center justify-center gap-2 pt-2">
                     <Button
@@ -3573,7 +3573,7 @@ export default function WhatsAppConfigPage() {
                 <div className="flex items-center justify-between pt-1 border-t border-emerald-200/70">
                   <div className="space-y-0.5">
                     <span className="text-[11px] font-medium text-emerald-950 block">Auto-push to Meta Template Studio on save</span>
-                    <span className="text-[10px] text-emerald-700 block">Submits directly to Meta Cloud API via Fonada WABA</span>
+                    <span className="text-[10px] text-emerald-700 block">Submits directly to Meta Cloud API via Hanva WABA</span>
                   </div>
                   <Switch
                     checked={currentDraft.auto_push_to_meta ?? true}

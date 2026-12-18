@@ -621,7 +621,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         success: true,
         test: true,
-        message: "Fonada webhook connection active and verified",
+        message: "Hanva WABA webhook connection active and verified",
       });
     }
 

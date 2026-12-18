@@ -2254,7 +2254,7 @@ export default function SettingsPage() {
                 <div className="space-y-6 pt-4 animate-in fade-in slide-in-from-top-4 duration-300">
                   <div className="space-y-4">
                     <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
-                      Fonada / Hanva gateway authentication credentials are managed securely by the platform for all tenants.
+                      Hanva WABA gateway authentication credentials are managed securely by the platform for all tenants.
                     </div>
                     <div className="space-y-2 max-w-md">
                       <Label>Hanva WABA Number</Label>

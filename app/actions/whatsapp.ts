@@ -450,8 +450,8 @@ export async function testWhatsAppConnection(creds?: {
         return {
           success: true,
           status: "connected",
-          message: `Connected to Fonada WABA (${resolvedAccountId.slice(0, 8)}...) — ${approvedCount} approved Meta template(s) synced.`,
-          gateway: "Fonada AI Cloud API",
+          message: `Connected to Hanva WABA (${resolvedAccountId.slice(0, 8)}...) — ${approvedCount} approved Meta template(s) synced.`,
+          gateway: "Hanva WABA Cloud API",
           wabaNumber: cleanWaba,
           accountId: resolvedAccountId,
           approvedTemplatesCount: approvedCount,
@@ -462,14 +462,14 @@ export async function testWhatsAppConnection(creds?: {
         return {
           success: false,
           status: "unlinked_waba",
-          message: "WABA number/ID is not linked in Fonada AI and fallback User ID/Password credentials are missing.",
+          message: "WABA number/ID is not linked on the Cloud WABA gateway and fallback credentials are missing.",
         }
       }
 
       return {
         success: true,
         status: "legacy_ready",
-        message: "WABA saved with legacy SendMsgOld credentials (not linked on Fonada AI template gateway).",
+        message: "WABA saved in legacy gateway mode (not linked on Cloud WABA template gateway).",
         gateway: "Legacy WABA Gateway",
         wabaNumber: cleanWaba,
       }
@@ -756,7 +756,7 @@ export async function sendInteractiveChatButtons(params: {
       if (!fonadaAccountId) {
         return {
           success: false,
-          message: `WABA number ${waConfig.wabaNumber} is not linked in Fonada AI for interactive button messages.`,
+          message: `WABA number ${waConfig.wabaNumber} is not linked on Cloud WABA for interactive button messages.`,
         }
       }
 
@@ -874,7 +874,7 @@ export async function sendMediaChatAttachment(params: {
       if (!fonadaAccountId) {
         return {
           success: false,
-          message: `WABA number ${waConfig.wabaNumber} is not linked in Fonada AI for media messages.`,
+          message: `WABA number ${waConfig.wabaNumber} is not linked on Cloud WABA for media messages.`,
         }
       }
 
@@ -1109,7 +1109,7 @@ export async function sendReengagementTemplate(params: {
         } catch (legacyErr: any) {
           campaignRes = {
             success: false,
-            error: campaignRes.error || legacyErr?.message || "Failed to send via Fonada gateway",
+            error: campaignRes.error || legacyErr?.message || "Failed to send via WhatsApp gateway",
           }
         }
       }
