@@ -881,60 +881,52 @@ export async function finalizeCheckout(
 
 
       // Trigger WhatsApp Automations (Invoice Receipt & Loyalty Alert)
+      // Awaited (with a 6s cap) so Vercel serverless does not freeze the lambda before delivery completes
       if (
         customer?.phone_number &&
         customer.phone_number !== "0000000000" &&
         !customer.phone_number.endsWith("0000000000") &&
         customer.phone_number.replace(/\D/g, "").length >= 10
       ) {
-        // Run asynchronously so it doesn't block the checkout response
-        import("@/lib/whatsapp-automations").then(({ triggerWhatsAppAutomation }) => {
-          // 1. Send Invoice Receipt
-          triggerWhatsAppAutomation({
-            tenantId: tenantId.toString(),
-            eventType: "invoice_receipt",
-            recipientPhone: customer.phone_number,
-            customerId: customerId,
-            referenceId: `invoice:${invoice.id}`,
-            variables: {
-              customer_name: customer.full_name,
-              booking_number: invoiceNumber,
-              total_amount: total,
-              invoice_url: `https://biz.hanva.in/inv/${invoice.share_token}`,
-              points: pointsEarned,
-              coupon_code: input.coupon_code || "",
-            },
-            sql,
-          }).catch((err) => console.error("Failed to send WhatsApp invoice automation:", err))
+        try {
+          const { triggerWhatsAppAutomation } = await import("@/lib/whatsapp-automations")
+          const waTasks: Promise<any>[] = [
+            triggerWhatsAppAutomation({
+              tenantId: tenantId.toString(),
+              eventType: "invoice_receipt",
+              recipientPhone: customer.phone_number,
+              customerId: customerId,
+              referenceId: `invoice:${invoice.id}`,
+              variables: {
+                customer_name: customer.full_name,
+                booking_number: invoiceNumber,
+                total_amount: total,
+                invoice_url: `https://biz.hanva.in/inv/${invoice.share_token}`,
+                points: pointsEarned,
+                coupon_code: input.coupon_code || "",
+              },
+              sql,
+            }).catch((err) => console.error("Failed to send WhatsApp invoice automation:", err)),
+          ]
 
-          // 2. Send Loyalty Update if points were earned or redeemed
           if (pointsEarned > 0 || pointsRedeemed > 0) {
-            import("@/app/actions/loyalty").then(async ({ getCustomerLoyalty }) => {
-              const loyaltyInfo = await getCustomerLoyalty(customerId, tenantId.toString())
-              const balance = (loyaltyInfo as any)?.current_points ?? pointsEarned
-              triggerWhatsAppAutomation({
-                tenantId: tenantId.toString(),
-                eventType: "loyalty_update",
-                recipientPhone: customer.phone_number,
-                customerId: customerId,
-                referenceId: `loyalty:${invoice.id}`,
-                variables: {
-                  customer_name: customer.full_name,
-                  points: balance,
-                  points_earned: pointsEarned,
-                  points_redeemed: pointsRedeemed,
-                },
-                sql,
-              }).catch((err: any) => console.error("Failed to send WhatsApp loyalty automation:", err))
-            }).catch(() => {
-              sql`
-                SELECT COALESCE(SUM(CASE WHEN transaction_type IN ('earned', 'bonus', 'refund', 'referral', 'welcome') THEN points ELSE -points END), 0) as balance
-                FROM loyalty_transactions
-                WHERE customer_id = ${customerId} AND tenant_id = ${tenantId}
-                  AND (expires_at IS NULL OR expires_at > NOW())
-              `.then((balRes: any) => {
-                const balance = balRes[0]?.balance || pointsEarned
-                triggerWhatsAppAutomation({
+            waTasks.push(
+              (async () => {
+                let balance = pointsEarned
+                try {
+                  const { getCustomerLoyalty } = await import("@/app/actions/loyalty")
+                  const loyaltyInfo = await getCustomerLoyalty(customerId, tenantId.toString())
+                  balance = (loyaltyInfo as any)?.current_points ?? pointsEarned
+                } catch {
+                  const balRes: any = await sql`
+                    SELECT COALESCE(SUM(CASE WHEN transaction_type IN ('earned', 'bonus', 'refund', 'referral', 'welcome') THEN points ELSE -points END), 0) as balance
+                    FROM loyalty_transactions
+                    WHERE customer_id = ${customerId} AND tenant_id = ${tenantId}
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                  `.catch(() => [])
+                  balance = balRes[0]?.balance || pointsEarned
+                }
+                await triggerWhatsAppAutomation({
                   tenantId: tenantId.toString(),
                   eventType: "loyalty_update",
                   recipientPhone: customer.phone_number,
@@ -947,11 +939,18 @@ export async function finalizeCheckout(
                     points_redeemed: pointsRedeemed,
                   },
                   sql,
-                }).catch((err: any) => console.error("Failed to send WhatsApp loyalty automation:", err))
-              }).catch(() => {})
-            })
+                })
+              })().catch((err) => console.error("Failed to send WhatsApp loyalty automation:", err))
+            )
           }
-        }).catch((err) => console.error("Failed to import whatsapp-automations:", err))
+
+          await Promise.race([
+            Promise.allSettled(waTasks),
+            new Promise((resolve) => setTimeout(resolve, 6000)),
+          ])
+        } catch (err) {
+          console.error("Failed to dispatch WhatsApp automations on checkout:", err)
+        }
       }
 
       // -------------------------------------------------------------
