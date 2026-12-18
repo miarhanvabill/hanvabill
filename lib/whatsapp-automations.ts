@@ -660,32 +660,43 @@ export async function triggerWhatsAppAutomation(
           ...templateMapping.getVariables(mergedVariables, waConfig.salonName),
         }
 
-        console.log(`[WhatsApp Automations] Dispatching Meta template "${templateMapping.templateName}" via Fonada Campaign API (account: ${fonadaAccountId}) to ${fullPhone}...`)
+        const candidateTemplates =
+          canonicalEvent === "invoice_receipt"
+            ? ["new_sale_receipt", "invoice_receipt"]
+            : [templateMapping.templateName]
 
-        const fonadaRes = await sendFonadaCampaign({
-          campaign_name: `${templateMapping.templateName}_${tenDigit}_${Date.now()}`,
-          template_name: templateMapping.templateName,
-          account_id: fonadaAccountId,
-          check_duplicate: false,
-          metadata: {
-            tenant_id: tenantId,
-            event_type: canonicalEvent,
-            customer_id: customerId,
-          },
-          audience_rows: [audienceRow],
-        })
+        for (const tplName of candidateTemplates) {
+          console.log(`[WhatsApp Automations] Dispatching Meta template "${tplName}" via Fonada Campaign API (account: ${fonadaAccountId}) to ${fullPhone}...`)
 
-        if (fonadaRes.success) {
-          dispatchedViaFonada = true
-          delivered = true
-          sendResult = {
-            safePhone: fullPhone,
-            msgId: fonadaRes.campaign_id || `camp_${Date.now()}`,
+          const fonadaRes = await sendFonadaCampaign({
+            campaign_name: `${tplName}_${tenDigit}_${Date.now()}`,
+            template_name: tplName,
+            account_id: fonadaAccountId,
+            check_duplicate: false,
+            metadata: {
+              tenant_id: tenantId,
+              event_type: canonicalEvent,
+              customer_id: customerId,
+            },
+            audience_rows: [audienceRow],
+          })
+
+          if (fonadaRes.success) {
+            dispatchedViaFonada = true
+            delivered = true
+            sendResult = {
+              safePhone: fullPhone,
+              msgId: fonadaRes.campaign_id || `camp_${Date.now()}`,
+            }
+            console.log(`[WhatsApp Automations] Successfully dispatched Meta template "${tplName}" via Fonada (campaign_id: ${fonadaRes.campaign_id})`)
+            break
+          } else {
+            deliveryError = fonadaRes.error || `Template "${tplName}" failed`
+            console.warn(`[WhatsApp Automations] Fonada campaign dispatch for "${tplName}" returned: ${fonadaRes.error}.`)
+            if (!String(fonadaRes.error || "").toLowerCase().includes("no template found")) {
+              break
+            }
           }
-          console.log(`[WhatsApp Automations] Successfully dispatched Meta template "${templateMapping.templateName}" via Fonada (campaign_id: ${fonadaRes.campaign_id})`)
-        } else {
-          deliveryError = fonadaRes.error || `Template "${templateMapping.templateName}" failed`
-          console.warn(`[WhatsApp Automations] Fonada campaign dispatch for "${templateMapping.templateName}" returned: ${fonadaRes.error}. (Template must be submitted and approved in Meta WhatsApp Business Manager before live delivery).`)
         }
       } else {
         console.log(`[WhatsApp Automations] Custom WABA ${waConfig.wabaNumber} not in Fonada AI; dispatching via SendMsgOld.`)

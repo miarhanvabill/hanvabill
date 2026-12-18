@@ -119,28 +119,34 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     try {
       const fonadaAccountId = await resolveFonadaAccountIdByWaba(wabaNumber);
       if (fonadaAccountId) {
-        const campaignRes = await sendFonadaCampaign({
-          campaign_name: `inv_${tenDigit}_${Date.now()}`,
-          template_name: "invoice_receipt",
-          account_id: fonadaAccountId,
-          check_duplicate: false,
-          audience_rows: [
-            {
-              phone: `91${tenDigit}`,
-              Phone: `91${tenDigit}`,
-              BODY_1: data.customerName || "Valued Guest",
-              BODY_2: salonName,
-              BODY_3: String(data.amount || 0),
-              BODY_4: invoiceUrl,
-            },
-          ],
-        });
+        for (const tplName of ["new_sale_receipt", "invoice_receipt"]) {
+          const campaignRes = await sendFonadaCampaign({
+            campaign_name: `inv_${tenDigit}_${Date.now()}`,
+            template_name: tplName,
+            account_id: fonadaAccountId,
+            check_duplicate: false,
+            audience_rows: [
+              {
+                phone: `91${tenDigit}`,
+                Phone: `91${tenDigit}`,
+                BODY_1: data.customerName || "Valued Guest",
+                BODY_2: salonName,
+                BODY_3: String(data.amount || 0),
+                BODY_4: invoiceUrl,
+              },
+            ],
+          });
 
-        if (campaignRes.success) {
-          dispatchedViaFonada = true;
-          safePhone = `91${tenDigit}`;
-          msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
-          console.log(`[WhatsApp Service] Successfully sent invoice template via Fonada campaign ${msgId} (account: ${fonadaAccountId})`);
+          if (campaignRes.success) {
+            dispatchedViaFonada = true;
+            safePhone = `91${tenDigit}`;
+            msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
+            console.log(`[WhatsApp Service] Successfully sent invoice template "${tplName}" via Fonada campaign ${msgId} (account: ${fonadaAccountId})`);
+            break;
+          }
+          if (!String(campaignRes.error || "").toLowerCase().includes("no template found")) {
+            break;
+          }
         }
       } else {
         console.log(`[WhatsApp Service] Custom WABA ${wabaNumber} not in Fonada AI; dispatching invoice via SendMsgOld.`);
