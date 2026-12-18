@@ -667,6 +667,18 @@ export async function triggerWhatsAppAutomation(
 
         let notFoundOnly = true
         for (const tplName of candidateTemplates) {
+          const tplAudienceRow =
+            tplName === "new_sale_receipt"
+              ? {
+                  ...audienceRow,
+                  BODY_1: String(mergedVariables.customer_name || "Valued Guest"),
+                  BODY_2: String(mergedVariables.business_name || waConfig.salonName || "Hanva Salon"),
+                  BODY_3: `#${mergedVariables.invoice_number || mergedVariables.booking_number || "INV"} • ${waConfig.currency || "₹"}${mergedVariables.total_amount || 0}`,
+                  BODY_4: String(mergedVariables.service_names || "Salon Services"),
+                  ...(mergedVariables.share_token ? { Button_1: String(mergedVariables.share_token) } : {}),
+                }
+              : audienceRow
+
           console.log(`[WhatsApp Automations] Dispatching Meta template "${tplName}" via Fonada Campaign API (account: ${fonadaAccountId}) to ${fullPhone}...`)
 
           const fonadaRes = await sendFonadaCampaign({
@@ -679,7 +691,7 @@ export async function triggerWhatsAppAutomation(
               event_type: canonicalEvent,
               customer_id: customerId,
             },
-            audience_rows: [audienceRow],
+            audience_rows: [tplAudienceRow],
           })
 
           if (fonadaRes.success) {
@@ -708,9 +720,13 @@ export async function triggerWhatsAppAutomation(
             const rawList: any[] = Array.isArray(tplResp)
               ? tplResp
               : tplResp?.data?.templates || tplResp?.templates || tplResp?.success?.templates || tplResp?.data || []
-            const summary = (Array.isArray(rawList) ? rawList : []).map((t: any) => ({
+            const scopedList = (Array.isArray(rawList) ? rawList : []).filter(
+              (t: any) => !t?.account_id || String(t.account_id) === String(fonadaAccountId)
+            )
+            const summary = scopedList.map((t: any) => ({
               name: t.template_name || t.name,
               status: t.status,
+              account_id: t.account_id,
             }))
             console.log(`[WhatsApp Automations] Available templates on account ${fonadaAccountId}:`, JSON.stringify(summary))
 

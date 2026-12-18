@@ -252,6 +252,18 @@ export async function resolveFonadaAccountIdByWaba(
       if (list.length > 0) {
         fonadaAccountsCache.accounts = list
         fonadaAccountsCache.fetchedAt = now
+        console.log(
+          "[Fonada AI] Discovered accounts:",
+          JSON.stringify(
+            list.map((a: any) => ({
+              id: a?.id,
+              account_id: a?.account_id,
+              phone: a?.phone || a?.phone_number || a?.display_phone_number || a?.waba_number,
+              waba_id: a?.waba_id,
+              name: a?.name || a?.business_name,
+            }))
+          )
+        )
       }
     }
 
@@ -297,15 +309,53 @@ export async function listFonadaTemplates(
   apiToken: string = FONADA_AI_DEFAULT_TOKEN
 ) {
   try {
-    const res = await fetch(FONADA_AI_TEMPLATES_URL, {
+    const extract = (d: any): any[] =>
+      Array.isArray(d)
+        ? d
+        : d?.data?.templates || d?.success?.templates || d?.templates || (Array.isArray(d?.data) ? d.data : [])
+
+    // 1. Try GET with ?account_id=
+    const getUrl = new URL(FONADA_AI_TEMPLATES_URL)
+    getUrl.searchParams.set("account_id", accountId)
+    const getRes = await fetch(getUrl.toString(), {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+      cache: "no-store",
+    }).catch(() => null)
+    const getData = getRes ? await getRes.json().catch(() => null) : null
+    const getList = extract(getData)
+
+    // 2. Try POST whatsapp_templates
+    const postRes = await fetch(FONADA_AI_TEMPLATES_URL, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiToken}`,
-        "Content-Type": "application/json",
-      },
+      headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
       body: JSON.stringify({ account_id: accountId }),
-    })
-    return await res.json()
+      cache: "no-store",
+    }).catch(() => null)
+    const postData = postRes ? await postRes.json().catch(() => null) : null
+    const postList = extract(postData)
+
+    // 3. Try template_manager sync
+    let syncData: any = null
+    let syncList: any[] = []
+    if (getList.length === 0 && postList.length === 0) {
+      const syncRes = await fetch("https://app.fonada.ai/functions/v1/whatsapp_template_manager", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync", account_id: accountId }),
+        cache: "no-store",
+      }).catch(() => null)
+      syncData = syncRes ? await syncRes.json().catch(() => null) : null
+      syncList = extract(syncData)
+    }
+
+    const bestList = postList.length > 0 ? postList : syncList.length > 0 ? syncList : getList
+    console.log(`[Fonada AI] listFonadaTemplates(${accountId}) counts -> GET:${getList.length} POST:${postList.length} SYNC:${syncList.length}`)
+    return {
+      success: true,
+      templates: bestList,
+      raw: { getData, postData, syncData },
+    }
   } catch (err: any) {
     return { success: false, error: err.message }
   }

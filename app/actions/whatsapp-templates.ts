@@ -108,8 +108,11 @@ export async function fetchMetaTemplates(
     if (res.ok) {
       const data = await res.json().catch(() => null)
       const rawTemplates = extractTemplates(data)
-      if (rawTemplates.length > 0) {
-        fetchedTemplates = mapTemplates(rawTemplates)
+      const scoped = rawTemplates.filter((t: any) => !t.account_id || String(t.account_id) === String(accountId))
+      const accountIdsSeen = [...new Set(rawTemplates.map((t: any) => t.account_id).filter(Boolean))]
+      console.log(`[fetchMetaTemplates] accountId=${accountId}, GET raw=${rawTemplates.length}, scoped=${scoped.length}, seenAccountIds=${JSON.stringify(accountIdsSeen)}`)
+      if (scoped.length > 0) {
+        fetchedTemplates = mapTemplates(scoped)
       }
     }
 
