@@ -11,7 +11,10 @@ import { InvoiceReferralGiftCard } from "@/components/invoice-referral-gift-card
 export default async function PublicInvoicePage({ params }: { params: Promise<{ token: string }> }) {
   const resolvedParams = await params;
   const res = await getInvoiceByShareToken(resolvedParams.token)
-  if (!res.success || !res.invoice) return <PublicInvoiceLookup invalidToken={resolvedParams.token} />
+  if (!res.success || !res.invoice) {
+    console.warn("[PublicInvoicePage] Receipt not found for token:", resolvedParams.token, "reason:", res.message)
+    return <PublicInvoiceLookup invalidToken={resolvedParams.token} />
+  }
 
   const inv = res.invoice
   const bizProfile: Record<string, any> = res.businessSettings?.profile || {}

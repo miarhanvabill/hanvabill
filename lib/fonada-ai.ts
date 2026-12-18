@@ -483,7 +483,7 @@ export function buildNewSaleReceiptAudienceRow(params: {
     BODY_5: formatReceiptPaymentMethod(params.paymentMethod),
     BODY_6: formatReceiptAmount(params.totalAmount),
     BODY_7: receiptUrl,
-    ...(buttonParam ? { BUTTON_1: buttonParam } : {}),
+    ...(buttonParam ? { Button_1: buttonParam } : {}),
   }
 }
 
@@ -522,18 +522,7 @@ export async function listFonadaTemplates(
         ? d
         : d?.data?.templates || d?.success?.templates || d?.templates || (Array.isArray(d?.data) ? d.data : [])
 
-    // 1. Try GET with ?account_id=
-    const getUrl = new URL(FONADA_AI_TEMPLATES_URL)
-    getUrl.searchParams.set("account_id", accountId)
-    const getRes = await fetch(getUrl.toString(), {
-      method: "GET",
-      headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
-      cache: "no-store",
-    }).catch(() => null)
-    const getData = getRes ? await getRes.json().catch(() => null) : null
-    const getList = extract(getData)
-
-    // 2. Try POST whatsapp_templates
+    // 1. Try POST whatsapp_templates first (returns account-scoped list fastest)
     const postRes = await fetch(FONADA_AI_TEMPLATES_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
@@ -542,6 +531,21 @@ export async function listFonadaTemplates(
     }).catch(() => null)
     const postData = postRes ? await postRes.json().catch(() => null) : null
     const postList = extract(postData)
+
+    // 2. Fallback to GET with ?account_id= only if POST returned empty
+    let getData: any = null
+    let getList: any[] = []
+    if (postList.length === 0) {
+      const getUrl = new URL(FONADA_AI_TEMPLATES_URL)
+      getUrl.searchParams.set("account_id", accountId)
+      const getRes = await fetch(getUrl.toString(), {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
+        cache: "no-store",
+      }).catch(() => null)
+      getData = getRes ? await getRes.json().catch(() => null) : null
+      getList = extract(getData)
+    }
 
     // 3. Try template_manager sync
     let syncData: any = null

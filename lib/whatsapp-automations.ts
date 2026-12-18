@@ -682,7 +682,7 @@ export async function triggerWhatsAppAutomation(
         if (canonicalEvent === "invoice_receipt") {
           cachedAccountTemplates = await Promise.race([
             getCachedFonadaTemplates(fonadaAccountId).catch(() => []),
-            new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1500)),
+            new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 2500)),
           ])
         }
 
@@ -718,6 +718,9 @@ export async function triggerWhatsAppAutomation(
         let notFoundOnly = true
         for (const tplName of candidateTemplates) {
           const tplAudienceRow = buildReceiptRowForTemplate(tplName)
+          if (tplName === "new_sale_receipt") {
+            console.log(`[WhatsApp Automations] Dispatching new_sale_receipt row keys=${JSON.stringify(Object.keys(tplAudienceRow))} templateMetaFound=${cachedAccountTemplates.length}`)
+          }
 
           console.log(`[WhatsApp Automations] Dispatching Meta template "${tplName}" via Fonada Campaign API (account: ${fonadaAccountId}) to ${fullPhone}...`)
 

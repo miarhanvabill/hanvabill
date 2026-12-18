@@ -421,7 +421,7 @@ export async function deleteInvoice(id: string) {
 export async function lookupPublicInvoiceByNumberAndPhone(invoiceNumber: string, phoneNumber: string) {
   noStore();
   try {
-    const cleanInv = String(invoiceNumber || "").replace(/^#+/, "").trim();
+    const cleanInv = String(invoiceNumber || "").split(/[\s•]+/)[0].replace(/^#+/, "").trim();
     const cleanPhone = String(phoneNumber || "").replace(/\D/g, "").slice(-10);
     if (!cleanInv || cleanPhone.length < 10) {
       return { success: false, message: "Please enter your invoice number and 10-digit mobile number." };

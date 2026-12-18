@@ -69,9 +69,16 @@ export function PublicInvoiceLookup({ invalidToken }: PublicInvoiceLookupProps) 
           {invalidToken && (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                That direct receipt link could not be loaded automatically. Enter your invoice number and mobile number below to open your bill.
-              </span>
+              <div className="space-y-1">
+                <span className="block">
+                  That direct receipt link could not be loaded automatically. Enter your invoice number and mobile number below to open your bill.
+                </span>
+                {decodedToken && (
+                  <span className="inline-block font-mono text-[11px] bg-amber-100/80 px-1.5 py-0.5 rounded text-amber-800 break-all">
+                    Ref: {decodedToken.slice(0, 48)}
+                  </span>
+                )}
+              </div>
             </div>
           )}
 
