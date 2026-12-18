@@ -255,28 +255,44 @@ export async function getInventory(): Promise<InventoryItem[]> {
       const result = await sql`
         SELECT 
           id,
-          COALESCE(name, item_name, 'Unnamed Item') as name,
-          COALESCE(item_name, name, 'Unnamed Item') as item_name,
-          COALESCE(category, 'General') as category,
+          COALESCE(NULLIF(name::text, ''), NULLIF(item_name::text, ''), 'Unnamed Item') as name,
+          COALESCE(NULLIF(item_name::text, ''), NULLIF(name::text, ''), 'Unnamed Item') as item_name,
+          COALESCE(NULLIF(category::text, ''), 'General') as category,
           brand,
           sku,
           barcode,
-          COALESCE(quantity, 0) as quantity,
-          COALESCE(unit, 'pcs') as unit,
-          COALESCE(volume_per_unit, 1) as volume_per_unit,
-          COALESCE(volume_unit, 'ml') as volume_unit,
-          COALESCE(usage_type, 'both') as usage_type,
-          COALESCE(cost_price, 0) as cost_price,
-          COALESCE(selling_price, unit_price, 0) as selling_price,
-          COALESCE(unit_price, selling_price, 0) as unit_price,
+          CASE WHEN TRIM(COALESCE(quantity::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(quantity::text)::double precision ELSE 0 END as quantity,
+          COALESCE(NULLIF(unit::text, ''), 'pcs') as unit,
+          CASE WHEN TRIM(COALESCE(volume_per_unit::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(volume_per_unit::text)::double precision ELSE 1 END as volume_per_unit,
+          COALESCE(NULLIF(volume_unit::text, ''), 'ml') as volume_unit,
+          COALESCE(NULLIF(usage_type::text, ''), 'both') as usage_type,
+          CASE WHEN TRIM(COALESCE(cost_price::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(cost_price::text)::double precision ELSE 0 END as cost_price,
+          CASE
+            WHEN TRIM(COALESCE(selling_price::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(selling_price::text)::double precision
+            WHEN TRIM(COALESCE(unit_price::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(unit_price::text)::double precision
+            ELSE 0
+          END as selling_price,
+          CASE
+            WHEN TRIM(COALESCE(unit_price::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(unit_price::text)::double precision
+            WHEN TRIM(COALESCE(selling_price::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(selling_price::text)::double precision
+            ELSE 0
+          END as unit_price,
           supplier,
-          COALESCE(reorder_level, min_stock_level, 5) as reorder_level,
-          COALESCE(min_stock_level, reorder_level, 5) as min_stock_level,
+          CASE
+            WHEN TRIM(COALESCE(reorder_level::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(reorder_level::text)::double precision
+            WHEN TRIM(COALESCE(min_stock_level::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(min_stock_level::text)::double precision
+            ELSE 5
+          END as reorder_level,
+          CASE
+            WHEN TRIM(COALESCE(min_stock_level::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(min_stock_level::text)::double precision
+            WHEN TRIM(COALESCE(reorder_level::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(reorder_level::text)::double precision
+            ELSE 5
+          END as min_stock_level,
           expiry_date,
           batch_number,
           location,
           description,
-          COALESCE(status, 'active') as status,
+          COALESCE(NULLIF(status::text, ''), 'active') as status,
           image_url,
           created_at,
           updated_at,
@@ -876,22 +892,38 @@ export async function adjustInventoryStock(data: {
 export async function getInventoryStats(): Promise<InventoryStats> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const totalResult = await sql`
-        SELECT COUNT(*) as total FROM inventory WHERE tenant_id = ${tenantId}
+      await ensureInventorySchema(sql)
+
+      const statsResult = await sql`
+        SELECT
+          COUNT(*) as total,
+          COUNT(*) FILTER (
+            WHERE status::text = 'low_stock'
+               OR (qty > 0 AND qty <= reorder_lvl)
+          ) as low_stock,
+          COUNT(*) FILTER (
+            WHERE status::text = 'out_of_stock'
+               OR qty = 0
+          ) as out_of_stock,
+          COALESCE(SUM(qty * cost), 0) as total_value
+        FROM (
+          SELECT
+            status,
+            CASE WHEN TRIM(COALESCE(quantity::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(quantity::text)::double precision ELSE 0 END as qty,
+            CASE
+              WHEN TRIM(COALESCE(reorder_level::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(reorder_level::text)::double precision
+              WHEN TRIM(COALESCE(min_stock_level::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(min_stock_level::text)::double precision
+              ELSE 5
+            END as reorder_lvl,
+            CASE WHEN TRIM(COALESCE(cost_price::text, '')) ~ '^-?([0-9]+(\\.[0-9]+)?|\\.[0-9]+)$' THEN TRIM(cost_price::text)::double precision ELSE 0 END as cost
+          FROM inventory
+          WHERE tenant_id = ${tenantId}
+        ) stats
       `
-      const lowStockResult = await sql`
-        SELECT COUNT(*) as low_stock FROM inventory 
-        WHERE (status = 'low_stock' OR (quantity > 0 AND quantity <= COALESCE(reorder_level, min_stock_level, 5)))
-          AND tenant_id = ${tenantId}
-      `
-      const outOfStockResult = await sql`
-        SELECT COUNT(*) as out_of_stock FROM inventory 
-        WHERE (status = 'out_of_stock' OR quantity = 0) AND tenant_id = ${tenantId}
-      `
-      const valueResult = await sql`
-        SELECT SUM(quantity * COALESCE(cost_price, 0)) as total_value FROM inventory 
-        WHERE tenant_id = ${tenantId}
-      `
+      const totalResult = statsResult
+      const lowStockResult = statsResult
+      const outOfStockResult = statsResult
+      const valueResult = statsResult
 
       return {
         total_items: Number(totalResult[0]?.total) || 0,
