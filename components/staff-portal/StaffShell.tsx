@@ -14,6 +14,7 @@ import {
   MapPin,
   Bell,
   Clock,
+  Receipt,
 } from "lucide-react"
 
 interface StaffShellProps {
@@ -27,6 +28,7 @@ export default function StaffShell({ children }: StaffShellProps) {
   const [staffName, setStaffName] = useState("Staff Portal")
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [isCheckedIn, setIsCheckedIn] = useState(false)
+  const [canCreateBills, setCanCreateBills] = useState(false)
 
   useEffect(() => {
     setMounted(true)
@@ -40,6 +42,9 @@ export default function StaffShell({ children }: StaffShellProps) {
           if (sess.avatarUrl || sess.avatar_url) setAvatarUrl(sess.avatarUrl || sess.avatar_url)
           if (typeof sess.isCheckedIn === "boolean") {
             setIsCheckedIn(sess.isCheckedIn)
+          }
+          if (typeof sess.can_create_bills === "boolean") {
+            setCanCreateBills(sess.can_create_bills)
           }
         }
       })
@@ -149,7 +154,21 @@ export default function StaffShell({ children }: StaffShellProps) {
             </div>
           </div>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
+            {canCreateBills && (
+              <Link
+                href={`${prefix}/bill`}
+                className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full active:scale-95 transition ${
+                  pathname.includes("/bill")
+                    ? "bg-emerald-600 text-white shadow-xs"
+                    : "bg-slate-900 text-white hover:bg-slate-800"
+                }`}
+                title="Create customer bill on your device"
+              >
+                <Receipt className="w-3 h-3 text-emerald-400" />
+                <span>Bill</span>
+              </Link>
+            )}
             <Link
               href={`${prefix}/attendance`}
               className={`inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full active:scale-95 transition ${

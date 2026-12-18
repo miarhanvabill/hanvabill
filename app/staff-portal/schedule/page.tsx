@@ -1,7 +1,9 @@
 "use client"
 
 import React, { useEffect, useState } from "react"
-import { getStaffSchedule, updateAppointmentStatus } from "@/app/actions/staff-portal"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
+import { getStaffSchedule, getStaffSession, updateAppointmentStatus } from "@/app/actions/staff-portal"
 import { formatBookingTime } from "@/lib/utils"
 import {
   Calendar as CalendarIcon,
@@ -19,11 +21,15 @@ import {
   MessageCircle,
   Timer,
   Sparkles,
+  Receipt,
 } from "lucide-react"
 import TreatmentTimerModal from "@/components/staff-portal/TreatmentTimerModal"
 import StylingNotesModal from "@/components/staff-portal/StylingNotesModal"
 
 export default function StaffSchedulePage() {
+  const pathname = usePathname() || ""
+  const prefix = pathname.startsWith("/staff-portal") ? "/staff-portal" : ""
+  const [canCreateBills, setCanCreateBills] = useState(false)
   const [selectedDay, setSelectedDay] = useState<"today" | "tomorrow">("today")
   const [filterStatus, setFilterStatus] = useState<"all" | "in_service" | "confirmed" | "completed">("all")
   const [loading, setLoading] = useState(true)
@@ -79,6 +85,14 @@ export default function StaffSchedulePage() {
       setLoading(false)
     }
   }
+
+  useEffect(() => {
+    getStaffSession()
+      .then((s: any) => {
+        if (s && typeof s.can_create_bills === "boolean") setCanCreateBills(s.can_create_bills)
+      })
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     loadSchedule(selectedDay)
@@ -327,6 +341,30 @@ export default function StaffSchedulePage() {
                       <Timer className="w-3.5 h-3.5 text-emerald-400" />
                       <span className="hidden xs:inline">Timer</span>
                     </button>
+                  )}
+
+                  {/* Bill Client Button (if staff opted-in) */}
+                  {canCreateBills && app.status !== "cancelled" && (
+                    app.paid_invoice_id && app.invoice_share_token ? (
+                      <Link
+                        href={`/inv/${app.invoice_share_token}`}
+                        target="_blank"
+                        className="h-9 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition flex items-center gap-1 shrink-0 shadow-sm"
+                        title="View Paid Receipt"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>Paid</span>
+                      </Link>
+                    ) : (
+                      <Link
+                        href={`${prefix}/bill?booking_id=${app.id}`}
+                        className="h-9 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs font-bold transition flex items-center gap-1 shrink-0 shadow-sm"
+                        title="Create bill for this appointment"
+                      >
+                        <Receipt className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Bill</span>
+                      </Link>
+                    )
                   )}
 
                   {/* Formula / Notes Button */}

@@ -22,7 +22,12 @@ export async function ensureStaffPortalSchema(sql: any): Promise<void> {
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS pin_hash VARCHAR(255);`.catch(() => {})
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS portal_pin VARCHAR(20);`.catch(() => {})
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS portal_enabled BOOLEAN DEFAULT true;`.catch(() => {})
+    await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS can_create_bills BOOLEAN DEFAULT false;`.catch(() => {})
+    await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS can_apply_discounts BOOLEAN DEFAULT false;`.catch(() => {})
+    await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS max_billing_discount_percent NUMERIC(5,2) DEFAULT 0;`.catch(() => {})
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS upi_id VARCHAR(100);`.catch(() => {})
+    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS billed_by_staff_id INTEGER;`.catch(() => {})
+    await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS billing_source VARCHAR(30) DEFAULT 'admin_pos';`.catch(() => {})
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS emergency_contact VARCHAR(100);`.catch(() => {})
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS address TEXT;`.catch(() => {})
     await sql`ALTER TABLE staff ADD COLUMN IF NOT EXISTS skills TEXT;`.catch(() => {})
@@ -332,7 +337,7 @@ export async function getStaffSession() {
   try {
     const { sql, tenantId } = await getAuthenticatedSql(session.tenantId)
     const [staffRow, tenantRow, attendanceRow] = await Promise.all([
-      sql`SELECT name, avatar_url, role FROM staff WHERE id = ${session.staffId} LIMIT 1`.catch(() => []),
+      sql`SELECT name, avatar_url, role, COALESCE(can_create_bills, false) as can_create_bills, COALESCE(can_apply_discounts, false) as can_apply_discounts, COALESCE(max_billing_discount_percent, 0) as max_billing_discount_percent FROM staff WHERE id = ${session.staffId} LIMIT 1`.catch(() => []),
       sql`SELECT name FROM tenants WHERE id = ${Number(tenantId)} OR tenant_key = ${session.tenantId} LIMIT 1`.catch(() => []),
       sql`
         SELECT check_in_time, check_out_time, status 
@@ -358,6 +363,9 @@ export async function getStaffSession() {
       avatarUrl: staffRow[0]?.avatar_url || null,
       tenantName: tenantRow[0]?.name || "Hanva Salon",
       isCheckedIn,
+      can_create_bills: Boolean(staffRow[0]?.can_create_bills),
+      can_apply_discounts: Boolean(staffRow[0]?.can_apply_discounts),
+      max_billing_discount_percent: Number(staffRow[0]?.max_billing_discount_percent || 0),
     }
   } catch {
     return {
@@ -366,6 +374,9 @@ export async function getStaffSession() {
       avatarUrl: null,
       tenantName: "Hanva Salon",
       isCheckedIn: false,
+      can_create_bills: false,
+      can_apply_discounts: false,
+      max_billing_discount_percent: 0,
     }
   }
 }
@@ -663,6 +674,20 @@ export async function getStaffDashboardData() {
         b.status,
         b.total_amount,
         b.notes,
+        (
+          SELECT i.id FROM invoices i
+          WHERE i.booking_id = b.id
+            AND (i.tenant_id = ${tenantId} OR i.tenant_id::text = ${tenantId}::text)
+            AND i.status = 'paid'
+          ORDER BY i.id DESC LIMIT 1
+        ) as paid_invoice_id,
+        (
+          SELECT i.share_token FROM invoices i
+          WHERE i.booking_id = b.id
+            AND (i.tenant_id = ${tenantId} OR i.tenant_id::text = ${tenantId}::text)
+            AND i.status = 'paid'
+          ORDER BY i.id DESC LIMIT 1
+        ) as invoice_share_token,
         c.id as customer_id,
         COALESCE(c.full_name, 'Walk-in Client') as customer_name,
         COALESCE(c.phone_number, '') as customer_phone,
@@ -717,6 +742,8 @@ export async function getStaffDashboardData() {
           service_name: rawNext.service_name || "Salon Service",
           notes: rawNext.notes || null,
           past_formula: rawNext.past_formula || null,
+          paid_invoice_id: rawNext.paid_invoice_id ? Number(rawNext.paid_invoice_id) : null,
+          invoice_share_token: rawNext.invoice_share_token || null,
         }
       : null
 
@@ -742,6 +769,9 @@ export async function getStaffDashboardData() {
         avatar_url: staff.avatar_url || null,
         commission_rate: staff.commission_rate || null,
         upi_id: staff.upi_id || null,
+        can_create_bills: Boolean(staff.can_create_bills),
+        can_apply_discounts: Boolean(staff.can_apply_discounts),
+        max_billing_discount_percent: Number(staff.max_billing_discount_percent || 0),
         face_enrolled: Boolean(staff.face_enrolled),
         face_descriptor: staff.face_descriptor || null,
         face_enrolled_at: staff.face_enrolled_at || null,
@@ -803,6 +833,8 @@ export async function getStaffDashboardData() {
             customer_phone: nextAppointment.customer_phone,
             service_name: nextAppointment.service_name,
             notes: nextAppointment.notes,
+            paid_invoice_id: nextAppointment.paid_invoice_id,
+            invoice_share_token: nextAppointment.invoice_share_token,
           }
         : null,
     }
@@ -2067,6 +2099,20 @@ export async function getStaffAppointments(date?: string) {
         b.status,
         b.total_amount,
         b.notes,
+        (
+          SELECT i.id FROM invoices i
+          WHERE i.booking_id = b.id
+            AND (i.tenant_id = ${tenantId} OR i.tenant_id::text = ${tenantId}::text)
+            AND i.status = 'paid'
+          ORDER BY i.id DESC LIMIT 1
+        ) as paid_invoice_id,
+        (
+          SELECT i.share_token FROM invoices i
+          WHERE i.booking_id = b.id
+            AND (i.tenant_id = ${tenantId} OR i.tenant_id::text = ${tenantId}::text)
+            AND i.status = 'paid'
+          ORDER BY i.id DESC LIMIT 1
+        ) as invoice_share_token,
         c.id as customer_id,
         COALESCE(c.full_name, 'Guest Client') as customer_name,
         COALESCE(c.phone_number, '') as customer_phone,
@@ -2130,6 +2176,8 @@ export async function getStaffAppointments(date?: string) {
         serviceName: a.service_name,
         past_formula: a.past_formula || null,
         pastFormula: a.past_formula || null,
+        paid_invoice_id: a.paid_invoice_id ? Number(a.paid_invoice_id) : null,
+        invoice_share_token: a.invoice_share_token || null,
       })),
     }
   })

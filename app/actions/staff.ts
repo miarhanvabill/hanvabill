@@ -24,6 +24,9 @@ export interface Staff {
   shift_end?: string | null
   avatar_url?: string | null
   portal_enabled?: boolean | null // Staff portal access toggle
+  can_create_bills?: boolean | null // Staff self-billing permission
+  can_apply_discounts?: boolean | null // Staff manual discount opt-in permission
+  max_billing_discount_percent?: number | null // Max allowed manual discount percentage
   has_pin?: boolean | null // Indicator if PIN is already set
   created_at?: string | null // TIMESTAMP in DB, fetched as string
   updated_at?: string | null // VARCHAR in DB, fetched as string
@@ -67,6 +70,9 @@ export async function getStaff(): Promise<Staff[]> {
               s.commission_profile_id,
               s.avatar_url,
               s.portal_enabled,
+              COALESCE(s.can_create_bills, false) as can_create_bills,
+              COALESCE(s.can_apply_discounts, false) as can_apply_discounts,
+              COALESCE(s.max_billing_discount_percent, 0) as max_billing_discount_percent,
               CASE WHEN (s.portal_pin IS NOT NULL OR s.pin_hash IS NOT NULL) THEN true ELSE false END as has_pin,
               s.created_at::text,
               s.updated_at::text,
@@ -109,6 +115,9 @@ export async function getStaff(): Promise<Staff[]> {
           commission_profile_id: staff.commission_profile_id ? Number(staff.commission_profile_id) : null,
           is_active: Boolean(staff.is_active),
           portal_enabled: Boolean(staff.portal_enabled),
+          can_create_bills: Boolean(staff.can_create_bills),
+          can_apply_discounts: Boolean(staff.can_apply_discounts),
+          max_billing_discount_percent: Number(staff.max_billing_discount_percent || 0),
           has_pin: Boolean(staff.has_pin),
           department: null,
           shift_start: null,
@@ -176,6 +185,9 @@ export async function getStaffMember(id: number) {
             commission_profile_id,
             avatar_url,
             portal_enabled,
+            COALESCE(can_create_bills, false) as can_create_bills,
+            COALESCE(can_apply_discounts, false) as can_apply_discounts,
+            COALESCE(max_billing_discount_percent, 0) as max_billing_discount_percent,
             CASE WHEN (portal_pin IS NOT NULL OR pin_hash IS NOT NULL) THEN true ELSE false END as has_pin,
             created_at,
             updated_at
@@ -209,6 +221,9 @@ export async function getStaffMember(id: number) {
         commission_profile_id: staff.commission_profile_id ? Number(staff.commission_profile_id) : null,
         is_active: Boolean(staff.is_active),
         portal_enabled: Boolean(staff.portal_enabled),
+        can_create_bills: Boolean(staff.can_create_bills),
+        can_apply_discounts: Boolean(staff.can_apply_discounts),
+        max_billing_discount_percent: Number(staff.max_billing_discount_percent || 0),
         has_pin: Boolean(staff.has_pin),
         department: null,
         shift_start: null,
@@ -240,7 +255,8 @@ export async function createStaff(data: Omit<Staff, "id" | "created_at" | "updat
           INSERT INTO staff (
             tenant_id, name, phone, email, role, salary, hire_date, 
             is_active, address, emergency_contact, skills, commission_rate, 
-            commission_profile_id, avatar_url, portal_enabled
+            commission_profile_id, avatar_url, portal_enabled,
+            can_create_bills, can_apply_discounts, max_billing_discount_percent
           )
           VALUES (
             ${tenantId}, ${data.name}, ${data.phone}, ${data.email || null}, ${data.role || null}, 
@@ -250,13 +266,17 @@ export async function createStaff(data: Omit<Staff, "id" | "created_at" | "updat
             ${data.commission_rate || null},
             ${data.commission_profile_id || null},
             ${data.avatar_url || null},
-            ${data.portal_enabled ?? false}
+            ${data.portal_enabled ?? false},
+            ${Boolean(data.can_create_bills)},
+            ${Boolean(data.can_apply_discounts)},
+            ${Math.max(0, Math.min(100, Number(data.max_billing_discount_percent) || 0))}
           )
           RETURNING 
             id, name, phone, email, role, salary, 
             TO_CHAR(hire_date, 'YYYY-MM-DD') as hire_date, 
             is_active, address, emergency_contact, skills, commission_rate, 
             commission_profile_id, avatar_url, portal_enabled,
+            can_create_bills, can_apply_discounts, max_billing_discount_percent,
             created_at, 
             updated_at 
         `
@@ -333,6 +353,12 @@ export async function updateStaff(id: number, data: Partial<Staff>) {
       const profileId = data.commission_profile_id ?? null
       const hasPortalEnabled = data.portal_enabled !== undefined
       const portalEnabledVal = Boolean(data.portal_enabled)
+      const hasBillingPerm = data.can_create_bills !== undefined
+      const billingPermVal = Boolean(data.can_create_bills)
+      const hasDiscountPerm = data.can_apply_discounts !== undefined
+      const discountPermVal = Boolean(data.can_apply_discounts)
+      const hasDiscountMax = data.max_billing_discount_percent !== undefined
+      const discountMaxVal = Math.max(0, Math.min(100, Number(data.max_billing_discount_percent) || 0))
 
       let result: any[] = []
       try {
@@ -353,6 +379,9 @@ export async function updateStaff(id: number, data: Partial<Staff>) {
             commission_profile_id = CASE WHEN ${hasProfileId} THEN ${profileId} ELSE commission_profile_id END,
             avatar_url = COALESCE(${data.avatar_url}, avatar_url),
             portal_enabled = CASE WHEN ${hasPortalEnabled} THEN ${portalEnabledVal} ELSE portal_enabled END,
+            can_create_bills = CASE WHEN ${hasBillingPerm} THEN ${billingPermVal} ELSE can_create_bills END,
+            can_apply_discounts = CASE WHEN ${hasDiscountPerm} THEN ${discountPermVal} ELSE can_apply_discounts END,
+            max_billing_discount_percent = CASE WHEN ${hasDiscountMax} THEN ${discountMaxVal} ELSE max_billing_discount_percent END,
             updated_at = CURRENT_TIMESTAMP
           WHERE id = ${id} AND tenant_id = ${tenantId}
           RETURNING 
@@ -360,6 +389,7 @@ export async function updateStaff(id: number, data: Partial<Staff>) {
             TO_CHAR(hire_date, 'YYYY-MM-DD') as hire_date, 
             is_active, address, emergency_contact, skills, commission_rate, 
             commission_profile_id, avatar_url, portal_enabled,
+            can_create_bills, can_apply_discounts, max_billing_discount_percent,
             CASE WHEN (portal_pin IS NOT NULL OR pin_hash IS NOT NULL) THEN true ELSE false END as has_pin,
             created_at, 
             updated_at 
@@ -407,6 +437,9 @@ export async function updateStaff(id: number, data: Partial<Staff>) {
         commission_profile_id: staff.commission_profile_id ? Number(staff.commission_profile_id) : null,
         is_active: Boolean(staff.is_active),
         portal_enabled: Boolean(staff.portal_enabled),
+        can_create_bills: Boolean(staff.can_create_bills),
+        can_apply_discounts: Boolean(staff.can_apply_discounts),
+        max_billing_discount_percent: Number(staff.max_billing_discount_percent || 0),
         has_pin: Boolean(staff.has_pin),
       } as Staff
 
@@ -777,3 +810,56 @@ export async function toggleStaffPortal(staffId: number, enabled: boolean) {
   })
 }
 
+
+export async function updateStaffBillingPermissions(
+  staffId: number,
+  perms: {
+    can_create_bills: boolean
+    can_apply_discounts: boolean
+    max_billing_discount_percent: number
+  }
+) {
+  return await withTenantAuth(async ({ sql, tenantId }) => {
+    try {
+      if (!staffId || isNaN(staffId) || staffId <= 0) {
+        return { success: false, message: "Invalid staff ID" }
+      }
+
+      await ensureStaffPortalSchema(sql)
+
+      const maxPct = Math.max(0, Math.min(100, Number(perms.max_billing_discount_percent) || 0))
+      const enabled = Boolean(perms.can_create_bills)
+      const allowDisc = Boolean(enabled && perms.can_apply_discounts)
+      const result = await sql`
+        UPDATE staff
+        SET
+          can_create_bills = ${enabled},
+          can_apply_discounts = ${allowDisc},
+          max_billing_discount_percent = ${allowDisc ? maxPct : 0},
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = ${staffId} AND (tenant_id = ${tenantId} OR tenant_id::text = ${tenantId}::text OR tenant_id = ${Number(tenantId)})
+        RETURNING id, name, can_create_bills, can_apply_discounts, max_billing_discount_percent
+      `
+
+      if (!result || result.length === 0) {
+        return { success: false, message: "Staff member not found" }
+      }
+
+      revalidatePath("/staff")
+      revalidatePath("/manage/staff")
+      revalidatePath(`/staff/${staffId}`)
+      await cacheDel(`staff:${tenantId}`)
+
+      return {
+        success: true,
+        message: "Staff billing permissions updated successfully!",
+      }
+    } catch (error) {
+      console.error("[staff] Error updating billing permissions:", error)
+      return {
+        success: false,
+        message: `Failed to update billing permissions: ${error instanceof Error ? error.message : "Unknown error"}`,
+      }
+    }
+  })
+}

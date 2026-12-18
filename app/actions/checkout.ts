@@ -54,6 +54,8 @@ export interface FinalizeCheckoutInput {
   }>
   idempotency_key?: string | null
   booking_id?: number
+  billed_by_staff_id?: number | null
+  billing_source?: "admin_pos" | "staff_portal"
 }
 
 export interface FinalizeCheckoutResult {
@@ -261,6 +263,23 @@ export async function finalizeCheckout(
 
       if (!customer) {
         return { success: false, message: CUSTOMER_REQUIRED_MESSAGE }
+      }
+
+      // Guard against duplicate billing of an already-paid booking
+      if (input.booking_id) {
+        const paidBookingRows = await sql`
+          SELECT id, invoice_number FROM invoices
+          WHERE booking_id = ${input.booking_id}
+            AND tenant_id = ${tenantId}
+            AND status = 'paid'
+          LIMIT 1
+        `.catch(() => [])
+        if (paidBookingRows && paidBookingRows.length > 0) {
+          return {
+            success: false,
+            message: `This appointment has already been billed (Invoice #${paidBookingRows[0].invoice_number}).`,
+          }
+        }
       }
 
       // Validate catalog services early
@@ -478,12 +497,14 @@ export async function finalizeCheckout(
 
       // 3. Create invoice + parallel independent booking/membership/package/coupon writes
       const insertInvoice = async () => {
+        const billedStaffId = input.billed_by_staff_id ? Number(input.billed_by_staff_id) : null
+        const billingSrc = input.billing_source || "admin_pos"
         try {
           const rows = await sql`
             INSERT INTO invoices (
               invoice_number, customer_id, booking_id, amount, subtotal, discount_amount, gst_amount,
               payment_method, status, service_details, product_details, invoice_date, due_date,
-              notes, tenant_id, share_token, idempotency_key, created_at, updated_at
+              notes, tenant_id, share_token, idempotency_key, billed_by_staff_id, billing_source, created_at, updated_at
             ) VALUES (
               ${invoiceNumber},
               ${customerId},
@@ -502,12 +523,16 @@ export async function finalizeCheckout(
               ${tenantId},
               ${shareToken},
               ${input.idempotency_key || null},
+              ${billedStaffId},
+              ${billingSrc},
               NOW(),
               NOW()
             ) RETURNING *
           `
           return rows[0]
         } catch {
+          await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS billed_by_staff_id INTEGER;`.catch(() => {})
+          await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS billing_source VARCHAR(30) DEFAULT 'admin_pos';`.catch(() => {})
           const rows = await sql`
             INSERT INTO invoices (
               invoice_number, customer_id, booking_id, amount, subtotal, discount_amount, gst_amount,

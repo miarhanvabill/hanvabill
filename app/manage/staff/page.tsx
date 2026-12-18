@@ -33,6 +33,7 @@ import {
   EyeOff,
   Lock,
   Download,
+  Receipt,
 } from "lucide-react"
 import { formatCurrency } from "@/lib/currency"
 import {
@@ -43,6 +44,7 @@ import {
   deleteStaff,
   setStaffPin,
   toggleStaffPortal,
+  updateStaffBillingPermissions,
   Staff,
   StaffStats,
 } from "@/app/actions/staff"
@@ -83,6 +85,9 @@ export default function StaffManagePage() {
   const [portalStaff, setPortalStaff] = useState<StaffDisplayMember | null>(null)
   const [quickPin, setQuickPin] = useState("")
   const [quickPortalEnabled, setQuickPortalEnabled] = useState(false)
+  const [quickCanBill, setQuickCanBill] = useState(false)
+  const [quickCanDiscount, setQuickCanDiscount] = useState(false)
+  const [quickMaxDiscount, setQuickMaxDiscount] = useState("0")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [showPin, setShowPin] = useState(false)
   const [showQuickPin, setShowQuickPin] = useState(false)
@@ -101,6 +106,9 @@ export default function StaffManagePage() {
     commission_rate: string
     skills: string
     portal_enabled: boolean
+    can_create_bills: boolean
+    can_apply_discounts: boolean
+    max_billing_discount_percent: string
     pin: string
     has_pin: boolean
   }>({
@@ -117,6 +125,9 @@ export default function StaffManagePage() {
     commission_rate: "",
     skills: "",
     portal_enabled: true,
+    can_create_bills: false,
+    can_apply_discounts: false,
+    max_billing_discount_percent: "0",
     pin: "",
     has_pin: false,
   })
@@ -134,6 +145,9 @@ export default function StaffManagePage() {
         workingHours: "9:00 AM - 6:00 PM",
         displayStatus: s.is_active === true ? "active" : s.is_active === false ? "inactive" : "on-leave",
         portal_enabled: s.portal_enabled ?? true,
+        can_create_bills: Boolean(s.can_create_bills),
+        can_apply_discounts: Boolean(s.can_apply_discounts),
+        max_billing_discount_percent: String(s.max_billing_discount_percent ?? 0),
         has_pin: Boolean(s.has_pin),
       }))
 
@@ -180,6 +194,9 @@ export default function StaffManagePage() {
       commission_rate: "",
       skills: "",
       portal_enabled: true,
+      can_create_bills: false,
+      can_apply_discounts: false,
+      max_billing_discount_percent: "0",
       pin: "",
       has_pin: false,
     })
@@ -212,6 +229,9 @@ export default function StaffManagePage() {
   const openQuickPortalModal = (member: StaffDisplayMember) => {
     setPortalStaff(member)
     setQuickPortalEnabled(member.portal_enabled ?? true)
+    setQuickCanBill(Boolean(member.can_create_bills))
+    setQuickCanDiscount(Boolean(member.can_apply_discounts))
+    setQuickMaxDiscount(String(member.max_billing_discount_percent ?? 0))
     setQuickPin("")
     setShowQuickPin(false)
     setIsQuickPortalOpen(true)
@@ -225,6 +245,19 @@ export default function StaffManagePage() {
 
       if (quickPortalEnabled !== (portalStaff.portal_enabled ?? false)) {
         await toggleStaffPortal(staffId, quickPortalEnabled)
+      }
+
+      const permRes = await updateStaffBillingPermissions(staffId, {
+        can_create_bills: quickPortalEnabled && quickCanBill,
+        can_apply_discounts: quickPortalEnabled && quickCanBill && quickCanDiscount,
+        max_billing_discount_percent: Number(quickMaxDiscount) || 0,
+      })
+      if (!permRes.success) {
+        toast({
+          title: "Warning",
+          description: permRes.message,
+          variant: "destructive",
+        })
       }
 
       if (quickPin.trim()) {
@@ -300,6 +333,9 @@ export default function StaffManagePage() {
         commission_rate: formData.commission_rate || null,
         skills: formData.skills || null,
         portal_enabled: formData.portal_enabled,
+        can_create_bills: formData.portal_enabled && formData.can_create_bills,
+        can_apply_discounts: formData.portal_enabled && formData.can_create_bills && formData.can_apply_discounts,
+        max_billing_discount_percent: Number(formData.max_billing_discount_percent) || 0,
       }
 
       let result
@@ -368,6 +404,9 @@ export default function StaffManagePage() {
       commission_rate: member.commission_rate || "",
       skills: member.skills || "",
       portal_enabled: member.portal_enabled ?? true,
+      can_create_bills: Boolean(member.can_create_bills),
+      can_apply_discounts: Boolean(member.can_apply_discounts),
+      max_billing_discount_percent: String(member.max_billing_discount_percent ?? 0),
       pin: "",
       has_pin: Boolean(member.has_pin),
     })
@@ -675,6 +714,17 @@ export default function StaffManagePage() {
                                   >
                                     <Smartphone className="w-3 h-3 text-slate-400" />
                                     Portal Off
+                                  </Badge>
+                                )}
+                                {isPortalEnabled && member.can_create_bills && (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-indigo-50 text-indigo-700 border-indigo-200 text-[11px] font-normal flex items-center gap-1 cursor-pointer hover:bg-indigo-100"
+                                    onClick={() => openQuickPortalModal(member)}
+                                    title="Allowed to create sales in Staff Portal"
+                                  >
+                                    <Receipt className="w-3 h-3 text-indigo-600" />
+                                    Self-Bill
                                   </Badge>
                                 )}
                               </div>
@@ -1052,6 +1102,58 @@ export default function StaffManagePage() {
                     </p>
                   </div>
 
+                  {/* Self-Billing Permissions inside Edit Staff */}
+                  <div className="pt-2 border-t border-indigo-200/60 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <Label htmlFor="can_create_bills_toggle" className="text-xs font-semibold text-slate-800 cursor-pointer flex items-center gap-1.5">
+                          <Receipt className="w-3.5 h-3.5 text-emerald-600" />
+                          Allow Self-Billing in Staff Portal
+                        </Label>
+                        <p className="text-[11px] text-slate-500">Lets this staff create customer bills from their device.</p>
+                      </div>
+                      <Switch
+                        id="can_create_bills_toggle"
+                        checked={formData.can_create_bills}
+                        onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, can_create_bills: checked }))}
+                      />
+                    </div>
+
+                    {formData.can_create_bills && (
+                      <div className="p-2.5 rounded-lg bg-white border border-indigo-100 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <Label htmlFor="can_apply_discounts_toggle" className="text-xs font-medium text-slate-800 cursor-pointer">
+                              Allow Manual Discounts
+                            </Label>
+                            <p className="text-[10px] text-slate-500">Opt-in manual discount limit on staff bills</p>
+                          </div>
+                          <Switch
+                            id="can_apply_discounts_toggle"
+                            checked={formData.can_apply_discounts}
+                            onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, can_apply_discounts: checked }))}
+                          />
+                        </div>
+                        {formData.can_apply_discounts && (
+                          <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                            <Label htmlFor="max_discount_pct" className="text-[11px] text-slate-600">
+                              Max Discount % (0 = store limit)
+                            </Label>
+                            <Input
+                              id="max_discount_pct"
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={formData.max_billing_discount_percent}
+                              onChange={(e) => setFormData((prev) => ({ ...prev, max_billing_discount_percent: e.target.value }))}
+                              className="w-20 h-7 text-xs text-right"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex items-center justify-between pt-1">
                     <span className="text-xs text-indigo-900 font-mono">staff.biz.hanva.in</span>
                     <Button
@@ -1171,6 +1273,59 @@ export default function StaffManagePage() {
                   <p className="text-[11px] text-slate-500">
                     The staff member will use their phone number ({portalStaff.phone}) and this PIN to log in.
                   </p>
+                </div>
+              )}
+
+              {quickPortalEnabled && (
+                <div className="space-y-2.5 p-3 border rounded-xl bg-white">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Label htmlFor="quick_billing_toggle" className="text-xs font-semibold text-slate-900 flex items-center gap-1.5 cursor-pointer">
+                        <Receipt className="w-3.5 h-3.5 text-emerald-600" />
+                        Allow Self-Billing in Staff Portal
+                      </Label>
+                      <p className="text-[11px] text-slate-500">Create POS sales &amp; collect all payment modes on mobile</p>
+                    </div>
+                    <Switch
+                      id="quick_billing_toggle"
+                      checked={quickCanBill}
+                      onCheckedChange={setQuickCanBill}
+                    />
+                  </div>
+
+                  {quickCanBill && (
+                    <div className="pt-2 border-t border-slate-100 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <Label htmlFor="quick_discount_toggle" className="text-xs font-medium text-slate-800 cursor-pointer">
+                            Allow Manual Discounts
+                          </Label>
+                          <p className="text-[10px] text-slate-500">Opt-in manual discount privilege</p>
+                        </div>
+                        <Switch
+                          id="quick_discount_toggle"
+                          checked={quickCanDiscount}
+                          onCheckedChange={setQuickCanDiscount}
+                        />
+                      </div>
+                      {quickCanDiscount && (
+                        <div className="flex items-center justify-between gap-2">
+                          <Label htmlFor="quick_max_discount" className="text-[11px] text-slate-600">
+                            Max Discount % (0 = store limit)
+                          </Label>
+                          <Input
+                            id="quick_max_discount"
+                            type="number"
+                            min="0"
+                            max="100"
+                            value={quickMaxDiscount}
+                            onChange={(e) => setQuickMaxDiscount(e.target.value)}
+                            className="w-20 h-7 text-xs text-right"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

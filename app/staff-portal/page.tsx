@@ -35,6 +35,7 @@ import {
   Flame,
   Edit2,
   Bell,
+  Receipt,
 } from "lucide-react"
 import TreatmentTimerModal from "@/components/staff-portal/TreatmentTimerModal"
 import StylingNotesModal from "@/components/staff-portal/StylingNotesModal"
@@ -429,6 +430,7 @@ export default function StaffTodayDashboard() {
   const metrics = d?.metrics || {}
   const geofence = d?.geofence || {}
   const nextClient = d?.next_appointment
+  const canBill = Boolean(d?.staff?.can_create_bills)
   const isCheckedIn = Boolean(
     attendance?.status === "present" &&
     attendance?.check_in_time &&
@@ -928,6 +930,30 @@ export default function StaffTodayDashboard() {
                 </button>
               )}
 
+              {/* Self-Billing Button (when opted in by admin) */}
+              {canBill && (
+                nextClient.paid_invoice_id && nextClient.invoice_share_token ? (
+                  <Link
+                    href={`/inv/${nextClient.invoice_share_token}`}
+                    target="_blank"
+                    className="h-9 px-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition flex items-center gap-1 shrink-0 shadow-sm"
+                    title="View Paid Receipt"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Paid</span>
+                  </Link>
+                ) : (
+                  <Link
+                    href={`${prefix}/bill?booking_id=${nextClient.id}`}
+                    className="h-9 px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 active:scale-95 text-white text-xs font-bold transition flex items-center gap-1 shrink-0 shadow-sm"
+                    title="Create bill for this client"
+                  >
+                    <Receipt className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>Bill</span>
+                  </Link>
+                )
+              )}
+
               {/* Formula & Styling Notes Button */}
               <button
                 type="button"
@@ -981,6 +1007,23 @@ export default function StaffTodayDashboard() {
       </section>
 
       {/* 4. Quick Shortcuts */}
+      {canBill && (
+        <Link
+          href={`${prefix}/bill`}
+          className="bg-gradient-to-r from-emerald-600 to-teal-700 p-3.5 rounded-2xl shadow-md text-white flex items-center justify-between active:scale-[0.99] transition"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-white/15 backdrop-blur-xs flex items-center justify-center shrink-0">
+              <Receipt className="w-5 h-5 text-white" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold leading-tight">Create Sale / Quick Bill</h4>
+              <p className="text-[11px] text-emerald-100">UPI, Cash, Card, Wallet &amp; instant WhatsApp bill</p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-emerald-100 shrink-0" />
+        </Link>
+      )}
       <div className="grid grid-cols-2 gap-2.5">
         <Link
           href={`${prefix}/attendance`}
