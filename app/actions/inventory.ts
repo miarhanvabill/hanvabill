@@ -195,32 +195,33 @@ const FALLBACK_STATS: InventoryStats = {
 async function ensureInventorySchema(sql: any) {
   try {
     await sql`
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS item_name VARCHAR(255);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS name VARCHAR(255);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS brand VARCHAR(100);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS sku VARCHAR(100);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS barcode VARCHAR(100);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS category VARCHAR(100);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS quantity NUMERIC DEFAULT 0;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS unit VARCHAR(50) DEFAULT 'pcs';
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS volume_per_unit NUMERIC DEFAULT 1;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS volume_unit VARCHAR(50) DEFAULT 'ml';
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS usage_type VARCHAR(50) DEFAULT 'both';
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10,2) DEFAULT 0;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS selling_price NUMERIC(10,2) DEFAULT 0;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS unit_price NUMERIC(10,2) DEFAULT 0;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS supplier VARCHAR(255);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS min_stock_level NUMERIC DEFAULT 5;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS reorder_level NUMERIC DEFAULT 5;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS location VARCHAR(255);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS expiry_date DATE;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS batch_number VARCHAR(100);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS description TEXT;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'active';
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS image_url TEXT;
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(100);
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW();
-      ALTER TABLE inventory ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();
+      ALTER TABLE inventory
+        ADD COLUMN IF NOT EXISTS item_name VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS name VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS brand VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS sku VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS barcode VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS category VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS quantity NUMERIC DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS unit VARCHAR(50) DEFAULT 'pcs',
+        ADD COLUMN IF NOT EXISTS volume_per_unit NUMERIC DEFAULT 1,
+        ADD COLUMN IF NOT EXISTS volume_unit VARCHAR(50) DEFAULT 'ml',
+        ADD COLUMN IF NOT EXISTS usage_type VARCHAR(50) DEFAULT 'both',
+        ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS selling_price NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS unit_price NUMERIC(10,2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS supplier VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS min_stock_level NUMERIC DEFAULT 5,
+        ADD COLUMN IF NOT EXISTS reorder_level NUMERIC DEFAULT 5,
+        ADD COLUMN IF NOT EXISTS location VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS expiry_date DATE,
+        ADD COLUMN IF NOT EXISTS batch_number VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS description TEXT,
+        ADD COLUMN IF NOT EXISTS status VARCHAR(50) DEFAULT 'active',
+        ADD COLUMN IF NOT EXISTS image_url TEXT,
+        ADD COLUMN IF NOT EXISTS tenant_id VARCHAR(100),
+        ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW(),
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
     `
     // Ensure product_consumptions table exists
     await sql`
