@@ -642,6 +642,34 @@ export async function triggerWhatsAppAutomation(
       return { success: false, skipped: true, error: "Automation rule is disabled" }
     }
 
+    // Respect WhatsApp STOP opt-out for non-transactional marketing/lifecycle events
+    const promoEvents = new Set(["review_request", "birthday", "anniversary", "we_miss_you", "loyalty_update", "referral_reward_earned"])
+    if (promoEvents.has(canonicalEvent)) {
+      const optDigits = recipientPhone.replace(/[^0-9]/g, "").slice(-10)
+      if (optDigits.length >= 10) {
+        const optRows = await sqlClient`
+          SELECT whatsapp_opt_out FROM customers
+          WHERE tenant_id = ${tenantId}
+            AND (${customerId ? sqlClient`id = ${customerId}` : sqlClient`false`} OR phone_number LIKE ${'%' + optDigits})
+          LIMIT 1
+        `.catch(() => [])
+        if (optRows[0]?.whatsapp_opt_out === true) {
+          await logAutomationAttempt(sqlClient, {
+            tenantId,
+            ruleId: rule?.id || null,
+            eventType: canonicalEvent,
+            customerId,
+            recipientPhone,
+            messageContent: "",
+            referenceId,
+            status: "skipped",
+            errorMessage: "Customer opted out (STOP)",
+          })
+          return { success: false, skipped: true, error: "Customer opted out of promotional WhatsApp messages" }
+        }
+      }
+    }
+
     // Determine template text
     const templateText = rule?.template_text || DEFAULT_AUTOMATION_TEMPLATES[canonicalEvent]?.template
     if (!templateText) {

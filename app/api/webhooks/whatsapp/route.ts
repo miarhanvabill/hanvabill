@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedSql, sql as baseSql } from "@/lib/db"; 
-import { sendFonadaDirectMessage } from "@/lib/fonada-ai";
+import { sendFonadaDirectMessage, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai";
+import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations";
+import { getAfterHoursSettings } from "@/app/actions/whatsapp-templates";
 
 // Normalize msgType from provider (uppercase) to DB-valid values
 function normalizeMessageType(msgType?: string): string {
@@ -23,7 +25,19 @@ function normalizeMessageType(msgType?: string): string {
  * falls outside normal salon hours (10:00 AM - 8:30 PM).
  * After-hours: before 9:30 AM (< 570 mins) or after 8:30 PM (>= 1230 mins).
  */
-export function isAfterHoursIST(): boolean {
+function parseTimeMinutes(hhmm: string | undefined, fallbackMinutes: number): number {
+  const match = String(hhmm || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return fallbackMinutes;
+  const h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  if (h < 0 || h > 23 || m < 0 || m > 59) return fallbackMinutes;
+  return h * 60 + m;
+}
+
+function isAfterHoursIST(startTime = "20:30", endTime = "09:30", now = new Date()): boolean {
+  const startMins = parseTimeMinutes(startTime, 20 * 60 + 30);
+  const endMins = parseTimeMinutes(endTime, 9 * 60 + 30);
+  let totalMinutes = 0;
   try {
     const formatter = new Intl.DateTimeFormat("en-US", {
       timeZone: "Asia/Kolkata",
@@ -31,18 +45,21 @@ export function isAfterHoursIST(): boolean {
       minute: "numeric",
       hour12: false,
     });
-    const parts = formatter.formatToParts(new Date());
-    const hour = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10);
+    const parts = formatter.formatToParts(now);
+    const hour = parseInt(parts.find((p) => p.type === "hour")?.value || "0", 10) % 24;
     const minute = parseInt(parts.find((p) => p.type === "minute")?.value || "0", 10);
-    const totalMinutes = hour * 60 + minute;
-    // 9:30 AM = 570 mins, 8:30 PM = 20:30 = 1230 mins
-    return totalMinutes < 570 || totalMinutes >= 1230;
+    totalMinutes = hour * 60 + minute;
   } catch {
-    const istOffsetMs = 5.5 * 60 * 60 * 1000;
-    const istDate = new Date(Date.now() + istOffsetMs);
-    const totalMinutes = istDate.getUTCHours() * 60 + istDate.getUTCMinutes();
-    return totalMinutes < 570 || totalMinutes >= 1230;
+    const istDate = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+    totalMinutes = istDate.getUTCHours() * 60 + istDate.getUTCMinutes();
   }
+  if (startMins === endMins) return false;
+  // Overnight quiet window (e.g., 20:30 to 09:30)
+  if (startMins > endMins) {
+    return totalMinutes >= startMins || totalMinutes < endMins;
+  }
+  // Same-day window (e.g., 13:00 to 14:00)
+  return totalMinutes >= startMins && totalMinutes < endMins;
 }
 
 interface ButtonDetails {
@@ -54,7 +71,7 @@ interface ButtonDetails {
 /**
  * Extracts button identifier and title from Meta or Fonada interactive payloads
  */
-export function extractButtonDetails(data: any): ButtonDetails {
+function extractButtonDetails(data: any): ButtonDetails {
   if (!data || typeof data !== "object") return { isButton: false };
 
   // 1. Meta interactive reply: data.interactive.button_reply
@@ -194,6 +211,42 @@ export async function POST(req: Request) {
       payload.phone
     )?.toString() || "";
     const earlyTenDigit = earlyRawPhone.replace(/[^0-9]/g, "").slice(-10);
+
+    // 0. Match receiving WABA ID, Fonada account ID, or business display phone directly in store_settings
+    if (!tenantId) {
+      try {
+        const incomingWabaId = String(payload.entry?.[0]?.id || payload.waba_id || earlyDataObj.waba_id || "").replace(/[^0-9]/g, "");
+        const incomingAcctId = String(payload.account_id || earlyDataObj.account_id || payload.metadata?.account_id || "").trim();
+        const incomingBizPhone = String(payload.entry?.[0]?.changes?.[0]?.value?.metadata?.display_phone_number || payload.to || earlyDataObj.to || "").replace(/[^0-9]/g, "").slice(-10);
+
+        if (incomingAcctId) {
+          const acctMatch = await baseSql`
+            SELECT tenant_id FROM store_settings
+            WHERE setting_key = 'whatsapp.fonadaAccountId' AND TRIM(REPLACE(setting_value, '"', '')) = ${incomingAcctId}
+            LIMIT 1
+          `.catch(() => []);
+          if (acctMatch[0]?.tenant_id) tenantId = String(acctMatch[0].tenant_id);
+        }
+        if (!tenantId && incomingWabaId) {
+          const wabaMatch = await baseSql`
+            SELECT tenant_id FROM store_settings
+            WHERE setting_key = 'whatsapp.wabaId' AND REGEXP_REPLACE(setting_value, '[^0-9]', '', 'g') = ${incomingWabaId}
+            LIMIT 1
+          `.catch(() => []);
+          if (wabaMatch[0]?.tenant_id) tenantId = String(wabaMatch[0].tenant_id);
+        }
+        if (!tenantId && incomingBizPhone.length >= 10) {
+          const bizPhoneMatch = await baseSql`
+            SELECT tenant_id FROM store_settings
+            WHERE setting_key = 'whatsapp.wabaNumber' AND RIGHT(REGEXP_REPLACE(setting_value, '[^0-9]', '', 'g'), 10) = ${incomingBizPhone}
+            LIMIT 1
+          `.catch(() => []);
+          if (bizPhoneMatch[0]?.tenant_id) tenantId = String(bizPhoneMatch[0].tenant_id);
+        }
+      } catch (wabaErr) {
+        console.warn("[WhatsApp Webhook] WABA tenant lookup warning:", wabaErr);
+      }
+    }
 
     // Intelligent tenant resolution if not passed in query parameter
     if (!tenantId && earlyTenDigit) {
@@ -347,9 +400,12 @@ export async function POST(req: Request) {
 
               const rescheduleText = `You can easily reschedule your appointment by picking a new slot online anytime here:\n🔗 https://biz.hanva.in/book/${slug}`;
 
+              const waCfg = await getTenantWhatsAppConfig(sql, String(internalTenantId)).catch(() => null);
+              const tenantAcctId = waCfg ? await resolveFonadaAccountIdByWaba(waCfg).catch(() => null) : null;
               const sendRes = await sendFonadaDirectMessage({
                 phone,
                 text: rescheduleText,
+                accountId: tenantAcctId || undefined,
               });
 
               await sql`
@@ -373,36 +429,57 @@ export async function POST(req: Request) {
           }
         }
 
+        // Handle STOP / UNSUBSCRIBE opt-out and START opt-in keywords
+        const upperBody = String(finalContent || "").trim().toUpperCase();
+        let inboundTrigger: string | null = null;
+        if (!btn.isButton && ["STOP", "STOPALL", "UNSUBSCRIBE", "OPT OUT", "OPTOUT", "CANCEL WHATSAPP"].includes(upperBody)) {
+          inboundTrigger = "opt_out";
+          buttonActionHandled = true;
+          await sql`ALTER TABLE customers ADD COLUMN IF NOT EXISTS whatsapp_opt_out BOOLEAN DEFAULT false`.catch(() => {});
+          await sql`
+            UPDATE customers SET whatsapp_opt_out = true, updated_at = NOW()
+            WHERE (phone_number = ${phone} OR phone_number LIKE ${"%" + tenDigit}) AND tenant_id::text = ${String(internalTenantId)}
+          `.catch(() => {});
+        } else if (!btn.isButton && ["START", "SUBSCRIBE", "OPT IN", "OPTIN"].includes(upperBody)) {
+          inboundTrigger = "opt_in";
+          await sql`ALTER TABLE customers ADD COLUMN IF NOT EXISTS whatsapp_opt_out BOOLEAN DEFAULT false`.catch(() => {});
+          await sql`
+            UPDATE customers SET whatsapp_opt_out = false, updated_at = NOW()
+            WHERE (phone_number = ${phone} OR phone_number LIKE ${"%" + tenDigit}) AND tenant_id::text = ${String(internalTenantId)}
+          `.catch(() => {});
+        }
+
         // Store inbound message so salon staff clearly see what was sent / clicked
         await sql`
           INSERT INTO whatsapp_messages (
             tenant_id, tenant_key, customer_id, phone_number, message_type, 
-            message_content, direction, status, msg_id, created_at
+            message_content, direction, status, msg_id, trigger_type, created_at
           ) VALUES (
             ${internalTenantId}, ${tenantKey}, ${customerId}, ${phone}, 
             ${finalMsgType}, 
-            ${finalContent || "Message received"}, 'inbound', 'delivered', ${msgId || null}, NOW()
+            ${finalContent || "Message received"}, 'inbound', 'delivered', ${msgId || null}, ${inboundTrigger}, NOW()
           )
         `;
         console.log(`[WhatsApp Webhook] Saved inbound message from ${phone} for tenant ${internalTenantId}`);
 
-        // Re-align any orphan inbound messages that were mistakenly saved under tenant 1
+        // Only adopt unowned orphan inbound rows (never reassign another tenant's messages)
         if (internalTenantId !== "1") {
           await sql`
             UPDATE whatsapp_messages 
             SET tenant_id = ${internalTenantId} 
-            WHERE phone_number LIKE ${"%" + tenDigit} AND direction = 'inbound' AND (tenant_id = '1' OR tenant_id IS NULL)
+            WHERE phone_number LIKE ${"%" + tenDigit} AND direction = 'inbound' AND tenant_id IS NULL
           `.catch(() => {});
         }
 
-        // After-Hours Salon Auto-Responder
-        // When an inbound message is received during closed hours and not already handled by a booking action
-        if (!buttonActionHandled && isAfterHoursIST()) {
+        // After-Hours Salon Auto-Responder (reads tenant settings from /manage/whatsapp-config)
+        const afterHoursCfg = await getAfterHoursSettings(String(internalTenantId), sql).catch(() => null);
+        if (!buttonActionHandled && afterHoursCfg?.enabled && isAfterHoursIST(afterHoursCfg.startTime, afterHoursCfg.endTime)) {
           try {
             // Anti-spam loop prevention: check if auto-reply was sent to this phone in the last 6 hours
             const recentAutoReply = await sql`
               SELECT 1 FROM whatsapp_messages 
-              WHERE phone_number LIKE ${"%" + tenDigit} 
+              WHERE tenant_id::text = ${String(internalTenantId)}
+                AND phone_number LIKE ${"%" + tenDigit} 
                 AND trigger_type = 'after_hours_auto_reply' 
                 AND created_at > NOW() - INTERVAL '6 hours' 
               LIMIT 1
@@ -415,7 +492,9 @@ export async function POST(req: Request) {
                 LIMIT 1
               `.catch(() => []);
 
-              const salonName = tenantRows[0]?.name || "Hanva Salon";
+              const waCfg = await getTenantWhatsAppConfig(sql, String(internalTenantId)).catch(() => null);
+              const tenantAcctId = waCfg ? await resolveFonadaAccountIdByWaba(waCfg).catch(() => null) : null;
+              const salonName = waCfg?.salonName || tenantRows[0]?.name || "Hanva Salon";
               let slug = tenantRows[0]?.slug;
               if (!slug) {
                 const miniWeb = await sql`
@@ -426,12 +505,16 @@ export async function POST(req: Request) {
                 slug = miniWeb[0]?.custom_url_slug;
               }
               if (!slug) slug = String(internalTenantId);
+              const bookingUrl = `https://biz.hanva.in/book/${slug}`;
 
-              const autoReplyText = `Hi! Thank you for contacting ${salonName}. Our front desk is currently closed for the day (salon hours: 10:00 AM - 8:30 PM). 🌸\n\nYou can easily view our stylists and book your appointment online anytime here:\n🔗 https://biz.hanva.in/book/${slug}\n\nWe will get back to your message first thing tomorrow morning!`;
+              const autoReplyText = String(afterHoursCfg.customMessage || "")
+                .replace(/\{\s*salon_name\s*\}/gi, salonName)
+                .replace(/\{\s*booking_link\s*\}/gi, bookingUrl);
 
               const sendRes = await sendFonadaDirectMessage({
                 phone,
                 text: autoReplyText,
+                accountId: tenantAcctId || undefined,
               });
 
               await sql`
@@ -497,7 +580,8 @@ export async function POST(req: Request) {
             const res: any = await sql`
               UPDATE whatsapp_messages 
               SET status = 'read'
-              WHERE phone_number LIKE ${"%" + tenDigit} 
+              WHERE tenant_id::text = ${String(internalTenantId)}
+                AND phone_number LIKE ${"%" + tenDigit} 
                 AND direction = 'outbound'
                 AND status != 'read'
             `;
@@ -506,7 +590,8 @@ export async function POST(req: Request) {
             const res: any = await sql`
               UPDATE whatsapp_messages 
               SET status = 'delivered'
-              WHERE phone_number LIKE ${"%" + tenDigit} 
+              WHERE tenant_id::text = ${String(internalTenantId)}
+                AND phone_number LIKE ${"%" + tenDigit} 
                 AND direction = 'outbound'
                 AND status = 'sent'
             `;
@@ -517,7 +602,7 @@ export async function POST(req: Request) {
               SET status = 'failed'
               WHERE id = (
                 SELECT id FROM whatsapp_messages 
-                WHERE phone_number LIKE ${"%" + tenDigit} AND direction = 'outbound'
+                WHERE tenant_id::text = ${String(internalTenantId)} AND phone_number LIKE ${"%" + tenDigit} AND direction = 'outbound'
                 ORDER BY created_at DESC LIMIT 1
               )
             `.catch(() => {});

@@ -639,8 +639,8 @@ async function ensureStoreSettingsTable(sql: any) {
  * 6a. getAfterHoursSettings(tenantId?: string)
  * Reads After-Hours Auto-Responder configuration from store_settings.
  */
-export async function getAfterHoursSettings(tenantId?: string): Promise<AfterHoursSettings> {
-  return await withTenantAuth(async ({ sql, tenantId: authTenantId }) => {
+export async function getAfterHoursSettings(tenantId?: string, sqlClient?: any): Promise<AfterHoursSettings> {
+  const runner = async ({ sql, tenantId: authTenantId }: { sql: any; tenantId: string }) => {
     const tid = tenantId || authTenantId || "default"
     try {
       await ensureStoreSettingsTable(sql)
@@ -680,7 +680,11 @@ export async function getAfterHoursSettings(tenantId?: string): Promise<AfterHou
       console.error("[getAfterHoursSettings] Error:", err)
       return { ...DEFAULT_AFTER_HOURS_SETTINGS }
     }
-  })
+  }
+  if (sqlClient && tenantId) {
+    return await runner({ sql: sqlClient, tenantId })
+  }
+  return await withTenantAuth(runner)
 }
 
 /**

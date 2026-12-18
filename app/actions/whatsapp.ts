@@ -7,6 +7,7 @@ import {
   sendFonadaImageMessage,
   sendFonadaDocumentMessage,
   resolveFonadaAccountIdByWaba,
+  getCachedFonadaTemplates,
 } from "@/lib/fonada-ai"
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
 import type { FonadaAudienceRow } from "@/lib/fonada-ai"
@@ -52,6 +53,7 @@ export interface CustomerChatSidebarInfo {
   phone_number: string
   email?: string
   notes?: string
+  whatsapp_opt_out?: boolean
   total_spent: number
   total_bookings: number
   loyalty_points: number
@@ -105,101 +107,133 @@ async function ensureWhatsAppSchema(sql: any, tenantId: string) {
   }
 }
 
+let whatsappSchemaChecked = false
+async function ensureSchemaOnce(sql: any, tenantId: string) {
+  if (whatsappSchemaChecked) return
+  await ensureWhatsAppSchema(sql, tenantId)
+  whatsappSchemaChecked = true
+}
+
+export async function getWhatsAppTenantContext(): Promise<{ tenantId: string }> {
+  return await withTenantAuth(async ({ tenantId }) => ({ tenantId: String(tenantId) }))
+}
+
+export async function markConversationAsRead(phoneNumber: string): Promise<{ success: boolean }> {
+  return await withTenantAuth(async ({ sql, tenantId }) => {
+    try {
+      const cleanPhone = String(phoneNumber || "").replace(/\D/g, "").slice(-10)
+      if (!cleanPhone) return { success: false }
+      await sql`
+        UPDATE whatsapp_messages
+        SET status = 'read'
+        WHERE tenant_id = ${tenantId}
+          AND direction = 'inbound'
+          AND status != 'read'
+          AND phone_number LIKE ${'%' + cleanPhone}
+      `.catch(() => {})
+      return { success: true }
+    } catch {
+      return { success: false }
+    }
+  })
+}
+
 export async function getWhatsAppMessages(phoneNumber?: string): Promise<WhatsAppMessage[]> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      await ensureWhatsAppSchema(sql, tenantId)
+      await ensureSchemaOnce(sql, tenantId)
 
       let messages: any[] = []
       if (phoneNumber) {
-        const cleanPhone = phoneNumber.replace(/^\+/, "").slice(-10)
+        const cleanPhone = phoneNumber.replace(/^\+/, "").replace(/\D/g, "").slice(-10)
+        if (!cleanPhone) return []
 
-        // Automatically adopt any orphan inbound messages for this phone number that were saved under tenant 1
-        try {
-          await sql`
-            UPDATE whatsapp_messages 
-            SET tenant_id = ${tenantId} 
-            WHERE phone_number LIKE ${'%' + cleanPhone} 
-              AND direction = 'inbound' 
-              AND (tenant_id != ${tenantId} OR tenant_id IS NULL)
-          `
-        } catch {}
+        // Adopt only truly unowned orphan inbound messages (tenant_id IS NULL), never cross-tenant rows
+        await sql`
+          UPDATE whatsapp_messages
+          SET tenant_id = ${tenantId}
+          WHERE phone_number LIKE ${'%' + cleanPhone}
+            AND direction = 'inbound'
+            AND tenant_id IS NULL
+        `.catch(() => {})
 
-        // Automatically sync delivery/read ticks: if customer has replied, all earlier outbound messages were read
-        try {
-          await sql`
-            UPDATE whatsapp_messages 
+        // Mark inbound unread messages in this thread as read + sync earlier outbound read status cleanly within tenant
+        await Promise.all([
+          sql`
+            UPDATE whatsapp_messages
             SET status = 'read'
-            WHERE phone_number LIKE ${'%' + cleanPhone} 
-              AND direction = 'outbound' 
+            WHERE tenant_id = ${tenantId}
+              AND phone_number LIKE ${'%' + cleanPhone}
+              AND direction = 'inbound'
+              AND status != 'read'
+          `.catch(() => {}),
+          sql`
+            UPDATE whatsapp_messages
+            SET status = 'read'
+            WHERE tenant_id = ${tenantId}
+              AND phone_number LIKE ${'%' + cleanPhone}
+              AND direction = 'outbound'
               AND status != 'read'
               AND created_at <= (
-                SELECT COALESCE(MAX(created_at), NOW()) 
-                FROM whatsapp_messages 
-                WHERE phone_number LIKE ${'%' + cleanPhone} AND direction = 'inbound'
+                SELECT COALESCE(MAX(created_at), TO_TIMESTAMP(0))
+                FROM whatsapp_messages
+                WHERE tenant_id = ${tenantId}
+                  AND phone_number LIKE ${'%' + cleanPhone}
+                  AND direction = 'inbound'
               )
-          `
-        } catch {}
+          `.catch(() => {}),
+        ])
 
         messages = await sql`
-          SELECT DISTINCT ON (w.id)
-            w.*,
-            COALESCE(c.full_name, c.name, 'Customer') as customer_name
-          FROM whatsapp_messages w
-          LEFT JOIN customers c ON c.tenant_id = ${tenantId}
-            AND (c.id = w.customer_id OR c.phone_number LIKE ${'%' + cleanPhone})
-          WHERE (w.tenant_id = ${tenantId} OR (w.phone_number LIKE ${'%' + cleanPhone} AND w.direction = 'inbound')) 
-          AND w.phone_number LIKE ${'%' + cleanPhone}
-          ORDER BY w.id, w.created_at ASC
+          SELECT * FROM (
+            SELECT
+              w.*,
+              COALESCE(c.full_name, c.name, 'Customer') as customer_name
+            FROM whatsapp_messages w
+            LEFT JOIN LATERAL (
+              SELECT full_name, name FROM customers
+              WHERE tenant_id = ${tenantId}
+                AND (id = w.customer_id OR phone_number LIKE ${'%' + cleanPhone})
+              LIMIT 1
+            ) c ON true
+            WHERE w.tenant_id = ${tenantId}
+              AND w.phone_number LIKE ${'%' + cleanPhone}
+            ORDER BY w.created_at DESC, w.id DESC
+            LIMIT 250
+          ) recent
+          ORDER BY created_at ASC, id ASC
         `
       } else {
-        // Auto-adopt any inbound messages whose phone has existing chat history in this tenant
-        try {
-          await sql`
-            UPDATE whatsapp_messages 
-            SET tenant_id = ${tenantId} 
-            WHERE direction = 'inbound' 
-              AND (tenant_id != ${tenantId} OR tenant_id IS NULL)
-              AND EXISTS (
-                SELECT 1 FROM whatsapp_messages w2 
-                WHERE w2.tenant_id = ${tenantId} 
-                  AND w2.direction = 'outbound'
-                  AND RIGHT(w2.phone_number, 10) = RIGHT(whatsapp_messages.phone_number, 10)
-              )
-          `
-        } catch {}
-
         messages = await sql`
-          SELECT DISTINCT ON (w.id)
+          SELECT
             w.*,
             COALESCE(c.full_name, c.name, 'Customer') as customer_name
           FROM whatsapp_messages w
-          LEFT JOIN customers c ON c.tenant_id = ${tenantId}
-            AND (c.id = w.customer_id OR c.phone_number = w.phone_number)
+          LEFT JOIN LATERAL (
+            SELECT full_name, name FROM customers
+            WHERE tenant_id = ${tenantId}
+              AND (id = w.customer_id OR phone_number = w.phone_number)
+            LIMIT 1
+          ) c ON true
           WHERE w.tenant_id = ${tenantId}
-          ORDER BY w.id, w.created_at ASC
+          ORDER BY w.created_at DESC, w.id DESC
+          LIMIT 250
         `
+        messages.reverse()
       }
 
-      if (messages.length > 0) {
-        return messages.map((m: any) => ({
-          id: Number(m.id),
-          customer_id: m.customer_id ? Number(m.customer_id) : undefined,
-          customer_name: m.customer_name || "Customer",
-          phone_number: m.phone_number,
-          message_type: m.message_type || "text",
-          message_content: m.message_content || "",
-          direction: m.direction || "outbound",
-          status: m.status || "sent",
-          trigger_type: m.trigger_type,
-          created_at: m.created_at 
-            ? new Date(m.created_at).toISOString()
-            : new Date().toISOString(),
-        }))
-      }
-
-      // No messages yet — return empty array so the UI shows the real empty state
-      return []
+      return messages.map((m: any) => ({
+        id: Number(m.id),
+        customer_id: m.customer_id ? Number(m.customer_id) : undefined,
+        customer_name: m.customer_name || "Customer",
+        phone_number: m.phone_number,
+        message_type: m.message_type || "text",
+        message_content: m.message_content || "",
+        direction: m.direction || "outbound",
+        status: m.status || "sent",
+        trigger_type: m.trigger_type,
+        created_at: m.created_at ? new Date(m.created_at).toISOString() : new Date().toISOString(),
+      }))
     } catch (error) {
       console.error("Error fetching WhatsApp messages:", error)
       return []
@@ -210,42 +244,79 @@ export async function getWhatsAppMessages(phoneNumber?: string): Promise<WhatsAp
 export async function getChatConversations(searchQuery?: string): Promise<ChatConversation[]> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
-      const messages = await getWhatsAppMessages()
+      await ensureSchemaOnce(sql, tenantId)
 
-      const grouped: Record<string, WhatsAppMessage[]> = {}
-      messages.forEach((msg) => {
-        const phone = msg.phone_number
-        if (!grouped[phone]) {
-          grouped[phone] = []
-        }
-        grouped[phone].push(msg)
-      })
+      const rows: any[] = await sql`
+        WITH normalized AS (
+          SELECT
+            w.*,
+            COALESCE(NULLIF(RIGHT(REGEXP_REPLACE(COALESCE(w.phone_number, ''), '[^0-9]', '', 'g'), 10), ''), w.phone_number) as phone_key
+          FROM whatsapp_messages w
+          WHERE w.tenant_id = ${tenantId}
+        ),
+        latest AS (
+          SELECT DISTINCT ON (phone_key)
+            phone_key,
+            phone_number,
+            customer_id,
+            message_content,
+            created_at,
+            status,
+            direction
+          FROM normalized
+          ORDER BY phone_key, created_at DESC, id DESC
+        ),
+        unread_counts AS (
+          SELECT
+            phone_key,
+            COUNT(*) FILTER (WHERE direction = 'inbound' AND status != 'read')::int as unread_count
+          FROM normalized
+          GROUP BY phone_key
+        )
+        SELECT
+          l.phone_number,
+          l.customer_id,
+          l.message_content,
+          l.created_at,
+          l.status,
+          l.direction,
+          COALESCE(u.unread_count, 0) as unread_count,
+          c.full_name as customer_name,
+          c.name as alt_customer_name
+        FROM latest l
+        LEFT JOIN unread_counts u ON u.phone_key = l.phone_key
+        LEFT JOIN LATERAL (
+          SELECT full_name, name FROM customers
+          WHERE tenant_id = ${tenantId}
+            AND (id = l.customer_id OR RIGHT(REGEXP_REPLACE(COALESCE(phone_number, ''), '[^0-9]', '', 'g'), 10) = l.phone_key)
+          LIMIT 1
+        ) c ON true
+        ORDER BY l.created_at DESC
+        LIMIT 120
+      `
 
-      let convos: ChatConversation[] = Object.keys(grouped).map((phone) => {
-        const msgList = grouped[phone]
-        const lastMsg = msgList[msgList.length - 1]
-        const unreadCount = msgList.filter((m) => m.direction === "inbound" && m.status !== "read").length
-        const name = lastMsg.customer_name || phone
-
+      let convos: ChatConversation[] = rows.map((r: any) => {
+        const name = r.customer_name || r.alt_customer_name || r.phone_number || "Customer"
         return {
-          phoneNumber: phone,
-          customerId: lastMsg.customer_id,
+          phoneNumber: String(r.phone_number || ""),
+          customerId: r.customer_id ? Number(r.customer_id) : undefined,
           customerName: name,
           avatarInitial: name.replace(/[^a-zA-Z]/g, "").charAt(0).toUpperCase() || "C",
-          lastMessage: lastMsg.message_content,
-          lastMessageTime: lastMsg.created_at,
-          unreadCount,
-          lastStatus: lastMsg.status,
-          direction: lastMsg.direction,
+          lastMessage: String(r.message_content || ""),
+          lastMessageTime: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+          unreadCount: Number(r.unread_count) || 0,
+          lastStatus: String(r.status || "sent"),
+          direction: (r.direction || "outbound") as "inbound" | "outbound",
         }
       })
-
-      convos.sort((a, b) => new Date(b.lastMessageTime).getTime() - new Date(a.lastMessageTime).getTime())
 
       if (searchQuery && searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim()
         convos = convos.filter(
-          (c) => c.customerName.toLowerCase().includes(q) || c.phoneNumber.includes(q) || c.lastMessage.toLowerCase().includes(q),
+          (c) =>
+            c.customerName.toLowerCase().includes(q) ||
+            c.phoneNumber.includes(q) ||
+            c.lastMessage.toLowerCase().includes(q),
         )
       }
 
@@ -336,23 +407,31 @@ export async function testWhatsAppConnection(creds?: {
   userid?: string
   password?: string
   wabaNumber?: string
+  wabaId?: string
+  fonadaAccountId?: string
 }) {
-  return await withTenantAuth(async ({ tenantId }) => {
+  return await withTenantAuth(async () => {
     try {
       const settings = await getBusinessSettings()
-      const testCreds = creds || settings?.whatsapp
+      const savedWa = settings?.whatsapp || {}
+      const testCreds = {
+        userid: creds?.userid ?? savedWa.userid,
+        password: creds?.password ?? savedWa.password,
+        wabaNumber: creds?.wabaNumber ?? savedWa.wabaNumber,
+        wabaId: creds?.wabaId ?? savedWa.wabaId,
+        fonadaAccountId: creds?.fonadaAccountId ?? savedWa.fonadaAccountId,
+      }
 
-      if (!testCreds?.userid || !testCreds?.password || !testCreds?.wabaNumber) {
+      if (!testCreds.wabaNumber && !testCreds.wabaId && !testCreds.fonadaAccountId) {
         return {
           success: false,
           status: "missing_credentials",
-          message: "Please fill in User ID, Password, and WABA Number.",
+          message: "Please enter your WABA Number, Meta WABA ID, or Messaging Account ID.",
         }
       }
 
-      // Check format
-      const cleanWaba = testCreds.wabaNumber.replace(/[^0-9]/g, "")
-      if (cleanWaba.length < 10) {
+      const cleanWaba = String(testCreds.wabaNumber || "").replace(/[^0-9]/g, "")
+      if (testCreds.wabaNumber && cleanWaba.length < 10) {
         return {
           success: false,
           status: "invalid_waba",
@@ -360,11 +439,39 @@ export async function testWhatsAppConnection(creds?: {
         }
       }
 
+      const resolvedAccountId = await resolveFonadaAccountIdByWaba({
+        wabaNumber: cleanWaba,
+        wabaId: testCreds.wabaId,
+        fonadaAccountId: testCreds.fonadaAccountId,
+      })
+
+      if (resolvedAccountId) {
+        const templates = await getCachedFonadaTemplates(resolvedAccountId).catch(() => [])
+        const approvedCount = templates.filter((t: any) => String(t?.status || "").toUpperCase() === "APPROVED").length
+        return {
+          success: true,
+          status: "connected",
+          message: `Connected to Fonada WABA (${resolvedAccountId.slice(0, 8)}...) — ${approvedCount} approved Meta template(s) synced.`,
+          gateway: "Fonada AI Cloud API",
+          wabaNumber: cleanWaba,
+          accountId: resolvedAccountId,
+          approvedTemplatesCount: approvedCount,
+        }
+      }
+
+      if (!testCreds.userid || !testCreds.password) {
+        return {
+          success: false,
+          status: "unlinked_waba",
+          message: "WABA number/ID is not linked in Fonada AI and fallback User ID/Password credentials are missing.",
+        }
+      }
+
       return {
         success: true,
-        status: "connected",
-        message: "Hanva WABA Gateway is operational and ready to send.",
-        gateway: "Hanva WhatsApp Cloud API",
+        status: "legacy_ready",
+        message: "WABA saved with legacy SendMsgOld credentials (not linked on Fonada AI template gateway).",
+        gateway: "Legacy WABA Gateway",
         wabaNumber: cleanWaba,
       }
     } catch (error: any) {
@@ -377,7 +484,7 @@ export async function testWhatsAppConnection(creds?: {
   })
 }
 
-async function computeWindowStatus(sql: any, phoneNumber: string): Promise<WindowStatus> {
+async function computeWindowStatus(sql: any, phoneNumber: string, tenantId: string): Promise<WindowStatus> {
   try {
     if (!phoneNumber) {
       return { isWindowActive: false, hoursRemaining: 0, minutesRemaining: 0 }
@@ -390,7 +497,8 @@ async function computeWindowStatus(sql: any, phoneNumber: string): Promise<Windo
     const rows = await sql`
       SELECT created_at 
       FROM whatsapp_messages 
-      WHERE phone_number LIKE ${'%' + cleanPhone} 
+      WHERE tenant_id = ${tenantId}
+        AND phone_number LIKE ${'%' + cleanPhone} 
         AND direction = 'inbound' 
       ORDER BY created_at DESC 
       LIMIT 1
@@ -428,8 +536,8 @@ async function computeWindowStatus(sql: any, phoneNumber: string): Promise<Windo
 }
 
 export async function getWindowStatus(phoneNumber: string): Promise<WindowStatus> {
-  return await withTenantAuth(async ({ sql }) => {
-    return await computeWindowStatus(sql, phoneNumber)
+  return await withTenantAuth(async ({ sql, tenantId }) => {
+    return await computeWindowStatus(sql, phoneNumber, tenantId)
   })
 }
 
@@ -445,7 +553,7 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
           COUNT(DISTINCT b.id) as total_bookings_count,
           COALESCE(SUM(CASE WHEN b.status IN ('completed', 'confirmed') THEN b.total_amount ELSE 0 END), 0) as total_spent_amount
         FROM customers c
-        LEFT JOIN bookings b ON c.id = b.customer_id
+        LEFT JOIN bookings b ON c.id = b.customer_id AND b.tenant_id = ${tenantId}
         WHERE c.tenant_id = ${tenantId} 
         AND c.phone_number LIKE ${'%' + cleanPhone}
         GROUP BY c.id
@@ -453,7 +561,7 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
       `
 
       let customer: any = customerRows.length > 0 ? customerRows[0] : null
-      const windowStatus = await computeWindowStatus(sql, phoneNumber)
+      const windowStatus = await computeWindowStatus(sql, phoneNumber, tenantId)
 
       if (!customer) {
         // Fallback placeholder profile for display
@@ -461,6 +569,7 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
           id: 0,
           full_name: "Customer (" + phoneNumber + ")",
           phone_number: phoneNumber,
+          whatsapp_opt_out: false,
           total_spent: 0,
           total_bookings: 0,
           loyalty_points: 0,
@@ -611,6 +720,7 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
         phone_number: customer.phone_number || customer.phone || phoneNumber,
         email: customer.email || undefined,
         notes: customer.notes || undefined,
+        whatsapp_opt_out: Boolean(customer.whatsapp_opt_out),
         total_spent: Number(customer.total_spent_amount || customer.total_spent) || (recentInvoices[0]?.amount || 0),
         total_bookings: Number(customer.total_bookings_count || customer.total_bookings) || (upcomingBookings.length || 0),
         loyalty_points: loyaltyPoints,
@@ -852,6 +962,7 @@ export async function sendReengagementTemplate(params: {
   templateName: string
   customerId?: number
   customerName?: string
+  customVariables?: Record<string, string>
 }): Promise<{ success: boolean; message: string; errorCode?: string }> {
   return await withTenantAuth(async ({ sql, tenantId, tenantKey }) => {
     try {
@@ -894,7 +1005,14 @@ export async function sendReengagementTemplate(params: {
         phone: safePhone,
       }
 
-      switch (params.templateName) {
+      if (params.customVariables && Object.keys(params.customVariables).length > 0) {
+        targetTemplate = params.templateName
+        for (const [k, v] of Object.entries(params.customVariables)) {
+          if (v !== undefined && v !== null && String(v).trim() !== "") {
+            audienceRow[k] = String(v)
+          }
+        }
+      } else switch (params.templateName) {
         case "booking_created":
         case "booking_confirmation":
           targetTemplate = "booking_confirmation"
@@ -937,6 +1055,18 @@ export async function sendReengagementTemplate(params: {
           audienceRow.BODY_2 = salonName
           audienceRow.BODY_3 = "0"
           audienceRow.BODY_4 = "https://biz.hanva.in"
+          break
+
+        case "new_sale_receipt":
+          targetTemplate = "new_sale_receipt"
+          audienceRow.BODY_1 = customerName
+          audienceRow.BODY_2 = salonName
+          audienceRow.BODY_3 = "Latest Invoice"
+          audienceRow.BODY_4 = "Salon Service"
+          audienceRow.BODY_5 = "POS"
+          audienceRow.BODY_6 = "0"
+          audienceRow.BODY_7 = "https://biz.hanva.in/view-bill"
+          audienceRow.Button_1 = "view-bill"
           break
 
         default:
@@ -985,8 +1115,17 @@ export async function sendReengagementTemplate(params: {
         }
       }
 
+      const customSummaryParts = params.customVariables
+        ? Object.entries(params.customVariables)
+            .filter(([, v]) => String(v || "").trim().length > 0)
+            .slice(0, 4)
+            .map(([, v]) => String(v).trim())
+        : []
       const status = campaignRes.success ? "sent" : "failed"
-      const contentSummary = `[Template: ${targetTemplate}] Sent to re-open 24-hour conversation window.`
+      const contentSummary =
+        customSummaryParts.length > 0
+          ? `[Template: ${targetTemplate}] ${customSummaryParts.join(" • ")}`.slice(0, 450)
+          : `[Template: ${targetTemplate}] Sent to re-open 24-hour conversation window.`
 
       await sql`
         INSERT INTO whatsapp_messages (

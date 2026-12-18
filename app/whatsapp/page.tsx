@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useRef, useMemo } from "react"
+import Link from "next/link"
 import { PageHeader } from "@/components/page-header"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -53,6 +54,7 @@ import {
   Paperclip,
   Image as ImageIcon,
   MousePointerClick,
+  RotateCcw,
 } from "lucide-react"
 import {
   getWhatsAppMessages,
@@ -64,12 +66,16 @@ import {
   sendInteractiveChatButtons,
   sendMediaChatAttachment,
   sendReengagementTemplate,
+  markConversationAsRead,
   type WhatsAppMessage,
   type ChatConversation,
   type CustomerChatSidebarInfo,
   type WindowStatus,
 } from "@/app/actions/whatsapp"
 import { getCustomers, type Customer } from "@/app/actions/customers"
+import { fetchMetaTemplates } from "@/app/actions/whatsapp-templates"
+import type { MetaTemplate } from "@/lib/whatsapp-templates-constants"
+import { getBusinessSettings } from "@/app/actions/settings"
 
 export default function WhatsAppPage() {
   const [conversations, setConversations] = useState<ChatConversation[]>([])
@@ -85,6 +91,18 @@ export default function WhatsAppPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
   const [templateLoading, setTemplateLoading] = useState(false)
+  const [salonName, setSalonName] = useState("Hanva Salon")
+  const [approvedTemplates, setApprovedTemplates] = useState<MetaTemplate[]>([])
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
+  const [retryingMessageId, setRetryingMessageId] = useState<number | null>(null)
+
+  // Template Variable Editor Modal state
+  const [templateModalOpen, setTemplateModalOpen] = useState(false)
+  const [selectedTemplateName, setSelectedTemplateName] = useState("")
+  const [templateVariables, setTemplateVariables] = useState<Record<string, string>>({})
+  const [templateVarNumbers, setTemplateVarNumbers] = useState<number[]>([])
+  const [templateHasButtonVar, setTemplateHasButtonVar] = useState(false)
+  const [templateBodyPreview, setTemplateBodyPreview] = useState("")
 
   // Interactive Buttons Modal state
   const [interactiveModalOpen, setInteractiveModalOpen] = useState(false)
@@ -109,6 +127,9 @@ export default function WhatsAppPage() {
   const [customName, setCustomName] = useState("")
 
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement>(null)
+  const prevMsgCountRef = useRef<number>(0)
+  const prevPhoneRef = useRef<string | null>(null)
 
   useEffect(() => {
     loadInitialData()
@@ -116,8 +137,13 @@ export default function WhatsAppPage() {
 
   useEffect(() => {
     if (selectedPhone) {
+      prevMsgCountRef.current = 0
       loadChatMessages(selectedPhone)
       loadSidebar(selectedPhone)
+      markConversationAsRead(selectedPhone).catch(() => {})
+      setConversations((prev) =>
+        prev.map((c) => (c.phoneNumber === selectedPhone ? { ...c, unreadCount: 0 } : c)),
+      )
     }
   }, [selectedPhone])
 
@@ -152,8 +178,14 @@ export default function WhatsAppPage() {
   }, [selectedPhone])
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-  }, [messages])
+    const phoneChanged = prevPhoneRef.current !== selectedPhone
+    const hasNewMessages = messages.length > prevMsgCountRef.current
+    if (phoneChanged || hasNewMessages) {
+      messagesEndRef.current?.scrollIntoView({ behavior: phoneChanged ? "auto" : "smooth" })
+    }
+    prevPhoneRef.current = selectedPhone
+    prevMsgCountRef.current = messages.length
+  }, [messages, selectedPhone])
 
   const liveWindowRemaining = useMemo(() => {
     // 1. Inspect loaded messages in the current conversation for the latest customer message
@@ -203,8 +235,18 @@ export default function WhatsAppPage() {
   const loadInitialData = async () => {
     setLoading(true)
     try {
-      const convos = await getChatConversations()
+      const [convos, metaTpls, settings] = await Promise.all([
+        getChatConversations(),
+        fetchMetaTemplates("APPROVED").catch(() => []),
+        getBusinessSettings().catch(() => null),
+      ])
       setConversations(convos || [])
+      if (Array.isArray(metaTpls)) {
+        setApprovedTemplates(metaTpls)
+      }
+      if (settings?.profile?.salonName) {
+        setSalonName(settings.profile.salonName)
+      }
       if (convos && convos.length > 0 && !selectedPhone) {
         setSelectedPhone(convos[0].phoneNumber)
       }
@@ -310,7 +352,63 @@ export default function WhatsAppPage() {
     }
   }
 
-  const handleSendReengagementTemplate = async (templateName: string) => {
+  const FALLBACK_QUICK_TEMPLATES: { name: string; label: string; emoji: string; body: string; hasUrlButton?: boolean }[] = [
+    {
+      name: "booking_created",
+      label: "Booking Confirmation",
+      emoji: "📅",
+      body: "Hi {{1}}, your appointment at {{2}} for {{3}} on {{4}} at {{5}} with {{6}} is confirmed.",
+    },
+    {
+      name: "reminder_24h",
+      label: "Appointment Reminder",
+      emoji: "⏰",
+      body: "Hi {{1}}, friendly reminder for your appointment at {{2}} tomorrow ({{3}}) at {{4}} for {{5}} with {{6}}.",
+    },
+    {
+      name: "review_request",
+      label: "Google Review Request",
+      emoji: "⭐",
+      body: "Hi {{1}}, thank you for visiting {{2}}! Share your feedback with us: {{3}}",
+    },
+    {
+      name: "we_miss_you",
+      label: "We Miss You Win-back",
+      emoji: "💛",
+      body: "Hi {{1}}, we miss you at {{2}}! Use code {{3}} on your next visit.",
+    },
+    {
+      name: "new_sale_receipt",
+      label: "Digital Sale Receipt",
+      emoji: "🧾",
+      body: "Hello {{1}}! Thank you for visiting {{2}}. Invoice: {{3}}, Items: {{4}}, Paid via: {{5}}, Total: ₹{{6}}, Receipt: {{7}}",
+      hasUrlButton: true,
+    },
+  ]
+
+  const templateMenuList = useMemo(() => {
+    const map = new Map<string, { name: string; label: string; emoji: string; body: string; hasUrlButton?: boolean }>()
+    for (const tpl of approvedTemplates) {
+      const bodyComp = tpl.components?.find((c) => c.type === "BODY")
+      const btnComp = tpl.components?.find((c) => c.type === "BUTTONS")
+      const hasUrlBtn = Boolean(btnComp?.buttons?.some((b) => b.type === "URL" && (b.url || "").includes("{{")))
+      map.set(tpl.name, {
+        name: tpl.name,
+        label: tpl.name.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
+        emoji: "⚡",
+        body: bodyComp?.text || "",
+        hasUrlButton: hasUrlBtn,
+      })
+    }
+    if (map.size === 0) {
+      for (const fallback of FALLBACK_QUICK_TEMPLATES) {
+        map.set(fallback.name, fallback)
+      }
+    }
+    return Array.from(map.values())
+  }, [approvedTemplates])
+
+  const dispatchTemplate = async (templateName: string, customVariables?: Record<string, string>) => {
     if (!selectedPhone) return
     setTemplateLoading(true)
     const toastId = toast.loading(`Dispatching approved template "${templateName}"...`)
@@ -321,10 +419,12 @@ export default function WhatsAppPage() {
         templateName,
         customerId: sidebarData?.id,
         customerName: sidebarData?.full_name,
+        customVariables,
       })
 
       if (res.success) {
         toast.success(res.message, { id: toastId })
+        setTemplateModalOpen(false)
         loadChatMessages(selectedPhone)
         loadSidebar(selectedPhone)
         getChatConversations().then((c) => setConversations(c))
@@ -338,6 +438,106 @@ export default function WhatsAppPage() {
     }
   }
 
+  const handleSendReengagementTemplate = (templateName: string) => {
+    if (!selectedPhone) return
+    const item = templateMenuList.find((t) => t.name === templateName)
+    const bodyText = item?.body || ""
+    const matches = Array.from(bodyText.matchAll(/\{\{(\d+)\}\}/g)).map((m) => Number(m[1]))
+    const uniqueNums = Array.from(new Set(matches)).sort((a, b) => a - b)
+    const hasUrlBtn = Boolean(item?.hasUrlButton)
+
+    if (uniqueNums.length === 0 && !hasUrlBtn) {
+      dispatchTemplate(templateName)
+      return
+    }
+
+    const latestInv = sidebarData?.recent_invoices?.[0]
+    const latestBkg = sidebarData?.upcoming_bookings?.[0]
+    const defaults: Record<string, string> = {}
+
+    for (const num of uniqueNums) {
+      if (num === 1) {
+        defaults["BODY_1"] = sidebarData?.full_name || activeConversation?.customerName || "Valued Guest"
+      } else if (num === 2) {
+        defaults["BODY_2"] = salonName || "Hanva Salon"
+      } else if (templateName === "new_sale_receipt" || templateName === "invoice_receipt") {
+        if (num === 3) defaults["BODY_3"] = latestInv?.invoice_number || "Latest Invoice"
+        else if (num === 4) {
+          defaults["BODY_4"] =
+            templateName === "new_sale_receipt"
+              ? latestBkg?.service_name || "Salon Service"
+              : latestInv?.share_token
+              ? `https://biz.hanva.in/inv/${latestInv.share_token}`
+              : "https://biz.hanva.in/view-bill"
+        }
+        else if (num === 5) defaults["BODY_5"] = "POS"
+        else if (num === 6) defaults["BODY_6"] = String(latestInv?.amount ?? 0)
+        else if (num === 7) {
+          defaults["BODY_7"] = latestInv?.share_token
+            ? `https://biz.hanva.in/inv/${latestInv.share_token}`
+            : "https://biz.hanva.in/view-bill"
+        } else defaults[`BODY_${num}`] = ""
+      } else if (templateName.includes("booking") || templateName.includes("reminder")) {
+        if (num === 3) defaults["BODY_3"] = latestBkg?.service_name || "Salon Service"
+        else if (num === 4) defaults["BODY_4"] = latestBkg?.booking_date || "Today"
+        else if (num === 5) defaults["BODY_5"] = latestBkg?.booking_time || "Scheduled Time"
+        else if (num === 6) defaults["BODY_6"] = latestBkg?.staff_name || "Specialist"
+        else defaults[`BODY_${num}`] = ""
+      } else if (templateName === "we_miss_you" && num === 3) {
+        defaults["BODY_3"] = "WELCOME20"
+      } else if (templateName === "review_request" && num === 3) {
+        defaults["BODY_3"] = "https://g.page/r/review"
+      } else {
+        defaults[`BODY_${num}`] = ""
+      }
+    }
+
+    if (hasUrlBtn) {
+      defaults["Button_1"] = latestInv?.share_token ? `inv/${latestInv.share_token}` : "view-bill"
+    }
+
+    setSelectedTemplateName(templateName)
+    setTemplateVarNumbers(uniqueNums)
+    setTemplateHasButtonVar(hasUrlBtn)
+    setTemplateBodyPreview(bodyText)
+    setTemplateVariables(defaults)
+    setTemplateModalOpen(true)
+  }
+
+  const handleRetryFailedMessage = async (msg: WhatsAppMessage) => {
+    if (!selectedPhone || msg.direction !== "outbound") return
+    if (msg.message_type === "template") {
+      handleSendReengagementTemplate(msg.trigger_type || "booking_created")
+      return
+    }
+    if (msg.message_type === "text" && msg.message_content.trim()) {
+      setRetryingMessageId(msg.id)
+      try {
+        const res = await sendWhatsAppMessage({
+          phoneNumber: selectedPhone,
+          message: msg.message_content.trim(),
+          customerId: sidebarData?.id,
+          triggerType: "retry_chat",
+        })
+        if (res.success) {
+          toast.success("Message resent successfully")
+          loadChatMessages(selectedPhone)
+          getChatConversations().then((c) => setConversations(c))
+        } else if (res.errorCode === "131047") {
+          toast.error("24h window closed — use Send Template below to re-engage first.")
+        } else {
+          toast.error(res.message || "Retry failed")
+        }
+      } catch (e: any) {
+        toast.error(e.message || "Retry failed")
+      } finally {
+        setRetryingMessageId(null)
+      }
+    } else {
+      toast.info("Use the attachment button below to re-send media.")
+    }
+  }
+
   const handleSendInteractive = async () => {
     if (!selectedPhone) return
 
@@ -345,7 +545,7 @@ export default function WhatsAppPage() {
     let buttons: { id: string; title: string }[] = []
 
     if (interactivePreset === "preset1") {
-      bodyText = "Hi! Please confirm your upcoming appointment with us at " + (sidebarData?.full_name ? "" : "Hanva Salon") + ":"
+      bodyText = "Hi " + (sidebarData?.full_name || "there") + "! Please confirm your upcoming appointment with us at " + salonName + ":"
       buttons = [
         { id: "bkg_confirm", title: "Confirm ✅" },
         { id: "bkg_reschedule", title: "Reschedule 📅" },
@@ -404,6 +604,10 @@ export default function WhatsAppPage() {
   const handleSendMedia = async () => {
     if (!selectedPhone || !mediaUrl.trim()) {
       toast.error("Please provide a valid media URL")
+      return
+    }
+    if (!/^https?:\/\//i.test(mediaUrl.trim())) {
+      toast.error("Media URL must start with https:// or http://")
       return
     }
 
@@ -758,6 +962,11 @@ export default function WhatsAppPage() {
                         {sidebarData?.full_name || activeConversation?.customerName || selectedPhone}
                       </h3>
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      {sidebarData?.whatsapp_opt_out && (
+                        <Badge className="bg-rose-500 text-white text-[9px] px-1.5 py-0 h-4 border-0">
+                          Opted Out (STOP)
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-[11px] text-emerald-100/90 font-mono truncate">
                       {selectedPhone} • Online via Hanva WABA
@@ -790,14 +999,23 @@ export default function WhatsAppPage() {
 
               {/* Chat Message Stream */}
               <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#e5ddd5]/60 bg-repeat">
-                {/* Date Badge */}
-                <div className="flex justify-center my-2">
-                  <span className="bg-white/80 backdrop-blur-xs text-[#54656f] text-[10px] font-semibold px-3 py-0.5 rounded-full shadow-2xs">
-                    TODAY
-                  </span>
-                </div>
-
-                {messages.map((msg) => {
+                {messages.map((msg, idx) => {
+                  const msgDate = new Date(msg.created_at)
+                  const prevDate = idx > 0 ? new Date(messages[idx - 1].created_at) : null
+                  const dateKey = !Number.isNaN(msgDate.getTime()) ? msgDate.toDateString() : ""
+                  const prevDateKey = prevDate && !Number.isNaN(prevDate.getTime()) ? prevDate.toDateString() : ""
+                  const showDateDivider = idx === 0 || dateKey !== prevDateKey
+                  const todayStr = new Date().toDateString()
+                  const yesterdayDate = new Date()
+                  yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+                  const dateLabel =
+                    dateKey === todayStr
+                      ? "TODAY"
+                      : dateKey === yesterdayDate.toDateString()
+                      ? "YESTERDAY"
+                      : !Number.isNaN(msgDate.getTime())
+                      ? msgDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()
+                      : "CHAT"
                   const isOutbound = msg.direction === "outbound"
                   const isInteractive = msg.message_type === "interactive" || msg.trigger_type === "interactive"
                   const isInboundButtonReply = !isOutbound && msg.message_content.trim().startsWith("🔘")
@@ -821,10 +1039,17 @@ export default function WhatsAppPage() {
                   }
 
                   return (
-                    <div
-                      key={msg.id}
-                      className={`flex ${isOutbound ? "justify-end" : "justify-start"} animate-in fade-in-50`}
-                    >
+                    <div key={msg.id} className="space-y-2">
+                      {showDateDivider && (
+                        <div className="flex justify-center my-2">
+                          <span className="bg-white/85 backdrop-blur-xs text-[#54656f] text-[10px] font-semibold px-3 py-0.5 rounded-full shadow-2xs">
+                            {dateLabel}
+                          </span>
+                        </div>
+                      )}
+                      <div
+                        className={`flex ${isOutbound ? "justify-end" : "justify-start"} animate-in fade-in-50`}
+                      >
                       <div
                         className={`max-w-[85%] sm:max-w-md p-3 rounded-2xl shadow-xs text-xs space-y-1.5 relative leading-relaxed ${
                           isOutbound
@@ -961,9 +1186,20 @@ export default function WhatsAppPage() {
 
                         {/* Delivery Failure notice if failed */}
                         {isFailed && (
-                          <div className="flex items-center gap-1.5 text-[10px] text-rose-600 font-semibold pt-1 border-t border-rose-200/60">
-                            <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                            <span>Delivery Failed — 24h window closed or delivery rejected</span>
+                          <div className="flex items-center justify-between gap-2 text-[10px] text-rose-600 font-semibold pt-1 border-t border-rose-200/60">
+                            <div className="flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 text-rose-500 shrink-0" />
+                              <span>Delivery Failed</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleRetryFailedMessage(msg)}
+                              disabled={retryingMessageId === msg.id}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold transition-colors disabled:opacity-50"
+                            >
+                              <RotateCcw className={`w-2.5 h-2.5 ${retryingMessageId === msg.id ? "animate-spin" : ""}`} />
+                              Retry
+                            </button>
                           </div>
                         )}
 
@@ -977,6 +1213,7 @@ export default function WhatsAppPage() {
                           {isOutbound && getStatusIcon(msg.status)}
                         </div>
                       </div>
+                    </div>
                     </div>
                   )
                 })}
@@ -1010,42 +1247,20 @@ export default function WhatsAppPage() {
                       Templates ▾
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-60 text-xs">
-                    <DropdownMenuItem onClick={() => handleSendReengagementTemplate("booking_created")} className="cursor-pointer gap-2 py-2">
-                      <span className="text-sm">📅</span>
-                      <div>
-                        <p className="font-semibold">Booking Confirmation</p>
-                        <p className="text-[10px] text-slate-400">booking_created</p>
-                      </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleSendReengagementTemplate("reminder_24h")} className="cursor-pointer gap-2 py-2">
-                      <span className="text-sm">⏰</span>
-                      <div>
-                        <p className="font-semibold">Appointment Reminder</p>
-                        <p className="text-[10px] text-slate-400">reminder_24h</p>
-                      </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleSendReengagementTemplate("review_request")} className="cursor-pointer gap-2 py-2">
-                      <span className="text-sm">⭐</span>
-                      <div>
-                        <p className="font-semibold">Google Review Request</p>
-                        <p className="text-[10px] text-slate-400">review_request</p>
-                      </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleSendReengagementTemplate("we_miss_you")} className="cursor-pointer gap-2 py-2">
-                      <span className="text-sm">💛</span>
-                      <div>
-                        <p className="font-semibold">We Miss You Win-back</p>
-                        <p className="text-[10px] text-slate-400">we_miss_you</p>
-                      </div>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => handleSendReengagementTemplate("invoice_receipt")} className="cursor-pointer gap-2 py-2">
-                      <span className="text-sm">🧾</span>
-                      <div>
-                        <p className="font-semibold">Digital Invoice Link</p>
-                        <p className="text-[10px] text-slate-400">invoice_receipt</p>
-                      </div>
-                    </DropdownMenuItem>
+                  <DropdownMenuContent align="start" className="w-64 max-h-72 overflow-y-auto text-xs">
+                    {templateMenuList.map((tpl) => (
+                      <DropdownMenuItem
+                        key={tpl.name}
+                        onClick={() => handleSendReengagementTemplate(tpl.name)}
+                        className="cursor-pointer gap-2 py-2"
+                      >
+                        <span className="text-sm">{tpl.emoji}</span>
+                        <div className="min-w-0">
+                          <p className="font-semibold truncate">{tpl.label}</p>
+                          <p className="text-[10px] text-slate-400 font-mono truncate">{tpl.name}</p>
+                        </div>
+                      </DropdownMenuItem>
+                    ))}
                   </DropdownMenuContent>
                 </DropdownMenu>
 
@@ -1122,44 +1337,42 @@ export default function WhatsAppPage() {
                         Send Template ⚡
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-60 text-xs">
-                      <DropdownMenuItem onClick={() => handleSendReengagementTemplate("booking_created")} className="cursor-pointer gap-2 py-2">
-                        <span className="text-sm">📅</span>
-                        <div>
-                          <p className="font-semibold">Booking Confirmation</p>
-                          <p className="text-[10px] text-slate-400">booking_created</p>
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleSendReengagementTemplate("reminder_24h")} className="cursor-pointer gap-2 py-2">
-                        <span className="text-sm">⏰</span>
-                        <div>
-                          <p className="font-semibold">Appointment Reminder</p>
-                          <p className="text-[10px] text-slate-400">reminder_24h</p>
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleSendReengagementTemplate("review_request")} className="cursor-pointer gap-2 py-2">
-                        <span className="text-sm">⭐</span>
-                        <div>
-                          <p className="font-semibold">Google Review Request</p>
-                          <p className="text-[10px] text-slate-400">review_request</p>
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleSendReengagementTemplate("we_miss_you")} className="cursor-pointer gap-2 py-2">
-                        <span className="text-sm">💛</span>
-                        <div>
-                          <p className="font-semibold">We Miss You Win-back</p>
-                          <p className="text-[10px] text-slate-400">we_miss_you</p>
-                        </div>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleSendReengagementTemplate("invoice_receipt")} className="cursor-pointer gap-2 py-2">
-                        <span className="text-sm">🧾</span>
-                        <div>
-                          <p className="font-semibold">Digital Invoice Link</p>
-                          <p className="text-[10px] text-slate-400">invoice_receipt</p>
-                        </div>
-                      </DropdownMenuItem>
+                    <DropdownMenuContent align="end" className="w-64 max-h-72 overflow-y-auto text-xs">
+                      {templateMenuList.map((tpl) => (
+                        <DropdownMenuItem
+                          key={tpl.name}
+                          onClick={() => handleSendReengagementTemplate(tpl.name)}
+                          className="cursor-pointer gap-2 py-2"
+                        >
+                          <span className="text-sm">{tpl.emoji}</span>
+                          <div className="min-w-0">
+                            <p className="font-semibold truncate">{tpl.label}</p>
+                            <p className="text-[10px] text-slate-400 font-mono truncate">{tpl.name}</p>
+                          </div>
+                        </DropdownMenuItem>
+                      ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
+                </div>
+              )}
+
+              {/* Optional Emoji Picker Strip */}
+              {emojiPickerOpen && (
+                <div className="bg-white/95 border-t border-slate-200 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0">
+                  {["🙏", "✨", "💇‍♀️", "💆‍♂️", "📅", "✅", "💛", "🎉", "🌸", "⭐", "🔥", "👍", "🧾"].map((emo) => (
+                    <button
+                      key={emo}
+                      type="button"
+                      onClick={() => {
+                        setNewMessage((prev) => prev + emo)
+                        setEmojiPickerOpen(false)
+                        composerRef.current?.focus()
+                      }}
+                      className="text-base hover:bg-slate-100 rounded-md px-1.5 py-0.5 transition-colors"
+                    >
+                      {emo}
+                    </button>
+                  ))}
                 </div>
               )}
 
@@ -1176,6 +1389,7 @@ export default function WhatsAppPage() {
 
                 <div className="flex-1 relative">
                   <Textarea
+                    ref={composerRef}
                     placeholder={
                       liveWindowRemaining.isWindowActive
                         ? "Type a message or press Enter to send..."
@@ -1192,9 +1406,14 @@ export default function WhatsAppPage() {
                     rows={1}
                     className="min-h-[40px] max-h-28 text-xs sm:text-sm bg-slate-50 border-slate-200 focus:bg-white resize-none rounded-xl pr-10"
                   />
-                  <div className="absolute right-2.5 bottom-2.5 text-slate-400">
-                    <Smile className="w-4 h-4 cursor-pointer hover:text-slate-600" />
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEmojiPickerOpen((prev) => !prev)}
+                    title="Insert Emoji"
+                    className="absolute right-2.5 bottom-2.5 text-slate-400 hover:text-slate-700 transition-colors"
+                  >
+                    <Smile className="w-4 h-4" />
+                  </button>
                 </div>
 
                 <Button
@@ -1249,6 +1468,11 @@ export default function WhatsAppPage() {
                     <p className="text-xs text-slate-500 font-mono">{sidebarData.phone_number}</p>
                     {sidebarData.email && (
                       <p className="text-[11px] text-slate-400 truncate">{sidebarData.email}</p>
+                    )}
+                    {sidebarData.whatsapp_opt_out && (
+                      <div className="mt-2 p-2 rounded-lg bg-rose-50 border border-rose-200 text-[11px] text-rose-700 font-medium text-left">
+                        Customer sent <strong>STOP</strong>. Promotional WhatsApp campaigns are paused until they reply START.
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1391,18 +1615,37 @@ export default function WhatsAppPage() {
 
                   {sidebarData.recent_invoices.length > 0 ? (
                     <div className="space-y-1.5">
-                      {sidebarData.recent_invoices.map((inv) => (
-                        <div
-                          key={inv.id}
-                          className="p-2.5 bg-slate-50 rounded-lg border border-slate-200/70 text-xs flex items-center justify-between"
-                        >
-                          <div className="space-y-0.5">
-                            <span className="font-mono font-bold text-slate-900">{inv.invoice_number}</span>
-                            <p className="text-[10px] text-slate-400">{inv.invoice_date}</p>
+                      {sidebarData.recent_invoices.map((inv) =>
+                        inv.share_token ? (
+                          <Link
+                            key={inv.id}
+                            href={"/inv/" + inv.share_token}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-2.5 bg-slate-50 hover:bg-emerald-50/70 rounded-lg border border-slate-200/70 hover:border-emerald-300 text-xs flex items-center justify-between transition-colors group"
+                          >
+                            <div className="space-y-0.5">
+                              <span className="font-mono font-bold text-slate-900 group-hover:text-emerald-800 flex items-center gap-1">
+                                {inv.invoice_number}
+                                <ExternalLink className="w-3 h-3 text-slate-400 group-hover:text-emerald-600" />
+                              </span>
+                              <p className="text-[10px] text-slate-400">{inv.invoice_date}</p>
+                            </div>
+                            <span className="font-bold text-emerald-700">₹{inv.amount}</span>
+                          </Link>
+                        ) : (
+                          <div
+                            key={inv.id}
+                            className="p-2.5 bg-slate-50 rounded-lg border border-slate-200/70 text-xs flex items-center justify-between"
+                          >
+                            <div className="space-y-0.5">
+                              <span className="font-mono font-bold text-slate-900">{inv.invoice_number}</span>
+                              <p className="text-[10px] text-slate-400">{inv.invoice_date}</p>
+                            </div>
+                            <span className="font-bold text-emerald-700">₹{inv.amount}</span>
                           </div>
-                          <span className="font-bold text-emerald-700">₹{inv.amount}</span>
-                        </div>
-                      ))}
+                        ),
+                      )}
                     </div>
                   ) : (
                     <p className="text-[11px] text-slate-400 italic">No invoices found for client.</p>
@@ -1623,7 +1866,7 @@ export default function WhatsAppPage() {
                 <div className="bg-[#d9fdd3] text-[#111b21] max-w-sm ml-auto p-3 rounded-2xl rounded-tr-xs shadow-2xs space-y-2 text-xs">
                   <p className="whitespace-pre-wrap">
                     {interactivePreset === "preset1"
-                      ? "Hi! Please confirm your upcoming appointment with us at " + (sidebarData?.full_name ? "" : "Hanva Salon") + ":"
+                      ? "Hi " + (sidebarData?.full_name || "there") + "! Please confirm your upcoming appointment with us at " + salonName + ":"
                       : interactivePreset === "preset2"
                       ? "Thank you for visiting us! How was your salon service experience today?"
                       : customBodyText || "Your custom interactive message text will appear here."}
@@ -1774,6 +2017,93 @@ export default function WhatsAppPage() {
             >
               {sendingMedia ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               Send Attachment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ============================================================ */}
+      {/* MODAL 4: TEMPLATE VARIABLE EDITOR & LIVE PREVIEW */}
+      {/* ============================================================ */}
+      <Dialog open={templateModalOpen} onOpenChange={setTemplateModalOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Zap className="w-4 h-4 text-amber-600" />
+              Send Meta Template: <span className="font-mono text-sm">{selectedTemplateName}</span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Review and customize dynamic parameters before dispatching this approved Meta template.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-3 py-2">
+            {templateBodyPreview && (
+              <div className="p-3 bg-[#e5ddd5]/60 rounded-xl border border-slate-200">
+                <div className="bg-[#d9fdd3] text-[#111b21] p-3 rounded-xl text-xs whitespace-pre-wrap leading-relaxed shadow-2xs">
+                  {templateBodyPreview.replace(/\{\{(\d+)\}\}/g, (_, n) => templateVariables["BODY_" + n] || ("{{" + n + "}}"))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+              {templateVarNumbers.map((num) => (
+                <div key={num} className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-slate-700">
+                    Parameter {"{{"}{num}{"}}"} (BODY_{num})
+                  </Label>
+                  <Input
+                    value={templateVariables["BODY_" + num] || ""}
+                    onChange={(e) =>
+                      setTemplateVariables((prev) => ({
+                        ...prev,
+                        ["BODY_" + num]: e.target.value,
+                      }))
+                    }
+                    placeholder={"Value for {{" + num + "}}"}
+                    className="h-8 text-xs"
+                  />
+                </div>
+              ))}
+
+              {templateHasButtonVar && (
+                <div className="space-y-1">
+                  <Label className="text-[11px] font-semibold text-slate-700">
+                    URL Button Suffix (Button_1)
+                  </Label>
+                  <Input
+                    value={templateVariables["Button_1"] || ""}
+                    onChange={(e) =>
+                      setTemplateVariables((prev) => ({
+                        ...prev,
+                        Button_1: e.target.value,
+                      }))
+                    }
+                    placeholder="e.g. inv/your-share-token"
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setTemplateModalOpen(false)}
+              className="text-xs"
+            >
+              Cancel
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => dispatchTemplate(selectedTemplateName, templateVariables)}
+              disabled={templateLoading}
+              className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold gap-1.5"
+            >
+              {templateLoading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              Dispatch Template
             </Button>
           </DialogFooter>
         </DialogContent>

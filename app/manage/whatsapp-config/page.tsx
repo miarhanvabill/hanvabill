@@ -97,7 +97,7 @@ import {
   type WhatsAppAnalyticsData,
   type OutboundLog,
 } from "@/app/actions/whatsapp-automations"
-import { testWhatsAppConnection } from "@/app/actions/whatsapp"
+import { testWhatsAppConnection, getWhatsAppTenantContext } from "@/app/actions/whatsapp"
 import {
   getSmartCampaignRules,
   parseCampaignPromptWithAi,
@@ -245,9 +245,10 @@ export default function WhatsAppConfigPage() {
   const [aiPromptText, setAiPromptText] = useState("")
   const [isGeneratingAiTemplate, setIsGeneratingAiTemplate] = useState(false)
   const [isGeneratingAfterHours, setIsGeneratingAfterHours] = useState(false)
+  const [tenantIdForWebhook, setTenantIdForWebhook] = useState<string>("")
 
-  const webhookUrl = typeof window !== "undefined" 
-    ? `${window.location.origin}/api/webhooks/whatsapp?type=mo` 
+  const webhookUrl = typeof window !== "undefined"
+    ? `${window.location.origin}/api/webhooks/whatsapp?type=mo${tenantIdForWebhook ? `&tenant_id=${encodeURIComponent(tenantIdForWebhook)}` : ""}`
     : "https://biz.hanva.in/api/webhooks/whatsapp?type=mo"
 
   useEffect(() => {
@@ -264,7 +265,7 @@ export default function WhatsAppConfigPage() {
   const loadAllData = async () => {
     setLoading(true)
     try {
-      const [settings, fetchedRules, fetchedAnalytics, smartRulesRes, fetchedAfterHours, fetchedTemplates, fonadaAcctsRes] = await Promise.all([
+      const [settings, fetchedRules, fetchedAnalytics, smartRulesRes, fetchedAfterHours, fetchedTemplates, fonadaAcctsRes, tenantCtx] = await Promise.all([
         getBusinessSettings().catch((err) => { console.warn("[loadAllData] settings error:", err); return null; }),
         getAutomationRules().catch((err) => { console.warn("[loadAllData] rules error:", err); return []; }),
         getWhatsAppAnalytics().catch((err) => { console.warn("[loadAllData] analytics error:", err); return null; }),
@@ -272,7 +273,9 @@ export default function WhatsAppConfigPage() {
         getAfterHoursSettings().catch((err) => { console.warn("[loadAllData] after hours error:", err); return null; }),
         fetchMetaTemplates().catch((err) => { console.warn("[loadAllData] templates error:", err); return []; }),
         getAvailableFonadaAccounts().catch(() => ({ success: false, accounts: [] })),
+        getWhatsAppTenantContext().catch(() => ({ tenantId: "" })),
       ])
+      if (tenantCtx?.tenantId) setTenantIdForWebhook(tenantCtx.tenantId)
       if (fonadaAcctsRes?.success && Array.isArray(fonadaAcctsRes.accounts)) {
         setFonadaAccounts(fonadaAcctsRes.accounts)
       }
@@ -498,6 +501,8 @@ export default function WhatsAppConfigPage() {
         userid: gatewayData.userid,
         password: gatewayData.password,
         wabaNumber: gatewayData.wabaNumber,
+        wabaId: gatewayData.wabaId,
+        fonadaAccountId: gatewayData.fonadaAccountId,
       })
 
       setConnectionStatus({
@@ -4140,7 +4145,14 @@ export default function WhatsAppConfigPage() {
                         ) : (
                           <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
                         )}
-                        <span>{btn.text}</span>
+                        <div className="text-center min-w-0">
+                          <span className="block truncate">{btn.text}</span>
+                          {(btn.url || btn.phone_number) && (
+                            <span className="block text-[10px] font-mono font-normal text-slate-400 truncate">
+                              {btn.url || btn.phone_number}
+                            </span>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
