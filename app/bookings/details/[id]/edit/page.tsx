@@ -11,11 +11,11 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { getBookingById, getBookingServices, updateBooking } from "@/app/actions/bookings"
+import { getBookingById, getBookingServices, updateBooking, updateBookingStatus } from "@/app/actions/bookings"
 import { getCustomers } from "@/app/actions/customers"
 import { getStaff } from "@/app/actions/staff"
 import { getServices } from "@/app/actions/services"
-import { ArrowLeft, Save, Calendar, User, Scissors } from "lucide-react"
+import { ArrowLeft, Save, Calendar, User, Scissors, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 function toDateInputValue(value: unknown): string {
@@ -116,6 +116,24 @@ export default function EditBookingPage() {
     }))
   }
 
+  const handleQuickCancel = async () => {
+    if (!booking) return
+    setSaving(true)
+    try {
+      const res = await updateBookingStatus(booking.id, "cancelled")
+      if (res.success) {
+        toast.success("Booking cancelled successfully!")
+        router.push(`/bookings/details/${booking.id}`)
+      } else {
+        toast.error(res.message || "Failed to cancel booking")
+      }
+    } catch {
+      toast.error("Failed to cancel booking")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!booking) return
@@ -189,8 +207,14 @@ export default function EditBookingPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          {booking.status !== "cancelled" && (
+            <Button type="button" variant="destructive" size="sm" disabled={saving} onClick={handleQuickCancel} className="gap-1.5">
+              <XCircle className="h-4 w-4" />
+              Cancel Booking
+            </Button>
+          )}
           <Button type="button" variant="outline" size="sm" onClick={() => router.back()}>
-            Cancel
+            Back
           </Button>
           <Button type="submit" form="edit-booking-form" size="sm" disabled={saving} className="gap-1.5">
             <Save className="h-4 w-4" />

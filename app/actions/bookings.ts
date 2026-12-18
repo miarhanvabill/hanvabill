@@ -1681,16 +1681,37 @@ export async function updateBooking(data: UpdateBookingData): Promise<{
       const finalNotes = notes !== undefined ? notes : current.notes
       const finalResourceId = resourceId !== undefined ? resourceId : (current.resource_id ? Number(current.resource_id) : null)
 
-      // Past date check
-      if (finalStatus !== "completed" && (bookingDate || bookingTime)) {
-        const todayStr = new Date().toLocaleDateString("en-CA")
-        if (finalDate < todayStr) {
+      const normalizeDateStr = (val: unknown): string => {
+        if (!val) return ""
+        const str = String(val).trim()
+        if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str
+        const parsed = new Date(str)
+        if (Number.isNaN(parsed.getTime())) return str.slice(0, 10)
+        return parsed.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+      }
+      const prevDateStr = normalizeDateStr(current.booking_date)
+      const finalDateStr = normalizeDateStr(finalDate)
+      const prevTimeStr = String(current.booking_time || "").slice(0, 5)
+      const finalTimeStr = String(finalTime || "").slice(0, 5)
+      const prevStaffId = current.staff_id ? Number(current.staff_id) : null
+
+      const slotChanged =
+        (Boolean(bookingDate) && finalDateStr !== prevDateStr) ||
+        (Boolean(bookingTime) && finalTimeStr !== prevTimeStr) ||
+        (staffId !== undefined && finalStaffId !== prevStaffId)
+      const reactivatingCancelled = current.status === "cancelled" && finalStatus !== "cancelled"
+      const skipSlotValidation = finalStatus === "cancelled" || finalStatus === "completed"
+
+      // Past date check (skipped when cancelling/completing or keeping existing slot)
+      if (!skipSlotValidation && (slotChanged || reactivatingCancelled) && (bookingDate || bookingTime)) {
+        const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" })
+        if (finalDateStr < todayStr) {
           return { success: false, message: "Cannot set appointment date in the past." }
         }
-        if (finalDate === todayStr) {
-          const now = new Date()
-          const currentMins = now.getHours() * 60 + now.getMinutes()
-          const [bH, bM] = String(finalTime).split(":").map(Number)
+        if (finalDateStr === todayStr) {
+          const nowIST = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }))
+          const currentMins = nowIST.getHours() * 60 + nowIST.getMinutes()
+          const [bH, bM] = finalTimeStr.split(":").map(Number)
           const bMins = (bH || 0) * 60 + (bM || 0)
           if (bMins < currentMins - 10) {
             return { success: false, message: "Cannot set appointment time slot in the past." }
@@ -1698,8 +1719,8 @@ export async function updateBooking(data: UpdateBookingData): Promise<{
         }
       }
 
-      // Conflict check for staff
-      if (finalStaffId && (bookingDate || bookingTime || staffId !== undefined)) {
+      // Conflict check (skipped when cancelling/completing or when slot/staff did not change)
+      if (!skipSlotValidation && (slotChanged || reactivatingCancelled) && finalStaffId) {
         const [targetDurationRow] = await sql`
           SELECT COALESCE(NULLIF(SUM(s.duration_minutes), 0), 30)::int as duration
           FROM booking_services bs
@@ -1734,7 +1755,7 @@ export async function updateBooking(data: UpdateBookingData): Promise<{
             }
           }
         }
-      } else if (bookingDate || bookingTime) {
+      } else if (!skipSlotValidation && (slotChanged || reactivatingCancelled) && (bookingDate || bookingTime)) {
         // General conflict check when staff is unassigned
         const [targetDurationRow] = await sql`
           SELECT COALESCE(NULLIF(SUM(s.duration_minutes), 0), 30)::int as duration
