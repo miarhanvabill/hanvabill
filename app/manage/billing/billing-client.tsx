@@ -1,13 +1,15 @@
 "use client"
 
 import { useState } from "react"
-import { Check, CreditCard, Download, Loader2 } from "lucide-react"
+import Link from "next/link"
+import { Check, CreditCard, Download, Loader2, Wallet, ArrowRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { upgradePlan, type TenantSubscription, type BillingHistory } from "@/app/actions/tenant-billing"
+import type { WhatsAppWalletSummary } from "@/app/actions/whatsapp-credits"
 import { useToast } from "@/components/ui/use-toast"
 import { PageHeader } from "@/components/page-header"
 
@@ -32,12 +34,14 @@ const PLANS = [
   }
 ]
 
-export function BillingClient({ 
-  subscription, 
-  history 
-}: { 
+export function BillingClient({
+  subscription,
+  history,
+  whatsappWallet,
+}: {
   subscription: TenantSubscription | null
-  history: BillingHistory[] 
+  history: BillingHistory[]
+  whatsappWallet?: WhatsAppWalletSummary | null
 }) {
   const { toast } = useToast()
   const [isUpgrading, setIsUpgrading] = useState<string | null>(null)
@@ -145,6 +149,92 @@ export function BillingClient({
               </Card>
             ))}
           </div>
+
+          {whatsappWallet && (
+            <Card className="border-emerald-200/90 bg-emerald-50/30">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-100 border border-emerald-200 flex items-center justify-center shrink-0">
+                    <Wallet className="w-5 h-5 text-emerald-700" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <CardTitle className="text-base">WhatsApp Messaging Credits</CardTitle>
+                      <Badge
+                        variant={whatsappWallet.isExhausted ? "destructive" : "outline"}
+                        className={
+                          whatsappWallet.isExhausted
+                            ? ""
+                            : whatsappWallet.isLowBalance
+                            ? "bg-amber-100 text-amber-900 border-amber-300"
+                            : "bg-emerald-100 text-emerald-800 border-emerald-300"
+                        }
+                      >
+                        {whatsappWallet.isExhausted
+                          ? "Exhausted"
+                          : whatsappWallet.isLowBalance
+                          ? "Low Balance"
+                          : "Active Wallet"}
+                      </Badge>
+                    </div>
+                    <CardDescription className="text-xs mt-0.5">
+                      Per-message wallet billed automatically across chat replies, utility receipts, OTPs, and marketing campaigns.
+                    </CardDescription>
+                  </div>
+                </div>
+                <Button asChild size="sm" variant="outline" className="bg-white shrink-0">
+                  <Link href="/manage/whatsapp-config?tab=credits">
+                    Open Wallet &amp; Ledger
+                    <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                  </Link>
+                </Button>
+              </CardHeader>
+              <CardContent className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-1">
+                <div className="rounded-lg bg-white border border-emerald-200/70 p-3">
+                  <div className="text-[11px] text-muted-foreground">Available Balance</div>
+                  <div className="text-lg font-bold text-emerald-700 tabular-nums">
+                    ₹{whatsappWallet.balance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border p-3">
+                  <div className="text-[11px] text-muted-foreground">Normal Chat</div>
+                  <div className="text-sm font-semibold tabular-nums">
+                    ₹{whatsappWallet.normal_rate.toFixed(2)}/msg
+                  </div>
+                  <div className="text-[11px] text-muted-foreground tabular-nums">
+                    ~{whatsappWallet.capacity.normalCount.toLocaleString("en-IN")} msgs left
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border p-3">
+                  <div className="text-[11px] text-muted-foreground">Utility Template</div>
+                  <div className="text-sm font-semibold tabular-nums">
+                    ₹{whatsappWallet.utility_rate.toFixed(2)}/msg
+                  </div>
+                  <div className="text-[11px] text-muted-foreground tabular-nums">
+                    ~{whatsappWallet.capacity.utilityCount.toLocaleString("en-IN")} msgs left
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border p-3">
+                  <div className="text-[11px] text-muted-foreground">Auth / OTP</div>
+                  <div className="text-sm font-semibold tabular-nums">
+                    ₹{whatsappWallet.otp_rate.toFixed(2)}/msg
+                  </div>
+                  <div className="text-[11px] text-muted-foreground tabular-nums">
+                    ~{whatsappWallet.capacity.otpCount.toLocaleString("en-IN")} OTPs left
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white border p-3">
+                  <div className="text-[11px] text-muted-foreground">Marketing</div>
+                  <div className="text-sm font-semibold tabular-nums">
+                    ₹{whatsappWallet.marketing_rate.toFixed(2)}/msg
+                  </div>
+                  <div className="text-[11px] text-muted-foreground tabular-nums">
+                    ~{whatsappWallet.capacity.marketingCount.toLocaleString("en-IN")} msgs left
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </TabsContent>
 
         <TabsContent value="history">

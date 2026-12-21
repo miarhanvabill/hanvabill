@@ -2,6 +2,12 @@
 import { sql as defaultSql } from "@/lib/db"
 import { sendViaHanvaOldApi } from "@/lib/whatsapp"
 import { sendFonadaCampaign, resolveFonadaAccountIdByWaba, listFonadaTemplates, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai"
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+  resolveMetaTemplateBillingCategory,
+} from "@/lib/whatsapp-credits"
 
 export const DEFAULT_HANVA_WABA_NUMBER = "917965373459" // Official Hanva WABA Endpoint (+91 79 6537 3459)
 
@@ -694,12 +700,55 @@ export async function triggerWhatsAppAutomation(
     }
 
     const templateMapping = EVENT_TO_FONADA_TEMPLATE[canonicalEvent]
+    const fonadaAccountId = templateMapping ? await resolveFonadaAccountIdByWaba(waConfig) : null
+
+    const primaryTemplateName =
+      canonicalEvent === "invoice_receipt"
+        ? "new_sale_receipt"
+        : templateMapping?.templateName || canonicalEvent
+
+    const billingCategory = await resolveMetaTemplateBillingCategory({
+      accountId: fonadaAccountId,
+      templateName: primaryTemplateName,
+      eventType: canonicalEvent,
+      isTemplateMessage: Boolean(templateMapping),
+    })
+
+    const creditReservation = await reserveWhatsAppCredit({
+      sql: sqlClient,
+      tenantId,
+      category: billingCategory,
+      templateName: primaryTemplateName,
+      triggerSource: canonicalEvent,
+      recipientPhone,
+    })
+
+    if (!creditReservation.ok) {
+      console.warn(`[WhatsApp Automations] Skipped ${canonicalEvent} for tenant ${tenantId}: ${creditReservation.message}`)
+      await logAutomationAttempt(sqlClient, {
+        tenantId,
+        ruleId: rule?.id || null,
+        eventType: canonicalEvent,
+        customerId,
+        recipientPhone,
+        messageContent,
+        referenceId,
+        status: "skipped",
+        errorMessage: creditReservation.message,
+      })
+      return {
+        success: false,
+        skipped: true,
+        error: creditReservation.message,
+        messageContent,
+      }
+    }
+
     let dispatchedViaFonada = false
     let delivered = false
     let deliveryError: string | null = null
 
     if (templateMapping) {
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
       if (fonadaAccountId) {
         const cleanDigits = recipientPhone.replace(/[^0-9]/g, "")
         const tenDigit = cleanDigits.slice(-10)
@@ -901,6 +950,18 @@ export async function triggerWhatsAppAutomation(
       `
     } catch (msgErr) {
       console.error("[WhatsApp Automations] Failed to insert into whatsapp_messages:", msgErr)
+    }
+
+    // Settle or refund reserved WhatsApp credits based on actual delivery result
+    if (delivered) {
+      await finalizeWhatsAppCreditMsgId(sqlClient, creditReservation.transactionId, sendResult.msgId || null)
+    } else {
+      await refundWhatsAppCredit({
+        sql: sqlClient,
+        tenantId,
+        transactionId: creditReservation.transactionId,
+        reason: deliveryError || "WhatsApp delivery failed",
+      })
     }
 
     // Log to whatsapp_automation_logs
@@ -1509,8 +1570,33 @@ export async function runAutomationsCronForTenant(
               const targetTemplate = rule.meta_template_name || "we_miss_you";
               const tenDigit = String(cand.phone).replace(/[^0-9]/g, "").slice(-10);
               let dispatchedViaMeta = false;
+              let legacySent = false;
               let msgId: string | null = null;
               let safePhone = `91${tenDigit}`;
+              let sendErrMsg: string | null = null;
+
+              const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig);
+              const smartCategory = await resolveMetaTemplateBillingCategory({
+                accountId: fonadaAccountId,
+                templateName: targetTemplate,
+                explicitCategory: rule.meta_template_category,
+                eventType: "smart_campaign",
+                isTemplateMessage: true,
+              });
+
+              const smartCredit = await reserveWhatsAppCredit({
+                sql,
+                tenantId,
+                category: smartCategory,
+                templateName: targetTemplate,
+                triggerSource: `smart_campaign:${rule.trigger_type}`,
+                recipientPhone: safePhone,
+              });
+
+              if (!smartCredit.ok) {
+                summary.errors.push(`Smart Campaign "${rule.name}": ${smartCredit.message}`);
+                break;
+              }
 
               // 1. Primary: Official Meta Template Studio dispatch
               try {
@@ -1529,7 +1615,6 @@ export async function runAutomationsCronForTenant(
                   Body_5: bookingLink,
                 };
 
-                const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig);
                 if (fonadaAccountId) {
                   const campaignRes = await sendFonadaCampaign({
                     campaign_name: `${targetTemplate}_${Date.now()}`,
@@ -1542,9 +1627,12 @@ export async function runAutomationsCronForTenant(
                   if (campaignRes.success) {
                     dispatchedViaMeta = true;
                     msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
+                  } else {
+                    sendErrMsg = campaignRes.error || "Meta dispatch failed";
                   }
                 }
-              } catch (fonadaErr) {
+              } catch (fonadaErr: any) {
+                sendErrMsg = fonadaErr?.message || "Meta dispatch exception";
                 console.warn("[WhatsApp Cron] Smart campaign Meta dispatch error:", fonadaErr);
               }
 
@@ -1558,12 +1646,26 @@ export async function runAutomationsCronForTenant(
                   );
                   safePhone = sendResult.safePhone;
                   msgId = sendResult.msgId || null;
+                  legacySent = true;
                 } catch (err: any) {
+                  sendErrMsg = err?.message || sendErrMsg || "Legacy send failed";
                   console.error(`[WhatsApp Cron] Error sending smart campaign to ${cand.phone}:`, err);
                 }
               }
 
-              if (dispatchedViaMeta || msgId) {
+              const didSend = dispatchedViaMeta || legacySent;
+              if (didSend) {
+                await finalizeWhatsAppCreditMsgId(sql, smartCredit.transactionId, msgId);
+              } else {
+                await refundWhatsAppCredit({
+                  sql,
+                  tenantId,
+                  transactionId: smartCredit.transactionId,
+                  reason: sendErrMsg || "Smart campaign delivery failed",
+                });
+              }
+
+              if (didSend) {
                 await sql`
                   INSERT INTO smart_campaign_logs (
                     tenant_id, rule_id, customer_id, customer_phone, customer_name,

@@ -3,6 +3,11 @@ import { sql } from '@/lib/db'
 import { createHash } from 'crypto'
 import { getTenantWhatsAppConfig, DEFAULT_HANVA_WABA_NUMBER } from '@/lib/whatsapp-automations'
 import { sendFonadaCustomerOtp } from '@/lib/fonada-ai'
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+} from '@/lib/whatsapp-credits'
 
 export const dynamic = 'force-dynamic'
 
@@ -108,6 +113,27 @@ export async function POST(req: NextRequest) {
       `079 6537 3459`,
     ]
 
+    const otpCredit = await reserveWhatsAppCredit({
+      sql,
+      tenantId: String(internalTenantId),
+      category: 'OTP',
+      templateName: 'customer_login_otp',
+      triggerSource: 'customer_login_otp',
+      recipientPhone: canonicalPhone,
+      description: 'Customer Login OTP (customer_login_otp)',
+    })
+
+    if (!otpCredit.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Unable to send WhatsApp OTP right now (salon WhatsApp credits exhausted).',
+          errorCode: 'INSUFFICIENT_CREDITS',
+        },
+        { status: 400 }
+      )
+    }
+
     let sendSuccess = false
     let fonadaError = ''
     let sentMsgCandidate = ''
@@ -124,6 +150,7 @@ export async function POST(req: NextRequest) {
 
       if (fonadaAiRes.success) {
         sentMsgId = fonadaAiRes.campaign_id || null
+        await finalizeWhatsAppCreditMsgId(sql, otpCredit.transactionId, sentMsgId)
         sentMsgCandidate = `*${otp}* is your verification code. For your security, do not share this code.`
 
         console.log(`[Customer OTP] ✅ SUCCESS via Fonada AI Campaign! Campaign ID: ${sentMsgId}`)
@@ -250,6 +277,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (sendSuccess) {
+      await finalizeWhatsAppCreditMsgId(sql, otpCredit.transactionId, sentMsgId)
       return NextResponse.json({
         success: true,
         message: 'OTP sent to your WhatsApp number',
@@ -257,6 +285,14 @@ export async function POST(req: NextRequest) {
         wabaNumber: successfulWaba,
       })
     }
+
+    // Refund OTP credit if primary & fallback both failed / no creds
+    await refundWhatsAppCredit({
+      sql,
+      tenantId: String(internalTenantId),
+      transactionId: otpCredit.transactionId,
+      reason: fonadaError || 'WhatsApp OTP delivery failed',
+    })
 
     if (fonadaError) {
       return NextResponse.json({

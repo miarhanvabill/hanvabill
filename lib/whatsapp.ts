@@ -1,6 +1,12 @@
 import { sql as baseSql } from "@/lib/db";
 import { getTenantWhatsAppConfig, DEFAULT_HANVA_WABA_NUMBER } from "@/lib/whatsapp-automations";
 import { sendFonadaCampaign, sendFonadaDirectMessage, resolveFonadaAccountIdByWaba, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai";
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+  resolveMetaTemplateBillingCategory,
+} from "@/lib/whatsapp-credits";
 
 export { DEFAULT_HANVA_WABA_NUMBER };
 
@@ -117,9 +123,31 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     const tenDigit = safePhone.slice(-10);
     let msgId: string | null = null;
     let dispatchedViaFonada = false;
+    let legacyDelivered = false;
+    let sendError: string | null = null;
+
+    const fonadaAccountId = await resolveFonadaAccountIdByWaba(config);
+    const invCategory = await resolveMetaTemplateBillingCategory({
+      accountId: fonadaAccountId,
+      templateName: "new_sale_receipt",
+      eventType: "invoice_receipt",
+      isTemplateMessage: true,
+    });
+
+    const creditRes = await reserveWhatsAppCredit({
+      sql,
+      tenantId,
+      category: invCategory,
+      templateName: "new_sale_receipt",
+      triggerSource: "invoice_receipt",
+      recipientPhone: `91${tenDigit}`,
+    });
+
+    if (!creditRes.ok) {
+      return { success: false, reason: "insufficient_credits", error: creditRes.message };
+    }
 
     try {
-      const fonadaAccountId = await resolveFonadaAccountIdByWaba(config);
       if (fonadaAccountId) {
         const cachedTemplates = await Promise.race([
           getCachedFonadaTemplates(fonadaAccountId).catch(() => []),
@@ -181,9 +209,23 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
         const res = await sendViaHanvaOldApi(config, phone, textMessage);
         safePhone = res.safePhone;
         msgId = res.msgId;
+        legacyDelivered = true;
       } catch (oldErr: any) {
-        console.warn("[WhatsApp Service] Legacy API send failed:", oldErr?.message || oldErr);
+        sendError = oldErr?.message || "Legacy API send failed";
+        console.warn("[WhatsApp Service] Legacy API send failed:", sendError);
       }
+    }
+
+    const invoiceDelivered = dispatchedViaFonada || legacyDelivered;
+    if (invoiceDelivered) {
+      await finalizeWhatsAppCreditMsgId(sql, creditRes.transactionId, msgId);
+    } else {
+      await refundWhatsAppCredit({
+        sql,
+        tenantId,
+        transactionId: creditRes.transactionId,
+        reason: sendError || "Invoice dispatch failed",
+      });
     }
 
     // Save to db
@@ -205,11 +247,15 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
           message_content, direction, status, msg_id, created_at
         ) VALUES (
           ${tenantId}, ${tenantKey}, ${customerId}, ${safePhone}, 'text', 
-          ${textMessage}, 'outbound', 'sent', ${msgId}, NOW()
+          ${textMessage}, 'outbound', ${invoiceDelivered ? 'sent' : 'failed'}, ${msgId}, NOW()
         )
       `;
     } catch (dbErr) {
       console.error("[WhatsApp Service] DB Insert failed:", dbErr);
+    }
+
+    if (!invoiceDelivered) {
+      return { success: false, error: sendError || "Failed to deliver invoice WhatsApp" };
     }
 
     return { success: true, messageId: msgId };
@@ -233,6 +279,19 @@ export async function sendWhatsAppText(tenantId: string, customerPhone: string, 
     safePhone = `91${tenDigit}`;
     let msgId: string | null = null;
     let dispatchedViaFonada = false;
+
+    const normalCredit = await reserveWhatsAppCredit({
+      sql,
+      tenantId,
+      category: "NORMAL",
+      triggerSource: "chat_text",
+      recipientPhone: safePhone,
+      description: "Normal WhatsApp Message",
+    });
+
+    if (!normalCredit.ok) {
+      return { success: false, error: normalCredit.message, errorCode: "INSUFFICIENT_CREDITS" };
+    }
 
     let sendError: string | null = null;
 
@@ -311,7 +370,15 @@ export async function sendWhatsAppText(tenantId: string, customerPhone: string, 
       console.error("[WhatsApp Service] DB Insert failed:", dbErr);
     }
 
-    if (!dispatchedViaFonada) {
+    if (dispatchedViaFonada) {
+      await finalizeWhatsAppCreditMsgId(sql, normalCredit.transactionId, msgId);
+    } else {
+      await refundWhatsAppCredit({
+        sql,
+        tenantId,
+        transactionId: normalCredit.transactionId,
+        reason: sendError || "Failed to deliver message",
+      });
       return { success: false, error: sendError || "Failed to deliver message" };
     }
 

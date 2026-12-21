@@ -71,6 +71,7 @@ import {
   Share2,
   Download,
   X,
+  Wallet,
 } from "lucide-react"
 import { getBusinessSettings, updateBusinessSettings } from "@/app/actions/settings"
 import {
@@ -123,6 +124,15 @@ import {
   generateAiTemplateAction,
   generateAiAfterHoursAction,
 } from "@/app/actions/ai"
+import {
+  getWhatsAppWalletDashboard,
+  type WhatsAppWalletDashboardData,
+} from "@/app/actions/whatsapp-credits"
+import { WhatsAppCreditsPanel } from "@/components/whatsapp/WhatsAppCreditsPanel"
+import {
+  getRateForCategory,
+  normalizeBillingCategory,
+} from "@/lib/whatsapp-credit-utils"
 
 export default function WhatsAppConfigPage() {
   const [activeTab, setActiveTab] = useState("smart-campaigns")
@@ -172,6 +182,7 @@ export default function WhatsAppConfigPage() {
   // Analytics & Logs
   const [analytics, setAnalytics] = useState<WhatsAppAnalyticsData | null>(null)
   const [analyticsLoading, setAnalyticsLoading] = useState(false)
+  const [walletData, setWalletData] = useState<WhatsAppWalletDashboardData | null>(null)
   const [logFilter, setLogFilter] = useState<string>("all")
   const [logSearch, setLogSearch] = useState("")
 
@@ -261,7 +272,7 @@ export default function WhatsAppConfigPage() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search)
       const tab = params.get("tab")
-      if (tab && ["smart-campaigns", "automations", "gateway", "analytics", "meta-templates"].includes(tab)) {
+      if (tab && ["smart-campaigns", "automations", "gateway", "analytics", "meta-templates", "credits"].includes(tab)) {
         setActiveTab(tab)
       }
     }
@@ -270,7 +281,7 @@ export default function WhatsAppConfigPage() {
   const loadAllData = async () => {
     setLoading(true)
     try {
-      const [settings, fetchedRules, fetchedAnalytics, smartRulesRes, fetchedAfterHours, fetchedTemplates, fonadaAcctsRes, tenantCtx] = await Promise.all([
+      const [settings, fetchedRules, fetchedAnalytics, smartRulesRes, fetchedAfterHours, fetchedTemplates, fonadaAcctsRes, tenantCtx, fetchedWallet] = await Promise.all([
         getBusinessSettings().catch((err) => { console.warn("[loadAllData] settings error:", err); return null; }),
         getAutomationRules().catch((err) => { console.warn("[loadAllData] rules error:", err); return []; }),
         getWhatsAppAnalytics().catch((err) => { console.warn("[loadAllData] analytics error:", err); return null; }),
@@ -279,6 +290,7 @@ export default function WhatsAppConfigPage() {
         fetchMetaTemplates().catch((err) => { console.warn("[loadAllData] templates error:", err); return []; }),
         getAvailableFonadaAccounts().catch(() => ({ success: false, accounts: [] })),
         getWhatsAppTenantContext().catch(() => ({ tenantId: "" })),
+        getWhatsAppWalletDashboard().catch((err) => { console.warn("[loadAllData] wallet error:", err); return null; }),
       ])
       if (tenantCtx?.tenantId) setTenantIdForWebhook(tenantCtx.tenantId)
       if (fonadaAcctsRes?.success && Array.isArray(fonadaAcctsRes.accounts)) {
@@ -318,11 +330,21 @@ export default function WhatsAppConfigPage() {
 
       setRules(fetchedRules || [])
       setAnalytics(fetchedAnalytics)
+      if (fetchedWallet) setWalletData(fetchedWallet)
     } catch (error) {
       console.error("Error loading WhatsApp dashboard data:", error)
       toast.error("Failed to load some settings")
     } finally {
       setLoading(false)
+    }
+  }
+
+  const refreshWalletData = async () => {
+    try {
+      const fetched = await getWhatsAppWalletDashboard()
+      if (fetched) setWalletData(fetched)
+    } catch (err) {
+      console.warn("[refreshWalletData] error:", err)
     }
   }
 
@@ -453,6 +475,8 @@ export default function WhatsAppConfigPage() {
         toast.success(`Automation completed! Sent to ${res.sentCount || 0} matching customer(s).`)
         const refreshed = await getSmartCampaignRules()
         if (refreshed.success && refreshed.data) setSmartRules(refreshed.data)
+        refreshWalletData()
+        getWhatsAppAnalytics().then((a) => setAnalytics(a)).catch(() => {})
       } else {
         toast.error(res.error || "Failed to trigger campaign")
       }
@@ -962,8 +986,9 @@ export default function WhatsAppConfigPage() {
       if (res.success) {
         toast.success("Test message dispatched to " + testPhoneNumber)
         setTestModalOpen(false)
-        // Refresh analytics
+        // Refresh analytics & credits wallet
         getWhatsAppAnalytics().then((a) => setAnalytics(a))
+        refreshWalletData()
       } else {
         toast.error(res.message)
       }
@@ -1183,6 +1208,26 @@ export default function WhatsAppConfigPage() {
                 <span className="text-[11px] text-slate-500 font-medium">
                   WhatsApp Cloud API v20
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("credits")}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border transition-colors cursor-pointer ${
+                    walletData?.isExhausted
+                      ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                      : walletData?.isLowBalance
+                      ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                      : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
+                  }`}
+                >
+                  <Wallet className="w-3 h-3" />
+                  <span>
+                    Wallet: ₹
+                    {(walletData?.wallet.balance ?? 0).toLocaleString("en-IN", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </span>
+                </button>
               </div>
               <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 truncate">
                 {gatewayData.salonName || "Salon"} WhatsApp Control Hub
@@ -1222,7 +1267,7 @@ export default function WhatsAppConfigPage() {
           </div>
 
           {/* Live Telemetry Summary Row */}
-          <div className="bg-slate-50/80 border-t border-slate-100 px-5 sm:px-6 py-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+          <div className="bg-slate-50/80 border-t border-slate-100 px-5 sm:px-6 py-3 grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center shrink-0">
                 <Radio className={`w-4 h-4 ${gatewayData.enabled ? "text-emerald-600" : "text-slate-400"}`} />
@@ -1276,6 +1321,34 @@ export default function WhatsAppConfigPage() {
                 </span>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("credits")}
+              className="flex items-center gap-2.5 text-left rounded-lg px-2 py-1 -mx-2 -my-1 hover:bg-white transition-colors cursor-pointer"
+            >
+              <div className={`w-8 h-8 rounded-lg bg-white border flex items-center justify-center shrink-0 ${
+                walletData?.isExhausted
+                  ? "border-rose-200"
+                  : walletData?.isLowBalance
+                  ? "border-amber-200"
+                  : "border-emerald-200"
+              }`}>
+                <Wallet className={`w-4 h-4 ${
+                  walletData?.isExhausted
+                    ? "text-rose-600"
+                    : walletData?.isLowBalance
+                    ? "text-amber-600"
+                    : "text-emerald-600"
+                }`} />
+              </div>
+              <div className="min-w-0">
+                <span className="text-[11px] text-slate-500 block">WhatsApp Credits</span>
+                <span className="font-bold text-slate-900 tabular-nums block truncate">
+                  ₹{(walletData?.wallet.balance ?? 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            </button>
           </div>
         </div>
 
@@ -1326,6 +1399,16 @@ export default function WhatsAppConfigPage() {
               >
                 <Activity className="w-3.5 h-3.5" />
                 <span>Delivery Logs &amp; Analytics</span>
+              </TabsTrigger>
+              <TabsTrigger
+                value="credits"
+                className="px-3.5 py-2 rounded-lg text-xs sm:text-[13px] font-semibold gap-2 whitespace-nowrap shrink-0 text-slate-600 hover:text-slate-900 hover:bg-slate-100/80 data-[state=active]:bg-emerald-600 data-[state=active]:text-white data-[state=active]:shadow-xs transition-all"
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                <span>Credits &amp; Wallet</span>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-black/10 tabular-nums">
+                  ₹{Math.floor(walletData?.wallet.balance ?? 0).toLocaleString("en-IN")}
+                </span>
               </TabsTrigger>
             </TabsList>
           </div>
@@ -2152,6 +2235,17 @@ export default function WhatsAppConfigPage() {
                                 </span>
                               )}
                             </Badge>
+
+                            {(() => {
+                              const syncedMatch = metaTemplates.find((t) => t.name === (rule.meta_template_name || "we_miss_you"))
+                              const resolvedCat = normalizeBillingCategory(rule.meta_template_category || syncedMatch?.category || "MARKETING")
+                              const rate = getRateForCategory(resolvedCat, walletData?.wallet)
+                              return (
+                                <Badge variant="outline" className="bg-indigo-50 text-indigo-800 border-indigo-200 text-[11px] font-semibold">
+                                  {resolvedCat} • ₹{rate.toFixed(2)}/msg
+                                </Badge>
+                              )
+                            })()}
                           </div>
 
                           <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-700 whitespace-pre-wrap line-clamp-3">
@@ -3054,6 +3148,17 @@ export default function WhatsAppConfigPage() {
               </CardContent>
             </Card>
           </TabsContent>
+
+          {/* ============================================================ */}
+          {/* TAB 6: CREDITS & WALLET */}
+          {/* ============================================================ */}
+          <TabsContent value="credits" className="m-0">
+            <WhatsAppCreditsPanel
+              data={walletData}
+              loading={loading}
+              onRefresh={refreshWalletData}
+            />
+          </TabsContent>
         </Tabs>
       </main>
 
@@ -3518,10 +3623,10 @@ export default function WhatsAppConfigPage() {
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="space-y-1">
-                    <Label className="text-[11px] font-semibold text-emerald-900">Meta Category</Label>
+                    <Label className="text-[11px] font-semibold text-emerald-900">Meta Category (All Supported)</Label>
                     <Select
                       value={currentDraft.meta_template_category || "MARKETING"}
-                      onValueChange={(val: "MARKETING" | "UTILITY") =>
+                      onValueChange={(val: "MARKETING" | "UTILITY" | "AUTHENTICATION") =>
                         setCurrentDraft((prev) => ({ ...prev, meta_template_category: val }))
                       }
                     >
@@ -3529,14 +3634,21 @@ export default function WhatsAppConfigPage() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="MARKETING">Marketing (Promos)</SelectItem>
-                        <SelectItem value="UTILITY">Utility (Reminders)</SelectItem>
+                        <SelectItem value="MARKETING">
+                          Marketing (Promos • ₹{getRateForCategory("MARKETING", walletData?.wallet).toFixed(2)}/msg)
+                        </SelectItem>
+                        <SelectItem value="UTILITY">
+                          Utility (Reminders • ₹{getRateForCategory("UTILITY", walletData?.wallet).toFixed(2)}/msg)
+                        </SelectItem>
+                        <SelectItem value="AUTHENTICATION">
+                          Authentication / OTP (₹{getRateForCategory("OTP", walletData?.wallet).toFixed(2)}/msg)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-[11px] font-semibold text-emerald-900">Link Existing Template</Label>
+                    <Label className="text-[11px] font-semibold text-emerald-900">Link Synced Campaign Template</Label>
                     <Select
                       value={currentDraft.meta_template_name || ""}
                       onValueChange={(val) => {
@@ -3547,24 +3659,38 @@ export default function WhatsAppConfigPage() {
                             auto_push_to_meta: true,
                           }))
                         } else {
+                          const picked = metaTemplates.find((t) => t.name === val)
+                          const rawCat = String(picked?.category || "").toUpperCase()
+                          const mappedCat: "MARKETING" | "UTILITY" | "AUTHENTICATION" =
+                            rawCat.includes("AUTH") || rawCat.includes("OTP")
+                              ? "AUTHENTICATION"
+                              : rawCat.includes("UTIL")
+                              ? "UTILITY"
+                              : "MARKETING"
                           setCurrentDraft((prev) => ({
                             ...prev,
                             meta_template_name: val,
+                            meta_template_category: mappedCat,
                             auto_push_to_meta: false,
                           }))
                         }
                       }}
                     >
                       <SelectTrigger className="h-8 text-xs bg-white border-emerald-300 truncate">
-                        <SelectValue placeholder="Auto-push new or pick..." />
+                        <SelectValue placeholder="Auto-push new or pick synced..." />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="__new__">✨ Auto-push New to Meta Studio</SelectItem>
-                        {metaTemplates.map((t) => (
-                          <SelectItem key={t.id || t.name} value={t.name}>
-                            {t.name} ({t.status})
-                          </SelectItem>
-                        ))}
+                        {metaTemplates.map((t) => {
+                          const cat = String(t.category || "MARKETING").toUpperCase()
+                          const billingCat = normalizeBillingCategory(cat)
+                          const rate = getRateForCategory(billingCat, walletData?.wallet)
+                          return (
+                            <SelectItem key={t.id || t.name} value={t.name}>
+                              {t.name} ({cat} • ₹{rate.toFixed(2)} • {t.status})
+                            </SelectItem>
+                          )
+                        })}
                       </SelectContent>
                     </Select>
                   </div>

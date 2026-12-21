@@ -3,6 +3,12 @@ import { getAuthenticatedSql, sql as baseSql } from "@/lib/db";
 import { sendFonadaDirectMessage, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai";
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations";
 import { getAfterHoursSettings } from "@/app/actions/whatsapp-templates";
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+  refundWhatsAppCreditByMsgId,
+} from "@/lib/whatsapp-credits";
 
 // Normalize msgType from provider (uppercase) to DB-valid values
 function normalizeMessageType(msgType?: string): string {
@@ -402,11 +408,34 @@ export async function POST(req: Request) {
 
               const waCfg = await getTenantWhatsAppConfig(sql, String(internalTenantId)).catch(() => null);
               const tenantAcctId = waCfg ? await resolveFonadaAccountIdByWaba(waCfg).catch(() => null) : null;
+              const reschCredit = await reserveWhatsAppCredit({
+                sql,
+                tenantId: String(internalTenantId),
+                category: "NORMAL",
+                triggerSource: "webhook_reschedule_link",
+                recipientPhone: phone,
+                description: "Normal Message (Reschedule Auto-Reply)",
+              });
+              if (!reschCredit.ok) {
+                console.warn(`[WhatsApp Webhook] Skipped reschedule auto-reply for tenant ${internalTenantId}: ${reschCredit.message}`);
+                buttonActionHandled = true;
+                throw new Error("__SKIP_RESCHEDULE_INSUFFICIENT_CREDITS__");
+              }
               const sendRes = await sendFonadaDirectMessage({
                 phone,
                 text: rescheduleText,
                 accountId: tenantAcctId || undefined,
               });
+              if (sendRes.success) {
+                await finalizeWhatsAppCreditMsgId(sql, reschCredit.transactionId, sendRes.messageId || null);
+              } else {
+                await refundWhatsAppCredit({
+                  sql,
+                  tenantId: String(internalTenantId),
+                  transactionId: reschCredit.transactionId,
+                  reason: sendRes.error || "Reschedule auto-reply failed",
+                });
+              }
 
               await sql`
                 INSERT INTO whatsapp_messages (
@@ -423,8 +452,10 @@ export async function POST(req: Request) {
 
               buttonActionHandled = true;
               console.log(`[WhatsApp Webhook] Sent reschedule link to ${phone} for slug "${slug}"`);
-            } catch (err) {
-              console.error("[WhatsApp Webhook] Error handling reschedule button:", err);
+            } catch (err: any) {
+              if (!String(err?.message || "").includes("__SKIP_RESCHEDULE_INSUFFICIENT_CREDITS__")) {
+                console.error("[WhatsApp Webhook] Error handling reschedule button:", err);
+              }
             }
           }
         }
@@ -511,11 +542,33 @@ export async function POST(req: Request) {
                 .replace(/\{\s*salon_name\s*\}/gi, salonName)
                 .replace(/\{\s*booking_link\s*\}/gi, bookingUrl);
 
+              const ahCredit = await reserveWhatsAppCredit({
+                sql,
+                tenantId: String(internalTenantId),
+                category: "NORMAL",
+                triggerSource: "after_hours_auto_reply",
+                recipientPhone: phone,
+                description: "Normal Message (After-Hours Auto-Reply)",
+              });
+              if (!ahCredit.ok) {
+                console.warn(`[WhatsApp Webhook] Skipped after-hours auto-reply for tenant ${internalTenantId}: ${ahCredit.message}`);
+                throw new Error("__SKIP_AFTER_HOURS_INSUFFICIENT_CREDITS__");
+              }
               const sendRes = await sendFonadaDirectMessage({
                 phone,
                 text: autoReplyText,
                 accountId: tenantAcctId || undefined,
               });
+              if (sendRes.success) {
+                await finalizeWhatsAppCreditMsgId(sql, ahCredit.transactionId, sendRes.messageId || null);
+              } else {
+                await refundWhatsAppCredit({
+                  sql,
+                  tenantId: String(internalTenantId),
+                  transactionId: ahCredit.transactionId,
+                  reason: sendRes.error || "After-hours auto-reply failed",
+                });
+              }
 
               await sql`
                 INSERT INTO whatsapp_messages (
@@ -534,8 +587,10 @@ export async function POST(req: Request) {
             } else {
               console.log(`[WhatsApp Webhook] After-hours auto-reply throttled for ${phone} (already replied within 6 hours)`);
             }
-          } catch (err) {
-            console.error("[WhatsApp Webhook] Error in after-hours auto-responder:", err);
+          } catch (err: any) {
+            if (!String(err?.message || "").includes("__SKIP_AFTER_HOURS_INSUFFICIENT_CREDITS__")) {
+              console.error("[WhatsApp Webhook] Error in after-hours auto-responder:", err);
+            }
           }
         }
       } catch (e) {
@@ -606,6 +661,9 @@ export async function POST(req: Request) {
                 ORDER BY created_at DESC LIMIT 1
               )
             `.catch(() => {});
+            if (details.msgId) {
+              await refundWhatsAppCreditByMsgId(sql, String(internalTenantId), details.msgId, "Gateway reported delivery failure");
+            }
           }
         }
 

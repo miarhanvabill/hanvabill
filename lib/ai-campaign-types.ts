@@ -26,7 +26,7 @@ export interface SmartCampaignRuleDraft {
   meta_template_name?: string | null;
   meta_template_id?: string | null;
   meta_template_status?: string | null;
-  meta_template_category?: "MARKETING" | "UTILITY";
+  meta_template_category?: "MARKETING" | "UTILITY" | "AUTHENTICATION";
   auto_push_to_meta?: boolean;
 }
 

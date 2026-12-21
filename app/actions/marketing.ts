@@ -5,6 +5,11 @@ import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
 import { sendViaHanvaOldApi } from "@/lib/whatsapp"
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+} from "@/lib/whatsapp-credits"
 
 export interface Campaign {
   id: number
@@ -485,6 +490,7 @@ export async function sendCampaignNow(campaignId: number) {
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
       let sentCount = 0
       let failedCount = 0
+      let creditStopMsg = ""
 
       for (const cust of customers) {
         if (!cust.phone_number) continue
@@ -495,18 +501,45 @@ export async function sendCampaignNow(campaignId: number) {
           .replace(/\{\{salon_name\}\}/gi, waConfig.salonName || "Hanva Salon")
           .replace(/\{\{business_name\}\}/gi, waConfig.salonName || "Hanva Salon")
 
-        if (campaign.type === "whatsapp" && waConfig.instanceId) {
+        if (campaign.type === "whatsapp" && waConfig.enabled && waConfig.userid && waConfig.password && waConfig.wabaNumber) {
+          const mktCredit = await reserveWhatsAppCredit({
+            sql,
+            tenantId,
+            category: "MARKETING",
+            templateName: campaign.name,
+            triggerSource: `marketing_campaign:${campaignId}`,
+            recipientPhone: cust.phone_number,
+            description: `Marketing Campaign: ${campaign.name}`,
+          })
+
+          if (!mktCredit.ok) {
+            creditStopMsg = mktCredit.message
+            break
+          }
+
           try {
-            await sendViaHanvaOldApi(waConfig, cust.phone_number, personalizedMsg)
+            const sendRes = await sendViaHanvaOldApi(waConfig, cust.phone_number, personalizedMsg)
+            await finalizeWhatsAppCreditMsgId(sql, mktCredit.transactionId, sendRes?.msgId || null)
             sentCount++
-          } catch (e) {
+          } catch (e: any) {
             console.error(`Broadcast error for ${cust.phone_number}:`, e)
+            await refundWhatsAppCredit({
+              sql,
+              tenantId,
+              transactionId: mktCredit.transactionId,
+              reason: e?.message || "Marketing campaign dispatch failed",
+            })
             failedCount++
           }
-        } else {
-          // In test/demo mode or non-whatsapp
+        } else if (campaign.type !== "whatsapp") {
           sentCount++
+        } else {
+          failedCount++
         }
+      }
+
+      if (creditStopMsg && sentCount === 0) {
+        return { success: false, message: creditStopMsg }
       }
 
       await sql`
@@ -518,9 +551,12 @@ export async function sendCampaignNow(campaignId: number) {
       `
 
       revalidatePath("/marketing")
+      revalidatePath("/manage/whatsapp-config")
       return {
         success: true,
-        message: `Campaign broadcast sent to ${sentCount} recipient(s)!`,
+        message: creditStopMsg
+          ? `Campaign sent to ${sentCount} recipient(s); paused early: ${creditStopMsg}`
+          : `Campaign broadcast sent to ${sentCount} recipient(s)!`,
         sentCount,
         failedCount,
       }

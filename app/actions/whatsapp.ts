@@ -10,6 +10,12 @@ import {
   getCachedFonadaTemplates,
 } from "@/lib/fonada-ai"
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+  resolveMetaTemplateBillingCategory,
+} from "@/lib/whatsapp-credits"
 import type { FonadaAudienceRow } from "@/lib/fonada-ai"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getBusinessSettings } from "@/app/actions/settings"
@@ -362,6 +368,13 @@ export async function sendWhatsAppMessage(data: {
             success: false,
             message: "The 24-hour customer window has expired. Please send an approved template below to re-open the conversation.",
             errorCode: "131047",
+          }
+        }
+        if ((result as any).errorCode === "INSUFFICIENT_CREDITS" || err.includes("insufficient whatsapp credits")) {
+          return {
+            success: false,
+            message: result.error || "Insufficient WhatsApp credits. Please top up your wallet.",
+            errorCode: "INSUFFICIENT_CREDITS",
           }
         }
         if (err.includes("131026")) {
@@ -760,12 +773,40 @@ export async function sendInteractiveChatButtons(params: {
         }
       }
 
+      const btnCredit = await reserveWhatsAppCredit({
+        sql,
+        tenantId,
+        category: "NORMAL",
+        triggerSource: "chat_interactive",
+        recipientPhone: safePhone,
+        description: "Normal Message (Interactive Buttons)",
+      })
+
+      if (!btnCredit.ok) {
+        return {
+          success: false,
+          message: btnCredit.message,
+          errorCode: "INSUFFICIENT_CREDITS",
+        }
+      }
+
       const fonadaRes = await sendFonadaInteractiveMessage({
         phone: safePhone,
         bodyText: params.bodyText.trim(),
         buttons: params.buttons,
         accountId: fonadaAccountId,
       })
+
+      if (fonadaRes.success) {
+        await finalizeWhatsAppCreditMsgId(sql, btnCredit.transactionId, fonadaRes.messageId || null)
+      } else {
+        await refundWhatsAppCredit({
+          sql,
+          tenantId,
+          transactionId: btnCredit.transactionId,
+          reason: fonadaRes.error || "Interactive message delivery failed",
+        })
+      }
 
       const messageContent =
         params.bodyText.trim() +
@@ -878,6 +919,23 @@ export async function sendMediaChatAttachment(params: {
         }
       }
 
+      const mediaCredit = await reserveWhatsAppCredit({
+        sql,
+        tenantId,
+        category: "NORMAL",
+        triggerSource: `chat_media:${params.mediaType}`,
+        recipientPhone: safePhone,
+        description: `Normal Message (${params.mediaType === "image" ? "Image" : "Document"} Attachment)`,
+      })
+
+      if (!mediaCredit.ok) {
+        return {
+          success: false,
+          message: mediaCredit.message,
+          errorCode: "INSUFFICIENT_CREDITS",
+        }
+      }
+
       let fonadaRes: { success: boolean; messageId?: string; error?: string }
 
       if (params.mediaType === "image") {
@@ -894,6 +952,17 @@ export async function sendMediaChatAttachment(params: {
           filename: params.filename?.trim() || "document.pdf",
           caption: params.caption?.trim(),
           accountId: fonadaAccountId,
+        })
+      }
+
+      if (fonadaRes.success) {
+        await finalizeWhatsAppCreditMsgId(sql, mediaCredit.transactionId, fonadaRes.messageId || null)
+      } else {
+        await refundWhatsAppCredit({
+          sql,
+          tenantId,
+          transactionId: mediaCredit.transactionId,
+          reason: fonadaRes.error || "Media attachment delivery failed",
         })
       }
 
@@ -1078,6 +1147,30 @@ export async function sendReengagementTemplate(params: {
       const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
       const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
 
+      const tplCategory = await resolveMetaTemplateBillingCategory({
+        accountId: fonadaAccountId,
+        templateName: targetTemplate,
+        isTemplateMessage: true,
+      })
+
+      const tplCredit = await reserveWhatsAppCredit({
+        sql,
+        tenantId,
+        category: tplCategory,
+        templateName: targetTemplate,
+        triggerSource: "chat_reengagement",
+        recipientPhone: safePhone,
+        description: `${tplCategory} template: ${targetTemplate}`,
+      })
+
+      if (!tplCredit.ok) {
+        return {
+          success: false,
+          message: tplCredit.message,
+          errorCode: "INSUFFICIENT_CREDITS",
+        }
+      }
+
       let campaignRes: { success: boolean; campaign_id?: string; error?: string } = {
         success: false,
       }
@@ -1136,7 +1229,15 @@ export async function sendReengagementTemplate(params: {
         )
       `
 
-      if (!campaignRes.success) {
+      if (campaignRes.success) {
+        await finalizeWhatsAppCreditMsgId(sql, tplCredit.transactionId, campaignRes.campaign_id || null)
+      } else {
+        await refundWhatsAppCredit({
+          sql,
+          tenantId,
+          transactionId: tplCredit.transactionId,
+          reason: campaignRes.error || "Template dispatch failed",
+        })
         return {
           success: false,
           message: campaignRes.error || "Failed to dispatch re-engagement template",

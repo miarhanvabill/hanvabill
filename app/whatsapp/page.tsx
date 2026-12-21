@@ -55,6 +55,8 @@ import {
   Image as ImageIcon,
   MousePointerClick,
   RotateCcw,
+  Wallet,
+  AlertTriangle,
 } from "lucide-react"
 import {
   getWhatsAppMessages,
@@ -76,6 +78,14 @@ import { getCustomers, type Customer } from "@/app/actions/customers"
 import { fetchMetaTemplates } from "@/app/actions/whatsapp-templates"
 import type { MetaTemplate } from "@/lib/whatsapp-templates-constants"
 import { getBusinessSettings } from "@/app/actions/settings"
+import {
+  getWhatsAppWalletSummary,
+  type WhatsAppWalletSummary,
+} from "@/app/actions/whatsapp-credits"
+import {
+  getRateForCategory,
+  normalizeBillingCategory,
+} from "@/lib/whatsapp-credit-utils"
 
 export default function WhatsAppPage() {
   const [conversations, setConversations] = useState<ChatConversation[]>([])
@@ -93,6 +103,7 @@ export default function WhatsAppPage() {
   const [templateLoading, setTemplateLoading] = useState(false)
   const [salonName, setSalonName] = useState("Hanva Salon")
   const [approvedTemplates, setApprovedTemplates] = useState<MetaTemplate[]>([])
+  const [walletSummary, setWalletSummary] = useState<WhatsAppWalletSummary | null>(null)
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false)
   const [retryingMessageId, setRetryingMessageId] = useState<number | null>(null)
 
@@ -232,13 +243,23 @@ export default function WhatsAppPage() {
     }
   }, [messages, windowStatus])
 
+  const refreshWalletSummary = async () => {
+    try {
+      const w = await getWhatsAppWalletSummary()
+      if (w) setWalletSummary(w)
+    } catch {
+      // Non-blocking UI refresh
+    }
+  }
+
   const loadInitialData = async () => {
     setLoading(true)
     try {
-      const [convos, metaTpls, settings] = await Promise.all([
+      const [convos, metaTpls, settings, walletRes] = await Promise.all([
         getChatConversations(),
         fetchMetaTemplates("APPROVED").catch(() => []),
         getBusinessSettings().catch(() => null),
+        getWhatsAppWalletSummary().catch(() => null),
       ])
       setConversations(convos || [])
       if (Array.isArray(metaTpls)) {
@@ -246,6 +267,9 @@ export default function WhatsAppPage() {
       }
       if (settings?.profile?.salonName) {
         setSalonName(settings.profile.salonName)
+      }
+      if (walletRes) {
+        setWalletSummary(walletRes)
       }
       if (convos && convos.length > 0 && !selectedPhone) {
         setSelectedPhone(convos[0].phoneNumber)
@@ -328,6 +352,7 @@ export default function WhatsAppPage() {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId))
         loadChatMessages(selectedPhone)
         getChatConversations().then((c) => setConversations(c))
+        refreshWalletSummary()
       } else {
         // Remove optimistic on failure too
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId))
@@ -352,61 +377,74 @@ export default function WhatsAppPage() {
     }
   }
 
-  const FALLBACK_QUICK_TEMPLATES: { name: string; label: string; emoji: string; body: string; hasUrlButton?: boolean }[] = [
+  const FALLBACK_QUICK_TEMPLATES: { name: string; label: string; emoji: string; category: string; body: string; hasUrlButton?: boolean }[] = [
     {
       name: "booking_created",
       label: "Booking Confirmation",
       emoji: "📅",
+      category: "UTILITY",
       body: "Hi {{1}}, your appointment at {{2}} for {{3}} on {{4}} at {{5}} with {{6}} is confirmed.",
     },
     {
       name: "reminder_24h",
       label: "Appointment Reminder",
       emoji: "⏰",
+      category: "UTILITY",
       body: "Hi {{1}}, friendly reminder for your appointment at {{2}} tomorrow ({{3}}) at {{4}} for {{5}} with {{6}}.",
     },
     {
       name: "review_request",
       label: "Google Review Request",
       emoji: "⭐",
+      category: "UTILITY",
       body: "Hi {{1}}, thank you for visiting {{2}}! Share your feedback with us: {{3}}",
     },
     {
       name: "we_miss_you",
       label: "We Miss You Win-back",
       emoji: "💛",
+      category: "MARKETING",
       body: "Hi {{1}}, we miss you at {{2}}! Use code {{3}} on your next visit.",
     },
     {
       name: "new_sale_receipt",
       label: "Digital Sale Receipt",
       emoji: "🧾",
+      category: "UTILITY",
       body: "Hello {{1}}! Thank you for visiting {{2}}. Invoice: {{3}}, Items: {{4}}, Paid via: {{5}}, Total: ₹{{6}}, Receipt: {{7}}",
       hasUrlButton: true,
     },
   ]
 
   const templateMenuList = useMemo(() => {
-    const map = new Map<string, { name: string; label: string; emoji: string; body: string; hasUrlButton?: boolean }>()
+    const map = new Map<string, { name: string; label: string; emoji: string; category: string; rate: number; body: string; hasUrlButton?: boolean }>()
     for (const tpl of approvedTemplates) {
       const bodyComp = tpl.components?.find((c) => c.type === "BODY")
       const btnComp = tpl.components?.find((c) => c.type === "BUTTONS")
       const hasUrlBtn = Boolean(btnComp?.buttons?.some((b) => b.type === "URL" && (b.url || "").includes("{{")))
+      const billingCat = normalizeBillingCategory(tpl.category || "UTILITY")
       map.set(tpl.name, {
         name: tpl.name,
         label: tpl.name.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase()),
-        emoji: "⚡",
+        emoji: billingCat === "MARKETING" ? "📣" : billingCat === "OTP" ? "🔐" : "⚡",
+        category: billingCat,
+        rate: getRateForCategory(billingCat, walletSummary),
         body: bodyComp?.text || "",
         hasUrlButton: hasUrlBtn,
       })
     }
     if (map.size === 0) {
       for (const fallback of FALLBACK_QUICK_TEMPLATES) {
-        map.set(fallback.name, fallback)
+        const billingCat = normalizeBillingCategory(fallback.category)
+        map.set(fallback.name, {
+          ...fallback,
+          category: billingCat,
+          rate: getRateForCategory(billingCat, walletSummary),
+        })
       }
     }
     return Array.from(map.values())
-  }, [approvedTemplates])
+  }, [approvedTemplates, walletSummary])
 
   const dispatchTemplate = async (templateName: string, customVariables?: Record<string, string>) => {
     if (!selectedPhone) return
@@ -428,6 +466,7 @@ export default function WhatsAppPage() {
         loadChatMessages(selectedPhone)
         loadSidebar(selectedPhone)
         getChatConversations().then((c) => setConversations(c))
+        refreshWalletSummary()
       } else {
         toast.error(res.message || "Failed to dispatch template", { id: toastId })
       }
@@ -523,6 +562,7 @@ export default function WhatsAppPage() {
           toast.success("Message resent successfully")
           loadChatMessages(selectedPhone)
           getChatConversations().then((c) => setConversations(c))
+          refreshWalletSummary()
         } else if (res.errorCode === "131047") {
           toast.error("24h window closed — use Send Template below to re-engage first.")
         } else {
@@ -587,6 +627,7 @@ export default function WhatsAppPage() {
         setInteractiveModalOpen(false)
         loadChatMessages(selectedPhone)
         getChatConversations().then((c) => setConversations(c))
+        refreshWalletSummary()
       } else {
         if (res.errorCode === "131047") {
           toast.error("The 24-hour customer window has expired. Please send an approved template to re-open the conversation.")
@@ -630,6 +671,7 @@ export default function WhatsAppPage() {
         setMediaCaption("")
         loadChatMessages(selectedPhone)
         getChatConversations().then((c) => setConversations(c))
+        refreshWalletSummary()
       } else {
         if (res.errorCode === "131047") {
           toast.error("The 24-hour customer window has expired. Please send an approved template to re-open the conversation.")
@@ -675,6 +717,7 @@ export default function WhatsAppPage() {
         toast.success(`Action dispatched: ${actionType.toUpperCase()}`)
         loadChatMessages(selectedPhone)
         getChatConversations().then((c) => setConversations(c))
+        refreshWalletSummary()
       } else {
         toast.error(res.message || "Quick action failed")
       }
@@ -789,7 +832,26 @@ export default function WhatsAppPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          {walletSummary && (
+            <Link
+              href="/manage/whatsapp-config?tab=credits"
+              title="View WhatsApp Credits & Transaction Ledger"
+              className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg border text-xs font-semibold transition-colors ${
+                walletSummary.isExhausted
+                  ? "bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100"
+                  : walletSummary.isLowBalance
+                  ? "bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100"
+                  : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
+              }`}
+            >
+              <Wallet className="w-3.5 h-3.5" />
+              <span className="tabular-nums">
+                ₹{walletSummary.balance.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </span>
+            </Link>
+          )}
+
           <Button
             size="sm"
             onClick={openNewChatDialog}
@@ -1247,17 +1309,22 @@ export default function WhatsAppPage() {
                       Templates ▾
                     </button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="w-64 max-h-72 overflow-y-auto text-xs">
+                  <DropdownMenuContent align="start" className="w-72 max-h-72 overflow-y-auto text-xs">
                     {templateMenuList.map((tpl) => (
                       <DropdownMenuItem
                         key={tpl.name}
                         onClick={() => handleSendReengagementTemplate(tpl.name)}
                         className="cursor-pointer gap-2 py-2"
                       >
-                        <span className="text-sm">{tpl.emoji}</span>
-                        <div className="min-w-0">
-                          <p className="font-semibold truncate">{tpl.label}</p>
-                          <p className="text-[10px] text-slate-400 font-mono truncate">{tpl.name}</p>
+                        <span className="text-sm shrink-0">{tpl.emoji}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="font-semibold truncate">{tpl.label}</p>
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                              ₹{tpl.rate.toFixed(2)}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-slate-400 font-mono truncate">{tpl.name} • {tpl.category}</p>
                         </div>
                       </DropdownMenuItem>
                     ))}
@@ -1337,17 +1404,22 @@ export default function WhatsAppPage() {
                         Send Template ⚡
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-64 max-h-72 overflow-y-auto text-xs">
+                    <DropdownMenuContent align="end" className="w-72 max-h-72 overflow-y-auto text-xs">
                       {templateMenuList.map((tpl) => (
                         <DropdownMenuItem
                           key={tpl.name}
                           onClick={() => handleSendReengagementTemplate(tpl.name)}
                           className="cursor-pointer gap-2 py-2"
                         >
-                          <span className="text-sm">{tpl.emoji}</span>
-                          <div className="min-w-0">
-                            <p className="font-semibold truncate">{tpl.label}</p>
-                            <p className="text-[10px] text-slate-400 font-mono truncate">{tpl.name}</p>
+                          <span className="text-sm shrink-0">{tpl.emoji}</span>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-semibold truncate">{tpl.label}</p>
+                              <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0 tabular-nums">
+                                ₹{tpl.rate.toFixed(2)}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-slate-400 font-mono truncate">{tpl.name} • {tpl.category}</p>
                           </div>
                         </DropdownMenuItem>
                       ))}
@@ -1375,6 +1447,36 @@ export default function WhatsAppPage() {
                   ))}
                 </div>
               )}
+
+              {/* Exhausted / Low Credit Guard Strip */}
+              {walletSummary?.isExhausted ? (
+                <div className="bg-rose-50 border-t border-rose-200 px-4 py-2 flex items-center justify-between gap-3 text-xs text-rose-800 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span className="font-medium truncate">
+                      WhatsApp Credits exhausted (₹{walletSummary.balance.toFixed(2)}). Outbound messages are paused until recharged via database.
+                    </span>
+                  </div>
+                  <Link
+                    href="/manage/whatsapp-config?tab=credits"
+                    className="font-bold underline shrink-0 text-rose-900 hover:text-rose-700"
+                  >
+                    Open Wallet →
+                  </Link>
+                </div>
+              ) : walletSummary?.isLowBalance ? (
+                <div className="bg-amber-50/90 border-t border-amber-200 px-4 py-1.5 flex items-center justify-between gap-3 text-[11px] text-amber-900 shrink-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Wallet className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="truncate">
+                      Low WhatsApp Balance: <strong>₹{walletSummary.balance.toFixed(2)}</strong> remaining
+                    </span>
+                  </div>
+                  <Link href="/manage/whatsapp-config?tab=credits" className="font-semibold underline shrink-0">
+                    View Ledger
+                  </Link>
+                </div>
+              ) : null}
 
               {/* Message Composer Footer */}
               <div className="bg-white p-3 border-t border-slate-200 flex items-end gap-2 shrink-0">

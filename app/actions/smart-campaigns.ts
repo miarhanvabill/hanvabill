@@ -11,7 +11,13 @@ import {
 import { triggerWhatsAppAutomation, interpolateTemplate } from "@/lib/whatsapp-automations";
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations";
 import { sendViaHanvaOldApi } from "@/lib/whatsapp";
-import { sendFonadaCampaign } from "@/lib/fonada-ai";
+import { sendFonadaCampaign, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai";
+import {
+  reserveWhatsAppCredit,
+  refundWhatsAppCredit,
+  finalizeWhatsAppCreditMsgId,
+  resolveMetaTemplateBillingCategory,
+} from "@/lib/whatsapp-credits";
 import { createMetaTemplateSubmission } from "@/app/actions/whatsapp-templates";
 import { CANONICAL_SALON_TEMPLATES } from "@/lib/whatsapp-templates-constants";
 
@@ -76,6 +82,7 @@ export async function ensureSmartCampaignTables(sql: any) {
         meta_template_name VARCHAR(100),
         meta_template_id VARCHAR(100),
         meta_template_status VARCHAR(50) DEFAULT 'APPROVED',
+        meta_template_category VARCHAR(30) DEFAULT 'MARKETING',
         total_sent INTEGER DEFAULT 0,
         last_run_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
@@ -87,6 +94,7 @@ export async function ensureSmartCampaignTables(sql: any) {
     await sql`ALTER TABLE smart_campaign_rules ADD COLUMN IF NOT EXISTS meta_template_name VARCHAR(100)`.catch(() => {});
     await sql`ALTER TABLE smart_campaign_rules ADD COLUMN IF NOT EXISTS meta_template_id VARCHAR(100)`.catch(() => {});
     await sql`ALTER TABLE smart_campaign_rules ADD COLUMN IF NOT EXISTS meta_template_status VARCHAR(50) DEFAULT 'APPROVED'`.catch(() => {});
+    await sql`ALTER TABLE smart_campaign_rules ADD COLUMN IF NOT EXISTS meta_template_category VARCHAR(30) DEFAULT 'MARKETING'`.catch(() => {});
 
     await sql`
       CREATE INDEX IF NOT EXISTS idx_smart_campaign_rules_tenant 
@@ -148,6 +156,7 @@ export async function getSmartCampaignRules() {
             meta_template_name,
             meta_template_id,
             meta_template_status,
+            meta_template_category,
             total_sent,
             last_run_at,
             created_at,
@@ -204,6 +213,7 @@ export async function getSmartCampaignRules() {
         meta_template_name: r.meta_template_name || null,
         meta_template_id: r.meta_template_id || null,
         meta_template_status: r.meta_template_status || "APPROVED",
+        meta_template_category: (r.meta_template_category || "MARKETING").toUpperCase() as any,
         total_sent: Number(r.total_sent || 0),
         last_run_at: r.last_run_at ? new Date(r.last_run_at).toISOString() : null,
         created_at: new Date(r.created_at).toISOString(),
@@ -449,7 +459,7 @@ export async function createSmartCampaignRule(draft: SmartCampaignRuleDraft) {
           const { metaBodyText, sampleValues } = convertToMetaTemplateFormat(draft.message_template);
           const submission = await createMetaTemplateSubmission({
             name: metaTemplateName,
-            category: (draft.meta_template_category || "MARKETING") as "MARKETING" | "UTILITY",
+            category: draft.meta_template_category === "UTILITY" ? "UTILITY" : "MARKETING",
             language: "en_US",
             bodyText: metaBodyText,
             sampleValues,
@@ -483,7 +493,8 @@ export async function createSmartCampaignRule(draft: SmartCampaignRuleDraft) {
           is_enabled,
           meta_template_name,
           meta_template_id,
-          meta_template_status
+          meta_template_status,
+          meta_template_category
         ) VALUES (
           ${tenantId},
           ${draft.name},
@@ -501,7 +512,8 @@ export async function createSmartCampaignRule(draft: SmartCampaignRuleDraft) {
           ${draft.is_enabled ?? true},
           ${metaTemplateName},
           ${metaTemplateId},
-          ${metaTemplateStatus}
+          ${metaTemplateStatus},
+          ${String(draft.meta_template_category || "MARKETING").toUpperCase()}
         )
         RETURNING id
       `;
@@ -615,6 +627,9 @@ export async function runSmartCampaignRuleNow(ruleId: string) {
       const bookingLink = `https://biz.hanva.in/book/${bookingSlug}`;
 
       let sentCount = 0;
+      let stoppedDueToCredits = false;
+      let creditStopMessage = "";
+      const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig);
 
       for (const cust of candidates) {
         const messageContent = interpolateTemplate(rule.message_template, {
@@ -628,40 +643,72 @@ export async function runSmartCampaignRuleNow(ruleId: string) {
         const targetTemplate = rule.meta_template_name || "we_miss_you";
         const tenDigit = String(cust.phone).replace(/[^0-9]/g, "").slice(-10);
         let dispatchedViaMeta = false;
+        let legacyDelivered = false;
         let msgId: string | null = null;
         let safePhone = `91${tenDigit}`;
+        let sendErrMsg: string | null = null;
+
+        const campaignCategory = await resolveMetaTemplateBillingCategory({
+          accountId: fonadaAccountId,
+          templateName: targetTemplate,
+          explicitCategory: rule.meta_template_category,
+          eventType: "smart_campaign",
+          isTemplateMessage: true,
+        });
+
+        const creditRes = await reserveWhatsAppCredit({
+          sql,
+          tenantId,
+          category: campaignCategory,
+          templateName: targetTemplate,
+          triggerSource: `smart_campaign:${rule.trigger_type}`,
+          recipientPhone: safePhone,
+          description: `Smart Campaign (${rule.name}) — ${campaignCategory}`,
+        });
+
+        if (!creditRes.ok) {
+          stoppedDueToCredits = true;
+          creditStopMessage = creditRes.message;
+          break;
+        }
 
         // 1. Primary: Dispatch via Meta Template Studio (Official Meta WABA)
-        try {
-          const audienceRow: any = {
-            phone: `91${tenDigit}`,
-            Phone: `91${tenDigit}`,
-            BODY_1: cust.name || "Valued Client",
-            Body_1: cust.name || "Valued Client",
-            BODY_2: cust.service_name || "Salon Service",
-            Body_2: cust.service_name || "Salon Service",
-            BODY_3: businessName,
-            Body_3: businessName,
-            BODY_4: rule.coupon_code || "SPECIAL",
-            Body_4: rule.coupon_code || "SPECIAL",
-            BODY_5: bookingLink,
-            Body_5: bookingLink,
-          };
+        if (fonadaAccountId) {
+          try {
+            const audienceRow: any = {
+              phone: `91${tenDigit}`,
+              Phone: `91${tenDigit}`,
+              BODY_1: cust.name || "Valued Client",
+              Body_1: cust.name || "Valued Client",
+              BODY_2: cust.service_name || "Salon Service",
+              Body_2: cust.service_name || "Salon Service",
+              BODY_3: businessName,
+              Body_3: businessName,
+              BODY_4: rule.coupon_code || "SPECIAL",
+              Body_4: rule.coupon_code || "SPECIAL",
+              BODY_5: bookingLink,
+              Body_5: bookingLink,
+            };
 
-          const campaignRes = await sendFonadaCampaign({
-            campaign_name: `${targetTemplate}_${Date.now()}`,
-            template_name: targetTemplate,
-            check_duplicate: false,
-            audience_rows: [audienceRow],
-          });
+            const campaignRes = await sendFonadaCampaign({
+              campaign_name: `${targetTemplate}_${Date.now()}`,
+              template_name: targetTemplate,
+              account_id: fonadaAccountId,
+              check_duplicate: false,
+              audience_rows: [audienceRow],
+            });
 
-          if (campaignRes.success) {
-            dispatchedViaMeta = true;
-            msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
-            console.log(`[Smart Campaigns] Successfully dispatched via Meta Template "${targetTemplate}" (${msgId})`);
+            if (campaignRes.success) {
+              dispatchedViaMeta = true;
+              msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
+              console.log(`[Smart Campaigns] Successfully dispatched via Meta Template "${targetTemplate}" (${msgId})`);
+            } else {
+              sendErrMsg = campaignRes.error || "Meta dispatch failed";
+            }
+          } catch (fonadaErr: any) {
+            sendErrMsg = fonadaErr?.message || "Meta dispatch error";
+            console.warn(`[Smart Campaigns] Fonada Meta template dispatch error:`, fonadaErr);
           }
-        } catch (fonadaErr) {
-          console.warn(`[Smart Campaigns] Fonada Meta template dispatch error:`, fonadaErr);
         }
 
         // 2. Fallback: Dispatch via legacy text endpoint if Meta template send failed
@@ -674,9 +721,24 @@ export async function runSmartCampaignRuleNow(ruleId: string) {
             );
             safePhone = sendResult.safePhone;
             msgId = sendResult.msgId || null;
+            legacyDelivered = true;
           } catch (oldErr: any) {
+            sendErrMsg = oldErr?.message || sendErrMsg || "Legacy send failed";
             console.error(`[Smart Campaigns] Fallback send error for ${cust.phone}:`, oldErr);
           }
+        }
+
+        const didSend = dispatchedViaMeta || legacyDelivered;
+        if (didSend) {
+          await finalizeWhatsAppCreditMsgId(sql, creditRes.transactionId, msgId);
+        } else {
+          await refundWhatsAppCredit({
+            sql,
+            tenantId,
+            transactionId: creditRes.transactionId,
+            reason: sendErrMsg || "Smart campaign delivery failed",
+          });
+          continue;
         }
 
         try {
@@ -720,7 +782,14 @@ export async function runSmartCampaignRuleNow(ruleId: string) {
 
       revalidatePath("/marketing/automations");
       revalidatePath("/manage/whatsapp-config");
-      return { success: true, sentCount };
+      if (stoppedDueToCredits && sentCount === 0) {
+        return { success: false, sentCount: 0, error: creditStopMessage };
+      }
+      return {
+        success: true,
+        sentCount,
+        ...(stoppedDueToCredits ? { message: `Sent ${sentCount} message(s); paused early: ${creditStopMessage}` } : {}),
+      };
     } catch (error: any) {
       console.error("[Smart Campaigns] Error running rule now:", error);
       return { success: false, error: error.message };
