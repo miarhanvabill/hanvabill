@@ -201,29 +201,68 @@ export async function POST(req: Request) {
     // Always log the full payload for complete visibility in production
     console.log("[WhatsApp Webhook] Received webhook payload:\n", JSON.stringify(payload, null, 2));
 
-    // Extract customer phone early for intelligent tenant routing
+    // Extract customer phone & metadata early for multi-tenant routing (covers both MO inbound & DLR webhooks)
     const earlyDataObj = typeof payload.data === "object" && payload.data !== null ? payload.data : {};
     const earlyCustObj = typeof payload.customer_data === "object" && payload.customer_data !== null ? payload.customer_data : {};
+    const earlyMetaValue = payload.entry?.[0]?.changes?.[0]?.value || {};
+    const earlyStatusPhone = earlyMetaValue?.statuses?.[0]?.recipient_id || earlyMetaValue?.messages?.[0]?.from;
+    const earlyHasStatusSignal = Boolean(
+      earlyMetaValue?.statuses?.length ||
+      earlyDataObj.status ||
+      payload.status ||
+      earlyDataObj.dlr_status ||
+      payload.dlr_status
+    );
     const earlyRawPhone = (
       earlyCustObj.phone ||
       earlyCustObj.phone_number ||
       earlyCustObj.mobile ||
       earlyCustObj.wa_id ||
+      earlyStatusPhone ||
+      earlyDataObj.recipient_id ||
+      earlyDataObj.to ||
       earlyDataObj.from ||
       earlyDataObj.phone ||
       earlyDataObj.sender ||
       earlyDataObj.mobile ||
+      earlyDataObj.msisdn ||
+      payload.recipient_id ||
+      payload.to ||
       payload.from ||
-      payload.phone
+      payload.phone ||
+      payload.mobile ||
+      payload.msisdn
     )?.toString() || "";
     const earlyTenDigit = earlyRawPhone.replace(/[^0-9]/g, "").slice(-10);
 
-    // 0. Match receiving WABA ID, Fonada account ID, or business display phone directly in store_settings
+    // 0. Prefer explicit tenant_id attached in campaign metadata when query param is absent
+    if (!tenantId) {
+      const explicitMetaTenantId =
+        payload.metadata?.tenant_id ||
+        payload.metadata?.tenantId ||
+        earlyDataObj.metadata?.tenant_id ||
+        earlyDataObj.metadata?.tenantId ||
+        payload.campaign?.metadata?.tenant_id ||
+        payload.tenant_id ||
+        payload.tenantId;
+      if (explicitMetaTenantId !== undefined && explicitMetaTenantId !== null && String(explicitMetaTenantId).trim() !== "") {
+        tenantId = String(explicitMetaTenantId).trim();
+      }
+    }
+
+    // 1. Match receiving WABA ID, Fonada account ID, or business display phone directly in store_settings
     if (!tenantId) {
       try {
         const incomingWabaId = String(payload.entry?.[0]?.id || payload.waba_id || earlyDataObj.waba_id || "").replace(/[^0-9]/g, "");
         const incomingAcctId = String(payload.account_id || earlyDataObj.account_id || payload.metadata?.account_id || "").trim();
-        const incomingBizPhone = String(payload.entry?.[0]?.changes?.[0]?.value?.metadata?.display_phone_number || payload.to || earlyDataObj.to || "").replace(/[^0-9]/g, "").slice(-10);
+        const incomingBizPhone = String(
+          earlyMetaValue?.metadata?.display_phone_number ||
+          payload.display_phone_number ||
+          earlyDataObj.display_phone_number ||
+          payload.waba_number ||
+          earlyDataObj.waba_number ||
+          (earlyHasStatusSignal ? (earlyDataObj.from || payload.from || "") : (payload.to || earlyDataObj.to || ""))
+        ).replace(/[^0-9]/g, "").slice(-10);
 
         if (incomingAcctId) {
           const acctMatch = await baseSql`
@@ -254,7 +293,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // Intelligent tenant resolution if not passed in query parameter
+    // 2. Intelligent tenant resolution from recent messages or customer phone if still unresolved
     if (!tenantId && earlyTenDigit) {
       try {
         // A. Match tenant with the most recent chat history for this phone number
@@ -291,15 +330,9 @@ export async function POST(req: Request) {
       }
     }
 
-    // Fallback tenant resolution: check metadata, payload, or default to '1'
+    // Default fallback tenant if no tenant could be resolved
     if (!tenantId) {
-      tenantId =
-        payload.metadata?.tenant_id ||
-        payload.metadata?.tenantId ||
-        payload.tenant_id ||
-        payload.tenantId ||
-        payload.account_id ||
-        "1";
+      tenantId = "1";
     }
 
     const { sql, tenantId: internalTenantId, tenantKey } = await getAuthenticatedSql(String(tenantId));
@@ -598,71 +631,172 @@ export async function POST(req: Request) {
       }
     };
 
-    // Helper: Update delivery status
+    // Helper: Update delivery status across whatsapp_messages, whatsapp_automation_logs, and wallet refunds
     const updateDLR = async (
       rawStatus: string,
-      opts: { msgId?: string; waid?: string; recipientPhone?: string; correlationId?: string }
+      opts: { msgId?: string; waid?: string; campaignId?: string; recipientPhone?: string; correlationId?: string; errorReason?: string }
     ) => {
       try {
-        let incomingStatus = (rawStatus || "").toLowerCase();
+        const incomingStatus = (rawStatus || "").toLowerCase();
+        // Check failure tokens BEFORE "deliver" so "undelivered" / "not_delivered" is marked failed
         let newStatus = "delivered";
-        if (incomingStatus.includes("seen") || incomingStatus.includes("read")) newStatus = "read";
-        else if (incomingStatus.includes("deliver")) newStatus = "delivered";
-        else if (incomingStatus.includes("sent")) newStatus = "sent";
-        else if (incomingStatus.includes("fail") || incomingStatus.includes("reject") || incomingStatus.includes("error")) newStatus = "failed";
+        if (
+          incomingStatus.includes("fail") ||
+          incomingStatus.includes("reject") ||
+          incomingStatus.includes("error") ||
+          incomingStatus.includes("undeliver") ||
+          incomingStatus.includes("not_deliver") ||
+          incomingStatus.includes("bounce") ||
+          incomingStatus.includes("invalid") ||
+          incomingStatus.includes("block")
+        ) {
+          newStatus = "failed";
+        } else if (incomingStatus.includes("seen") || incomingStatus.includes("read")) {
+          newStatus = "read";
+        } else if (incomingStatus.includes("deliver")) {
+          newStatus = "delivered";
+        } else if (incomingStatus.includes("sent") || incomingStatus.includes("accept") || incomingStatus.includes("queue")) {
+          newStatus = "sent";
+        }
 
         const cleanPhone = (opts.recipientPhone || "").replace(/[^0-9]/g, "");
         const tenDigit = cleanPhone.slice(-10);
 
-        console.log(`[WhatsApp Webhook] Processing DLR update: status=${newStatus}, waid=${opts.waid}, msgId=${opts.msgId}, phone=${tenDigit}`);
+        console.log(`[WhatsApp Webhook] Processing DLR update: status=${newStatus}, waid=${opts.waid}, msgId=${opts.msgId}, campaignId=${opts.campaignId}, phone=${tenDigit}`);
 
-        // 1. Try matching by specific message ID / waid / correlationId
-        if (opts.msgId || opts.waid || opts.correlationId) {
-          await sql`
+        const matchedMsgIds = new Set<string>();
+        const matchedTenantIds = new Set<string>([String(internalTenantId)]);
+        let directMatchedCount = 0;
+
+        // 1. Match by exact message ID / waid / campaign_id / correlationId using scalar bindings (Neon-safe)
+        const exactIds = Array.from(
+          new Set([opts.msgId, opts.waid, opts.campaignId].filter(Boolean).map(String))
+        );
+        const corrPattern = opts.correlationId ? "%" + String(opts.correlationId) : "";
+        if (exactIds.length > 0 || corrPattern) {
+          const directRows: any[] = await sql`
             UPDATE whatsapp_messages 
-            SET status = ${newStatus}
+            SET status = CASE
+              WHEN ${newStatus} = 'sent' AND status IN ('delivered', 'read') THEN status
+              WHEN ${newStatus} = 'delivered' AND status = 'read' THEN status
+              ELSE ${newStatus}
+            END
             WHERE (
-              (${opts.msgId ? sql`msg_id = ${opts.msgId}` : sql`false`})
-              OR (${opts.waid ? sql`msg_id = ${opts.waid}` : sql`false`})
-              OR (${opts.correlationId ? sql`msg_id LIKE ${"%" + opts.correlationId}` : sql`false`})
+              (${exactIds.length > 0} AND msg_id = ANY(${exactIds}))
+              OR (${corrPattern !== ""} AND msg_id LIKE ${corrPattern})
             )
-          `.catch(() => {});
+            RETURNING id, msg_id, tenant_id
+          `.catch((err: any) => {
+            console.warn("[WhatsApp Webhook] direct DLR update warning:", err?.message || err);
+            return [];
+          });
+          directMatchedCount = Array.isArray(directRows) ? directRows.length : 0;
+          for (const r of directRows || []) {
+            if (r?.msg_id) matchedMsgIds.add(String(r.msg_id));
+            if (r?.tenant_id) matchedTenantIds.add(String(r.tenant_id));
+          }
+
+          if (exactIds.length > 0) {
+            await sql`
+              UPDATE whatsapp_automation_logs
+              SET status = CASE
+                WHEN ${newStatus} = 'sent' AND status IN ('delivered', 'read') THEN status
+                WHEN ${newStatus} = 'delivered' AND status = 'read' THEN status
+                ELSE ${newStatus}
+              END,
+              error_message = CASE
+                WHEN ${newStatus} = 'failed' THEN COALESCE(NULLIF(error_message, ''), ${opts.errorReason || "Gateway reported delivery failure"})
+                ELSE error_message
+              END
+              WHERE msg_id = ANY(${exactIds})
+            `.catch(() => {});
+          }
         }
 
-        // 2. Cascade status to outbound messages for this recipient phone
+        // 2. Fallback to outbound messages for this recipient phone when DLR uses Meta wamid while DB holds campaign_id
         if (tenDigit) {
           if (newStatus === "read") {
-            const res: any = await sql`
+            const readRows: any[] = await sql`
               UPDATE whatsapp_messages 
               SET status = 'read'
               WHERE tenant_id::text = ${String(internalTenantId)}
                 AND phone_number LIKE ${"%" + tenDigit} 
                 AND direction = 'outbound'
-                AND status != 'read'
-            `;
-            console.log(`[WhatsApp Webhook] Marked ${res.count || 0} outbound messages as READ for phone ${tenDigit}`);
-          } else if (newStatus === "delivered") {
-            const res: any = await sql`
+                AND status IN ('sent', 'delivered')
+              RETURNING id
+            `.catch(() => []);
+            await sql`
+              UPDATE whatsapp_automation_logs
+              SET status = 'read'
+              WHERE tenant_id::text = ${String(internalTenantId)}
+                AND recipient_phone LIKE ${"%" + tenDigit}
+                AND status IN ('sent', 'delivered')
+                AND created_at > NOW() - INTERVAL '14 days'
+            `.catch(() => {});
+            console.log(`[WhatsApp Webhook] Marked ${readRows.length} outbound messages as READ for phone ${tenDigit}`);
+          } else if (newStatus === "delivered" && directMatchedCount === 0) {
+            const dlvRows: any[] = await sql`
               UPDATE whatsapp_messages 
               SET status = 'delivered'
               WHERE tenant_id::text = ${String(internalTenantId)}
                 AND phone_number LIKE ${"%" + tenDigit} 
                 AND direction = 'outbound'
                 AND status = 'sent'
-            `;
-            console.log(`[WhatsApp Webhook] Marked ${res.count || 0} outbound messages as DELIVERED for phone ${tenDigit}`);
-          } else if (newStatus === "failed") {
+              RETURNING id
+            `.catch(() => []);
             await sql`
-              UPDATE whatsapp_messages 
-              SET status = 'failed'
-              WHERE id = (
-                SELECT id FROM whatsapp_messages 
-                WHERE tenant_id::text = ${String(internalTenantId)} AND phone_number LIKE ${"%" + tenDigit} AND direction = 'outbound'
-                ORDER BY created_at DESC LIMIT 1
-              )
+              UPDATE whatsapp_automation_logs
+              SET status = 'delivered'
+              WHERE tenant_id::text = ${String(internalTenantId)}
+                AND recipient_phone LIKE ${"%" + tenDigit}
+                AND status = 'sent'
+                AND created_at > NOW() - INTERVAL '14 days'
             `.catch(() => {});
-            if (details.msgId) {
-              await refundWhatsAppCreditByMsgId(sql, String(internalTenantId), details.msgId, "Gateway reported delivery failure");
+            console.log(`[WhatsApp Webhook] Marked ${dlvRows.length} outbound messages as DELIVERED for phone ${tenDigit}`);
+          } else if (newStatus === "failed") {
+            if (directMatchedCount === 0) {
+              const failedRows: any[] = await sql`
+                UPDATE whatsapp_messages 
+                SET status = 'failed'
+                WHERE id = (
+                  SELECT id FROM whatsapp_messages 
+                  WHERE tenant_id::text = ${String(internalTenantId)} AND phone_number LIKE ${"%" + tenDigit} AND direction = 'outbound'
+                  ORDER BY (status = 'sent') DESC, created_at DESC LIMIT 1
+                )
+                RETURNING id, msg_id, tenant_id
+              `.catch(() => []);
+              for (const r of failedRows || []) {
+                if (r?.msg_id) matchedMsgIds.add(String(r.msg_id));
+                if (r?.tenant_id) matchedTenantIds.add(String(r.tenant_id));
+              }
+              await sql`
+                UPDATE whatsapp_automation_logs
+                SET status = 'failed',
+                    error_message = COALESCE(NULLIF(error_message, ''), ${opts.errorReason || "Gateway reported delivery failure"})
+                WHERE id = (
+                  SELECT id FROM whatsapp_automation_logs
+                  WHERE tenant_id::text = ${String(internalTenantId)} AND recipient_phone LIKE ${"%" + tenDigit} AND status IN ('sent', 'delivered')
+                  ORDER BY (status = 'sent') DESC, created_at DESC LIMIT 1
+                )
+              `.catch(() => {});
+            }
+          }
+        }
+
+        // 3. Refund reserved WhatsApp credit on failed delivery using exact msg_id or resolved campaign msg_id
+        if (newStatus === "failed") {
+          const candidateRefundIds = Array.from(
+            new Set([opts.msgId, opts.campaignId, opts.waid, ...matchedMsgIds].filter(Boolean).map(String))
+          );
+          refundLoop: for (const candidateTenant of matchedTenantIds) {
+            for (const candidateId of candidateRefundIds) {
+              const refunded = await refundWhatsAppCreditByMsgId(
+                sql,
+                candidateTenant,
+                candidateId,
+                opts.errorReason || "Gateway reported delivery failure"
+              );
+              if (refunded) break refundLoop;
             }
           }
         }
@@ -730,10 +864,14 @@ export async function POST(req: Request) {
           // Statuses (DLR)
           if (Array.isArray(val.statuses)) {
             for (const st of val.statuses) {
-              if (st.id) {
+              if (st.id || st.recipient_id) {
+                const errObj = Array.isArray(st.errors) ? st.errors[0] : null;
+                const errorReason = errObj?.error_data?.details || errObj?.message || errObj?.title || undefined;
                 await updateDLR(st.status, {
                   msgId: st.id,
+                  campaignId: st.campaign_id || val.campaign_id,
                   recipientPhone: st.recipient_id,
+                  errorReason,
                 });
               }
             }
@@ -826,6 +964,71 @@ export async function POST(req: Request) {
       msgType === "button"
     );
 
+    // Status / Delivery Report detection MUST take precedence over URL query ?type=mo when explicit status fields are present
+    const explicitDlrStatus = String(
+      dataObj.status ||
+      payload.status ||
+      dataObj.dlr_status ||
+      payload.dlr_status ||
+      dataObj.message_status ||
+      payload.message_status ||
+      dataObj.delivery_status ||
+      payload.delivery_status ||
+      ""
+    ).trim();
+    const isExplicitInboundSignal =
+      eventType.includes("inbound") ||
+      eventType.includes("receive") ||
+      eventType.includes("incoming") ||
+      type === "inbound" ||
+      payload.direction === "INBOUND" ||
+      /^(received|inbound|incoming)$/i.test(explicitDlrStatus);
+
+    const isStatusUpdate =
+      !isExplicitInboundSignal &&
+      !hasButton &&
+      (
+        Boolean(explicitDlrStatus) ||
+        eventType.includes("status") ||
+        eventType.includes("dlr") ||
+        eventType.includes("deliver") ||
+        eventType.includes("read") ||
+        eventType.includes("fail") ||
+        eventType.includes("reject") ||
+        eventType.includes("undeliver") ||
+        type === "dlr"
+      );
+
+    if (isStatusUpdate) {
+      const statusValue = explicitDlrStatus || eventType;
+      const waid = dataObj.waid || dataObj.id || payload.waid;
+      const dlrMsgId = dataObj.id || dataObj.msgId || dataObj.msg_id || dataObj.message_id || payload.msgId || payload.id;
+      const campaignId = dataObj.campaign_id || payload.campaign_id || payload.metadata?.campaign_id || dataObj.metadata?.campaign_id;
+      const recipientPhone =
+        dataObj.recipient_id ||
+        dataObj.to ||
+        payload.recipient_id ||
+        payload.to ||
+        customerObj.phone ||
+        customerObj.phone_number ||
+        dataObj.msisdn ||
+        payload.msisdn ||
+        phone;
+      const correlationId = customerObj.correlation_id || payload.correlation_id;
+      const errorReason = dataObj.error || dataObj.error_message || dataObj.reason || payload.error || payload.reason;
+
+      await updateDLR(statusValue, {
+        msgId: dlrMsgId,
+        waid,
+        campaignId,
+        recipientPhone,
+        correlationId,
+        errorReason: errorReason ? String(errorReason) : undefined,
+      });
+
+      return NextResponse.json({ success: true, processed: "dlr" });
+    }
+
     const isInbound =
       eventType.includes("inbound") ||
       eventType.includes("receive") ||
@@ -834,7 +1037,7 @@ export async function POST(req: Request) {
       type === "mo" ||
       payload.direction === "INBOUND" ||
       hasButton ||
-      (phone && !payload.status && !dataObj.status);
+      (phone && !explicitDlrStatus);
 
     if (isInbound && phone && (content || hasButton || msgType !== "text")) {
       await processInbound({
@@ -845,34 +1048,6 @@ export async function POST(req: Request) {
         rawMsg: { ...payload, ...dataObj },
       });
       return NextResponse.json({ success: true, processed: "inbound" });
-    }
-
-    // Status / Delivery Report detection
-    const isStatusUpdate =
-      eventType.includes("status") ||
-      eventType.includes("dlr") ||
-      eventType.includes("deliver") ||
-      eventType.includes("read") ||
-      eventType.includes("sent") ||
-      type === "dlr" ||
-      dataObj.status ||
-      payload.status;
-
-    if (isStatusUpdate) {
-      const statusValue = dataObj.status || payload.status || eventType;
-      const waid = dataObj.waid || dataObj.id || payload.waid;
-      const msgId = dataObj.id || dataObj.msgId || dataObj.msg_id || dataObj.message_id || payload.msgId || payload.id;
-      const recipientPhone = dataObj.recipient_id || dataObj.to || customerObj.phone || customerObj.phone_number || phone;
-      const correlationId = customerObj.correlation_id || payload.correlation_id;
-
-      await updateDLR(statusValue, {
-        msgId,
-        waid,
-        recipientPhone,
-        correlationId,
-      });
-
-      return NextResponse.json({ success: true, processed: "dlr" });
     }
 
     return NextResponse.json({ success: true, note: "Webhook received" });

@@ -191,6 +191,10 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
             template_name: tplName,
             account_id: fonadaAccountId,
             check_duplicate: false,
+            metadata: {
+              tenant_id: tenantId,
+              event_type: "invoice_receipt",
+            },
             audience_rows: [row],
           });
 
