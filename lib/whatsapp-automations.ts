@@ -1,7 +1,7 @@
 // lib/whatsapp-automations.ts
 import { sql as defaultSql } from "@/lib/db"
 import { sendViaHanvaOldApi } from "@/lib/whatsapp"
-import { sendFonadaCampaign, resolveFonadaAccountIdByWaba, listFonadaTemplates, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai"
+import { FONADA_AI_DEFAULT_TOKEN, sendFonadaCampaign, resolveFonadaAccountIdByWaba, listFonadaTemplates, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai"
 import {
   reserveWhatsAppCredit,
   refundWhatsAppCredit,
@@ -502,14 +502,14 @@ export async function getTenantWhatsAppConfig(sql: any, tenantId: string) {
     }
 
     // 1. If this tenant has no custom credentials, fall back to master tenant ('1') or ANY tenant with configured credentials
-    if (!config.userid) {
+    if (!config.userid || !config.password) {
       try {
         const masterRows = await sql`
           SELECT setting_key, setting_value 
           FROM store_settings 
           WHERE setting_key IN ('whatsapp.enabled', 'whatsapp.userid', 'whatsapp.password', 'whatsapp.wabaNumber')
             AND setting_value IS NOT NULL AND setting_value != ''
-          ORDER BY (tenant_id = '1' OR tenant_id = 1) DESC
+          ORDER BY (tenant_id::text = '1') DESC
           LIMIT 10
         `.catch(() => [])
 
@@ -613,9 +613,20 @@ export async function triggerWhatsAppAutomation(
 
     // Load WhatsApp settings
     const waConfig = await getTenantWhatsAppConfig(sqlClient, tenantId)
-    if (!waConfig.enabled || !waConfig.userid || !waConfig.password || !waConfig.wabaNumber) {
-      console.log(`[WhatsApp Automations] Tenant ${tenantId} WhatsApp integration disabled or missing credentials`)
-      return { success: false, skipped: true, error: "WhatsApp integration disabled or missing credentials" }
+    const hasCloudWabaConfig = Boolean(FONADA_AI_DEFAULT_TOKEN && (waConfig.fonadaAccountId || waConfig.wabaId || waConfig.wabaNumber))
+    const hasLegacyCreds = Boolean(waConfig.userid && waConfig.password && waConfig.wabaNumber)
+    const isEffectivelyEnabled = waConfig.enabled || hasCloudWabaConfig || hasLegacyCreds
+    if (!isEffectivelyEnabled || (!hasCloudWabaConfig && !hasLegacyCreds)) {
+      console.log(`[WhatsApp Automations] Tenant ${tenantId} WhatsApp integration disabled or missing gateway configuration`)
+      return { success: false, skipped: true, error: "WhatsApp integration disabled or missing gateway configuration" }
+    }
+    const explicitDisabled = await sqlClient`
+      SELECT setting_value FROM store_settings
+      WHERE tenant_id = ${tenantId} AND setting_key = 'whatsapp.enabled'
+      LIMIT 1
+    `.then((r: any[]) => r[0]?.setting_value === 'false' || r[0]?.setting_value === false).catch(() => false)
+    if (explicitDisabled) {
+      return { success: false, skipped: true, error: "WhatsApp integration is disabled for this tenant" }
     }
 
     // Load automation rule for this event
@@ -904,13 +915,17 @@ export async function triggerWhatsAppAutomation(
     }
 
     if (!dispatchedViaFonada) {
-      try {
-        sendResult = await sendViaHanvaOldApi(waConfig, recipientPhone, messageContent)
-        delivered = true
-        deliveryError = null
-      } catch (oldErr: any) {
-        deliveryError = oldErr?.message || deliveryError || "Failed to send WhatsApp message"
-        console.warn(`[WhatsApp Automations] Legacy API fallback also failed: ${deliveryError}`)
+      if (waConfig.userid && waConfig.password) {
+        try {
+          sendResult = await sendViaHanvaOldApi(waConfig, recipientPhone, messageContent)
+          delivered = true
+          deliveryError = null
+        } catch (oldErr: any) {
+          deliveryError = oldErr?.message || deliveryError || "Failed to send WhatsApp message"
+          console.warn(`[WhatsApp Automations] Legacy API fallback also failed: ${deliveryError}`)
+        }
+      } else {
+        deliveryError = deliveryError || (!FONADA_AI_DEFAULT_TOKEN ? "Cloud WABA API token (FONADA_AI_API_TOKEN) and legacy credentials are not configured on server" : "Failed to send WhatsApp message")
       }
     }
 

@@ -66,7 +66,7 @@ export type ReserveCreditResult =
     }
   | {
       ok: false
-      insufficientCredits: true
+      insufficientCredits: boolean
       category: WhatsAppBillingCategory
       requiredAmount: number
       currentBalance: number
@@ -298,26 +298,54 @@ export async function ensureWhatsAppCreditSchema(sqlClient?: any): Promise<void>
         $$ LANGUAGE plpgsql;
       `.catch(() => {})
 
-      // Idempotent ₹5,000 initial wallet grant for all active tenants
-      await sql`
-        INSERT INTO whatsapp_credit_wallets (
-          tenant_id, balance, total_credited, total_debited,
-          utility_rate, marketing_rate, otp_rate, normal_rate, last_txn_nonce
-        )
-        SELECT
-          t.id::text,
-          ${INITIAL_ACTIVE_TENANT_WHATSAPP_CREDIT},
-          ${INITIAL_ACTIVE_TENANT_WHATSAPP_CREDIT},
-          0.00,
-          ${DEFAULT_WHATSAPP_RATES.utility_rate},
-          ${DEFAULT_WHATSAPP_RATES.marketing_rate},
-          ${DEFAULT_WHATSAPP_RATES.otp_rate},
-          ${DEFAULT_WHATSAPP_RATES.normal_rate},
-          'app_seed_' || t.id::text
-        FROM tenants t
-        WHERE COALESCE(LOWER(t.status), 'active') = 'active'
-        ON CONFLICT (tenant_id) DO NOTHING
-      `.catch((err: any) => console.warn("[WA Credits] Seed wallets warning:", err?.message || err))
+      // Idempotent ₹5,000 initial wallet grant for all active tenants (handles tenants table with or without status column)
+      const statusColRows = await sql`
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'tenants' AND column_name = 'status'
+        LIMIT 1
+      `.catch(() => [])
+      const hasStatusCol = Array.isArray(statusColRows) && statusColRows.length > 0
+
+      if (hasStatusCol) {
+        await sql`
+          INSERT INTO whatsapp_credit_wallets (
+            tenant_id, balance, total_credited, total_debited,
+            utility_rate, marketing_rate, otp_rate, normal_rate, last_txn_nonce
+          )
+          SELECT
+            t.id::text,
+            ${INITIAL_ACTIVE_TENANT_WHATSAPP_CREDIT},
+            ${INITIAL_ACTIVE_TENANT_WHATSAPP_CREDIT},
+            0.00,
+            ${DEFAULT_WHATSAPP_RATES.utility_rate},
+            ${DEFAULT_WHATSAPP_RATES.marketing_rate},
+            ${DEFAULT_WHATSAPP_RATES.otp_rate},
+            ${DEFAULT_WHATSAPP_RATES.normal_rate},
+            'app_seed_' || t.id::text
+          FROM tenants t
+          WHERE COALESCE(LOWER(t.status), 'active') = 'active'
+          ON CONFLICT (tenant_id) DO NOTHING
+        `.catch((err: any) => console.warn("[WA Credits] Seed wallets warning:", err?.message || err))
+      } else {
+        await sql`
+          INSERT INTO whatsapp_credit_wallets (
+            tenant_id, balance, total_credited, total_debited,
+            utility_rate, marketing_rate, otp_rate, normal_rate, last_txn_nonce
+          )
+          SELECT
+            t.id::text,
+            ${INITIAL_ACTIVE_TENANT_WHATSAPP_CREDIT},
+            ${INITIAL_ACTIVE_TENANT_WHATSAPP_CREDIT},
+            0.00,
+            ${DEFAULT_WHATSAPP_RATES.utility_rate},
+            ${DEFAULT_WHATSAPP_RATES.marketing_rate},
+            ${DEFAULT_WHATSAPP_RATES.otp_rate},
+            ${DEFAULT_WHATSAPP_RATES.normal_rate},
+            'app_seed_' || t.id::text
+          FROM tenants t
+          ON CONFLICT (tenant_id) DO NOTHING
+        `.catch((err: any) => console.warn("[WA Credits] Seed wallets warning:", err?.message || err))
+      }
 
       await sql`
         INSERT INTO whatsapp_credit_transactions (
@@ -559,6 +587,18 @@ export async function reserveWhatsAppCredit(params: ReserveCreditParams): Promis
 
   const nonce = `app_deb_${randomUUID()}`
 
+  if (wallet.id === 0) {
+    return {
+      ok: false,
+      insufficientCredits: false,
+      category: params.category,
+      requiredAmount: cost,
+      currentBalance: wallet.balance,
+      message: "WhatsApp credit wallet table is unavailable in database.",
+    }
+  }
+
+  let debitError: string | null = null
   const debitedRows = await sql`
     UPDATE whatsapp_credit_wallets
     SET
@@ -569,7 +609,22 @@ export async function reserveWhatsAppCredit(params: ReserveCreditParams): Promis
     WHERE tenant_id = ${tid}
       AND balance >= ${cost}
     RETURNING balance, ROUND((balance + ${cost})::numeric, 2) as balance_before
-  `.catch(() => [])
+  `.catch((err: any) => {
+    debitError = err?.message || "Failed to update WhatsApp wallet balance"
+    console.error("[WA Credits] Debit update SQL error:", debitError)
+    return []
+  })
+
+  if (debitError) {
+    return {
+      ok: false,
+      insufficientCredits: false,
+      category: params.category,
+      requiredAmount: cost,
+      currentBalance: wallet.balance,
+      message: `WhatsApp wallet database error: ${debitError}`,
+    }
+  }
 
   if (!debitedRows || debitedRows.length === 0) {
     const latest = await getTenantWhatsAppWallet(sql, tid)

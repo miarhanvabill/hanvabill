@@ -188,24 +188,33 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Seed initial ₹5,000 wallet balance for all existing active tenants (idempotent)
-INSERT INTO whatsapp_credit_wallets (
-  tenant_id, balance, total_credited, total_debited,
-  utility_rate, marketing_rate, otp_rate, normal_rate, last_txn_nonce
-)
-SELECT
-  t.id::text,
-  5000.00,
-  5000.00,
-  0.00,
-  0.20,
-  0.90,
-  0.20,
-  0.10,
-  'app_seed_' || t.id::text
-FROM tenants t
-WHERE COALESCE(LOWER(t.status), 'active') = 'active'
-ON CONFLICT (tenant_id) DO NOTHING;
+-- Seed initial ₹5,000 wallet balance for all existing active tenants (idempotent; supports tenants with or without status column)
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'tenants' AND column_name = 'status'
+  ) THEN
+    INSERT INTO whatsapp_credit_wallets (
+      tenant_id, balance, total_credited, total_debited,
+      utility_rate, marketing_rate, otp_rate, normal_rate, last_txn_nonce
+    )
+    SELECT
+      t.id::text, 5000.00, 5000.00, 0.00, 0.20, 0.90, 0.20, 0.10, 'app_seed_' || t.id::text
+    FROM tenants t
+    WHERE COALESCE(LOWER(t.status), 'active') = 'active'
+    ON CONFLICT (tenant_id) DO NOTHING;
+  ELSE
+    INSERT INTO whatsapp_credit_wallets (
+      tenant_id, balance, total_credited, total_debited,
+      utility_rate, marketing_rate, otp_rate, normal_rate, last_txn_nonce
+    )
+    SELECT
+      t.id::text, 5000.00, 5000.00, 0.00, 0.20, 0.90, 0.20, 0.10, 'app_seed_' || t.id::text
+    FROM tenants t
+    ON CONFLICT (tenant_id) DO NOTHING;
+  END IF;
+END $$;
 
 INSERT INTO whatsapp_credit_transactions (
   tenant_id, transaction_type, message_category, amount, balance_before, balance_after,

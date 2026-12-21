@@ -1,6 +1,6 @@
 import { sql as baseSql } from "@/lib/db";
 import { getTenantWhatsAppConfig, DEFAULT_HANVA_WABA_NUMBER } from "@/lib/whatsapp-automations";
-import { sendFonadaCampaign, sendFonadaDirectMessage, resolveFonadaAccountIdByWaba, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai";
+import { FONADA_AI_DEFAULT_TOKEN, sendFonadaCampaign, sendFonadaDirectMessage, resolveFonadaAccountIdByWaba, getCachedFonadaTemplates, buildNewSaleReceiptAudienceRow } from "@/lib/fonada-ai";
 import {
   reserveWhatsAppCredit,
   refundWhatsAppCredit,
@@ -68,10 +68,16 @@ export async function sendViaHanvaOldApi(creds: any, phone: string, text: string
     formData.append("check_duplicate", "false");
 
     try {
-      const res = await fetch(apiUrl, { method: "POST", body: formData });
-      const data = await res.json();
+      const res = await fetch(apiUrl, { method: "POST", body: formData, signal: AbortSignal.timeout(12000) });
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        data = { status: false, error: rawText?.slice(0, 180) || `HTTP ${res.status}` };
+      }
 
-      if (data.status === "error" || data.error || data.status === false) {
+      if (!res.ok || data.status === "error" || data.error || data.status === false) {
         lastError = new Error(data.message || data.error || "Hanva API Error");
         const lowerErr = String(data.error || data.message || "").toLowerCase();
         if (lowerErr.includes("wabanumber") || lowerErr.includes("waba number")) {
@@ -107,9 +113,11 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     }
 
     const { userid, password, wabaNumber } = config;
-    if (!userid || !password || !wabaNumber) {
+    const hasCloudWaba = Boolean(FONADA_AI_DEFAULT_TOKEN && (config.fonadaAccountId || config.wabaId || wabaNumber));
+    const hasLegacyCreds = Boolean(userid && password && wabaNumber);
+    if (!hasCloudWaba && !hasLegacyCreds) {
       console.log(`[WhatsApp Service] Missing credentials for tenant ${tenantId}`);
-      return { success: false, reason: "missing_credentials" };
+      return { success: false, reason: "missing_credentials", error: "Missing WhatsApp Cloud API token or gateway credentials" };
     }
 
     const currency = config.currency || "₹";
@@ -205,14 +213,18 @@ export async function sendWhatsAppInvoice(tenantId: string, phone: string, data:
     }
 
     if (!dispatchedViaFonada) {
-      try {
-        const res = await sendViaHanvaOldApi(config, phone, textMessage);
-        safePhone = res.safePhone;
-        msgId = res.msgId;
-        legacyDelivered = true;
-      } catch (oldErr: any) {
-        sendError = oldErr?.message || "Legacy API send failed";
-        console.warn("[WhatsApp Service] Legacy API send failed:", sendError);
+      if (userid && password) {
+        try {
+          const res = await sendViaHanvaOldApi(config, phone, textMessage);
+          safePhone = res.safePhone;
+          msgId = res.msgId;
+          legacyDelivered = true;
+        } catch (oldErr: any) {
+          sendError = oldErr?.message || "Legacy API send failed";
+          console.warn("[WhatsApp Service] Legacy API send failed:", sendError);
+        }
+      } else {
+        sendError = sendError || (!FONADA_AI_DEFAULT_TOKEN ? "FONADA_AI_API_TOKEN is missing on server and no legacy gateway credentials exist" : "Failed to dispatch invoice WhatsApp");
       }
     }
 
@@ -270,8 +282,10 @@ export async function sendWhatsAppText(tenantId: string, customerPhone: string, 
   try {
     const config = await getTenantWhatsAppConfig(sql, tenantId);
     
-    if (!config?.enabled || !config?.userid || !config?.wabaNumber) {
-      throw new Error("WhatsApp Integration is disabled. Please configure credentials in WhatsApp Settings.");
+    const hasCloudWaba = Boolean(FONADA_AI_DEFAULT_TOKEN && (config?.fonadaAccountId || config?.wabaId || config?.wabaNumber));
+    const hasLegacyCreds = Boolean(config?.userid && config?.password && config?.wabaNumber);
+    if (!config?.enabled || (!hasCloudWaba && !hasLegacyCreds)) {
+      throw new Error("WhatsApp Integration is disabled or gateway token/credentials are not configured.");
     }
 
     let safePhone = String(customerPhone).replace(/[^0-9]/g, "");
@@ -324,15 +338,19 @@ export async function sendWhatsAppText(tenantId: string, customerPhone: string, 
     // 2. Legacy fallback if needed (only if error is not a hard 24h window expiry or invalid phone)
     const isHardStop = sendError && (sendError.includes("131047") || sendError.includes("131026") || sendError.toLowerCase().includes("window"));
     if (!dispatchedViaFonada && !isHardStop) {
-      try {
-        const legacyRes = await sendViaHanvaOldApi(config, customerPhone, text);
-        safePhone = legacyRes.safePhone;
-        msgId = legacyRes.msgId;
-        dispatchedViaFonada = true;
-        sendError = null;
-      } catch (oldErr: any) {
-        sendError = oldErr?.message || sendError || "Legacy API send failed";
-        console.warn("[WhatsApp Service] Legacy API send failed:", oldErr?.message || oldErr);
+      if (config.userid && config.password) {
+        try {
+          const legacyRes = await sendViaHanvaOldApi(config, customerPhone, text);
+          safePhone = legacyRes.safePhone;
+          msgId = legacyRes.msgId;
+          dispatchedViaFonada = true;
+          sendError = null;
+        } catch (oldErr: any) {
+          sendError = oldErr?.message || sendError || "Legacy API send failed";
+          console.warn("[WhatsApp Service] Legacy API send failed:", oldErr?.message || oldErr);
+        }
+      } else if (!sendError && !FONADA_AI_DEFAULT_TOKEN) {
+        sendError = "Cloud WABA API token (FONADA_AI_API_TOKEN) is missing on server.";
       }
     }
 

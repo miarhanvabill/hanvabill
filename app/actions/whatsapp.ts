@@ -2,12 +2,14 @@
 
 import { sendWhatsAppText, sendViaHanvaOldApi } from "@/lib/whatsapp"
 import {
+  FONADA_AI_DEFAULT_TOKEN,
   sendFonadaCampaign,
   sendFonadaInteractiveMessage,
   sendFonadaImageMessage,
   sendFonadaDocumentMessage,
   resolveFonadaAccountIdByWaba,
   getCachedFonadaTemplates,
+  listFonadaTemplates,
 } from "@/lib/fonada-ai"
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations"
 import {
@@ -15,6 +17,7 @@ import {
   refundWhatsAppCredit,
   finalizeWhatsAppCreditMsgId,
   resolveMetaTemplateBillingCategory,
+  getTenantWhatsAppWallet,
 } from "@/lib/whatsapp-credits"
 import type { FonadaAudienceRow } from "@/lib/fonada-ai"
 import { withTenantAuth } from "@/lib/withTenantAuth"
@@ -457,13 +460,62 @@ export async function testWhatsAppConnection(creds?: {
         fonadaAccountId: testCreds.fonadaAccountId,
       })
 
+      const wallet = await getTenantWhatsAppWallet(sql, tenantId).catch(() => null)
+      const hasCloudToken = Boolean(FONADA_AI_DEFAULT_TOKEN)
+      const hasLegacyCreds = Boolean(testCreds.userid && testCreds.password)
+
       if (resolvedAccountId) {
-        const templates = await getCachedFonadaTemplates(resolvedAccountId).catch(() => [])
+        if (!hasCloudToken && !hasLegacyCreds) {
+          return {
+            success: false,
+            status: "missing_gateway_auth",
+            message: "Cloud WABA API token (FONADA_AI_API_TOKEN) and legacy gateway credentials are both missing on server.",
+          }
+        }
+        let templateFetchError: string | null = null
+        const templates = hasCloudToken
+          ? await getCachedFonadaTemplates(resolvedAccountId).catch((e: any) => {
+              templateFetchError = e?.message || "Failed to fetch templates"
+              return []
+            })
+          : []
+        if (hasCloudToken && templates.length === 0 && !templateFetchError) {
+          const rawCheck: any = await listFonadaTemplates(resolvedAccountId).catch(() => null)
+          const rawErr =
+            rawCheck?.error ||
+            rawCheck?.raw?.postData?.error ||
+            rawCheck?.raw?.postData?.message ||
+            rawCheck?.raw?.getData?.error ||
+            rawCheck?.raw?.getData?.message ||
+            rawCheck?.raw?.syncData?.error
+          if (rawErr && typeof rawErr === "string" && !rawErr.toLowerCase().includes("no template")) {
+            templateFetchError = rawErr
+          }
+        }
         const approvedCount = templates.filter((t: any) => String(t?.status || "").toUpperCase() === "APPROVED").length
+        const walletInfo = wallet ? ` Wallet: ₹${wallet.balance.toFixed(2)}.` : ""
+        if (!hasCloudToken && hasLegacyCreds) {
+          return {
+            success: true,
+            status: "legacy_ready",
+            message: `FONADA_AI_API_TOKEN not set; using Legacy WABA Gateway.${walletInfo}`,
+            gateway: "Legacy WABA Gateway",
+            wabaNumber: cleanWaba,
+            accountId: resolvedAccountId,
+            approvedTemplatesCount: approvedCount,
+          }
+        }
+        if (templateFetchError) {
+          return {
+            success: false,
+            status: "cloud_auth_error",
+            message: `Cloud WABA check failed (${templateFetchError}).${hasLegacyCreds ? " Legacy fallback is available." : ""}${walletInfo}`,
+          }
+        }
         return {
           success: true,
           status: "connected",
-          message: `Connected to Hanva WABA (${resolvedAccountId.slice(0, 8)}...) — ${approvedCount} approved Meta template(s) synced.`,
+          message: `Connected to Hanva WABA (${resolvedAccountId.slice(0, 8)}...) — ${approvedCount} approved Meta template(s) synced.${walletInfo}`,
           gateway: "Hanva WABA Cloud API",
           wabaNumber: cleanWaba,
           accountId: resolvedAccountId,
