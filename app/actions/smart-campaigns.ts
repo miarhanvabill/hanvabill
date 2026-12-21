@@ -816,7 +816,7 @@ export async function getSmartCampaignLogs() {
           message_content,
           status,
           msg_id,
-          sent_at
+          sent_at::timestamptz as sent_at
         FROM smart_campaign_logs
         WHERE tenant_id = ${tenantId}
         ORDER BY sent_at DESC

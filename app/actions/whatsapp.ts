@@ -197,6 +197,7 @@ export async function getWhatsAppMessages(phoneNumber?: string): Promise<WhatsAp
           SELECT * FROM (
             SELECT
               w.*,
+              w.created_at::timestamptz as created_at_tz,
               COALESCE(c.full_name, c.name, 'Customer') as customer_name
             FROM whatsapp_messages w
             LEFT JOIN LATERAL (
@@ -216,6 +217,7 @@ export async function getWhatsAppMessages(phoneNumber?: string): Promise<WhatsAp
         messages = await sql`
           SELECT
             w.*,
+            w.created_at::timestamptz as created_at_tz,
             COALESCE(c.full_name, c.name, 'Customer') as customer_name
           FROM whatsapp_messages w
           LEFT JOIN LATERAL (
@@ -241,7 +243,7 @@ export async function getWhatsAppMessages(phoneNumber?: string): Promise<WhatsAp
         direction: m.direction || "outbound",
         status: m.status || "sent",
         trigger_type: m.trigger_type,
-        created_at: m.created_at ? new Date(m.created_at).toISOString() : new Date().toISOString(),
+        created_at: (m.created_at_tz || m.created_at) ? new Date(m.created_at_tz || m.created_at).toISOString() : new Date().toISOString(),
       }))
     } catch (error) {
       console.error("Error fetching WhatsApp messages:", error)
@@ -259,6 +261,7 @@ export async function getChatConversations(searchQuery?: string): Promise<ChatCo
         WITH normalized AS (
           SELECT
             w.*,
+            w.created_at::timestamptz as created_at_tz,
             COALESCE(NULLIF(RIGHT(REGEXP_REPLACE(COALESCE(w.phone_number, ''), '[^0-9]', '', 'g'), 10), ''), w.phone_number) as phone_key
           FROM whatsapp_messages w
           WHERE w.tenant_id = ${tenantId}
@@ -270,10 +273,11 @@ export async function getChatConversations(searchQuery?: string): Promise<ChatCo
             customer_id,
             message_content,
             created_at,
+            created_at_tz,
             status,
             direction
           FROM normalized
-          ORDER BY phone_key, created_at DESC, id DESC
+          ORDER BY phone_key, created_at_tz DESC, id DESC
         ),
         unread_counts AS (
           SELECT
@@ -286,7 +290,7 @@ export async function getChatConversations(searchQuery?: string): Promise<ChatCo
           l.phone_number,
           l.customer_id,
           l.message_content,
-          l.created_at,
+          l.created_at_tz as created_at,
           l.status,
           l.direction,
           COALESCE(u.unread_count, 0) as unread_count,
@@ -559,7 +563,7 @@ async function computeWindowStatus(sql: any, phoneNumber: string, tenantId: stri
     }
 
     const rows = await sql`
-      SELECT created_at 
+      SELECT created_at::timestamptz as created_at
       FROM whatsapp_messages 
       WHERE tenant_id = ${tenantId}
         AND phone_number LIKE ${'%' + cleanPhone} 

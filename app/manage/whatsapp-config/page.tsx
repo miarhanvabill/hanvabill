@@ -1132,7 +1132,7 @@ export default function WhatsAppConfigPage() {
         escapeCsv(l.trigger_type || "invoice"),
         escapeCsv(l.status),
         escapeCsv(l.message_content),
-        escapeCsv(l.created_at),
+        escapeCsv(new Date(l.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })),
       ].join(",")
     )
     const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv;charset=utf-8;" })
@@ -3131,6 +3131,7 @@ export default function WhatsAppConfigPage() {
                                 day: "numeric",
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                timeZone: "Asia/Kolkata",
                               })}
                             </td>
                           </tr>

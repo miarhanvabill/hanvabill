@@ -958,6 +958,7 @@ export default function WhatsAppPage() {
                           {new Date(convo.lastMessageTime).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
+                            timeZone: "Asia/Kolkata",
                           })}
                         </span>
                       </div>
@@ -1062,21 +1063,27 @@ export default function WhatsAppPage() {
               {/* Chat Message Stream */}
               <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#e5ddd5]/60 bg-repeat">
                 {messages.map((msg, idx) => {
+                  const toIstDateKey = (dt: Date) =>
+                    new Intl.DateTimeFormat("en-CA", {
+                      timeZone: "Asia/Kolkata",
+                      year: "numeric",
+                      month: "2-digit",
+                      day: "2-digit",
+                    }).format(dt)
                   const msgDate = new Date(msg.created_at)
                   const prevDate = idx > 0 ? new Date(messages[idx - 1].created_at) : null
-                  const dateKey = !Number.isNaN(msgDate.getTime()) ? msgDate.toDateString() : ""
-                  const prevDateKey = prevDate && !Number.isNaN(prevDate.getTime()) ? prevDate.toDateString() : ""
+                  const dateKey = !Number.isNaN(msgDate.getTime()) ? toIstDateKey(msgDate) : ""
+                  const prevDateKey = prevDate && !Number.isNaN(prevDate.getTime()) ? toIstDateKey(prevDate) : ""
                   const showDateDivider = idx === 0 || dateKey !== prevDateKey
-                  const todayStr = new Date().toDateString()
-                  const yesterdayDate = new Date()
-                  yesterdayDate.setDate(yesterdayDate.getDate() - 1)
+                  const todayStr = toIstDateKey(new Date())
+                  const yesterdayStr = toIstDateKey(new Date(Date.now() - 86400000))
                   const dateLabel =
                     dateKey === todayStr
                       ? "TODAY"
-                      : dateKey === yesterdayDate.toDateString()
+                      : dateKey === yesterdayStr
                       ? "YESTERDAY"
                       : !Number.isNaN(msgDate.getTime())
-                      ? msgDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase()
+                      ? msgDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).toUpperCase()
                       : "CHAT"
                   const isOutbound = msg.direction === "outbound"
                   const isInteractive = msg.message_type === "interactive" || msg.trigger_type === "interactive"
@@ -1270,6 +1277,7 @@ export default function WhatsAppPage() {
                             {new Date(msg.created_at).toLocaleTimeString([], {
                               hour: "2-digit",
                               minute: "2-digit",
+                              timeZone: "Asia/Kolkata",
                             })}
                           </span>
                           {isOutbound && getStatusIcon(msg.status)}

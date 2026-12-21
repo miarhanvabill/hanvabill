@@ -522,8 +522,8 @@ export async function getWhatsAppAutomationLogs(limit: number = 50): Promise<Wha
           status,
           error_message,
           msg_id,
-          sent_at,
-          created_at
+          sent_at::timestamptz as sent_at,
+          created_at::timestamptz as created_at
         FROM whatsapp_automation_logs
         WHERE tenant_id = ${tenantId}
         ORDER BY sent_at DESC
@@ -561,7 +561,7 @@ export async function getWhatsAppAnalytics(): Promise<WhatsAppAnalyticsData> {
           FROM whatsapp_messages
           WHERE tenant_id::text = ${tenantId}::text
           AND direction = 'outbound'
-          AND ((created_at AT TIME ZONE current_setting('TIMEZONE')) AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
+          AND (created_at::timestamptz AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
         `,
         sql`
           SELECT 
@@ -570,7 +570,7 @@ export async function getWhatsAppAnalytics(): Promise<WhatsAppAnalyticsData> {
             COALESCE(w.trigger_type, w.message_type, 'invoice_receipt') as trigger_type,
             w.message_content,
             w.status,
-            w.created_at,
+            w.created_at::timestamptz as created_at,
             COALESCE(c.full_name, 'Valued Customer') as customer_name
           FROM whatsapp_messages w
           LEFT JOIN customers c ON (w.customer_id = c.id OR w.phone_number = c.phone_number OR w.phone_number = REPLACE(c.phone_number, '+', ''))
@@ -603,17 +603,24 @@ export async function getWhatsAppAnalytics(): Promise<WhatsAppAnalyticsData> {
       const readRate = deliveredCount > 0 ? Math.round((readCount / deliveredCount) * 100) : 0
       const clickRate = totalSent > 0 ? Math.min(100, Math.round((readCount / totalSent) * 35)) : 0
 
-      // Compute last 7 days trend
+      // Compute last 7 days trend anchored in Asia/Kolkata
+      const fmtISTIso = (dt: Date) =>
+        new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Kolkata",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).format(dt)
       const dailyTrends = []
       for (let i = 6; i >= 0; i--) {
-        const d = new Date()
-        d.setDate(d.getDate() - i)
-        const dateStr = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric" })
-        const dateIso = d.toISOString().split("T")[0]
+        const d = new Date(Date.now() - i * 86400000)
+        const dateStr = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", timeZone: "Asia/Kolkata" })
+        const dateIso = fmtISTIso(d)
 
         const dayLogs = (logs || []).filter((l: any) => {
-          const lDate = new Date(l.created_at).toISOString().split("T")[0]
-          return lDate === dateIso
+          const parsed = new Date(l.created_at)
+          if (Number.isNaN(parsed.getTime())) return false
+          return fmtISTIso(parsed) === dateIso
         })
 
         const sent = dayLogs.length
@@ -648,7 +655,10 @@ export async function getWhatsAppAnalytics(): Promise<WhatsAppAnalyticsData> {
         clickRate,
         dailyTrends,
         topAutomations,
-        recentLogs: (logs || []) as OutboundLog[],
+        recentLogs: (logs || []).map((l: any) => ({
+          ...l,
+          created_at: l.created_at ? new Date(l.created_at).toISOString() : new Date().toISOString(),
+        })) as OutboundLog[],
       }
     } catch (error) {
       console.error("[Actions] Error fetching WhatsApp analytics:", error)
