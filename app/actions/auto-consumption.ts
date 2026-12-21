@@ -78,9 +78,9 @@ export async function getAutoConsumptionRules(): Promise<AutoConsumptionRule[]> 
           acr.is_active as "isActive",
           acr.trigger_type as "triggerType",
           acr.conditions,
-          acr.created_at as "createdAt",
-          acr.updated_at as "updatedAt",
-          MAX(acl.triggered_at) as "lastTriggered",
+          acr.created_at::timestamptz as "createdAt",
+          acr.updated_at::timestamptz as "updatedAt",
+          MAX(acl.triggered_at)::timestamptz as "lastTriggered",
           COUNT(acl.id) as "totalConsumptions",
           COALESCE(SUM(acl.cost), 0) as "estimatedCost"
         FROM auto_consumption_rules acr
@@ -125,7 +125,7 @@ export async function getConsumptionLogs(): Promise<ConsumptionLog[]> {
           acl.amount_consumed as amount,
           acl.unit,
           acl.cost,
-          acl.triggered_at as timestamp,
+          acl.triggered_at::timestamptz as timestamp,
           acl.status
         FROM auto_consumption_logs acl
         LEFT JOIN auto_consumption_rules acr ON acl.rule_id = acr.id AND acr.tenant_id = ${tenantId}
@@ -149,7 +149,7 @@ export async function getConsumptionLogs(): Promise<ConsumptionLog[]> {
         productConsumed: log.productConsumed || "Salon Product",
         amount: Number.parseFloat(log.amount) || 0,
         cost: Number.parseFloat(log.cost) || 0,
-        timestamp: log.timestamp ? String(log.timestamp) : new Date().toISOString(),
+        timestamp: log.timestamp ? new Date(log.timestamp).toISOString() : new Date().toISOString(),
         status: log.status || "completed",
       }))
     } catch (error) {

@@ -94,8 +94,8 @@ export async function getSupportTickets(filters?: { status?: string; category?: 
           t.user_email,
           t.user_phone,
           t.assigned_to,
-          t.created_at,
-          t.updated_at,
+          t.created_at::timestamptz as created_at,
+          t.updated_at::timestamptz as updated_at,
           COUNT(m.id)::int as message_count
         FROM support_tickets t
         LEFT JOIN support_ticket_messages m ON t.id = m.ticket_id
@@ -277,7 +277,7 @@ export async function getSupportTicketDetails(ticketId: number) {
       await ensureSupportTables(sql)
 
       const ticketRows = await sql`
-        SELECT * FROM support_tickets
+        SELECT *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at FROM support_tickets
         WHERE id = ${ticketId} AND tenant_id = ${tenantId.toString()}
         LIMIT 1
       `
@@ -289,7 +289,7 @@ export async function getSupportTicketDetails(ticketId: number) {
       const ticket = ticketRows[0]
 
       const messages = await sql`
-        SELECT * FROM support_ticket_messages
+        SELECT *, created_at::timestamptz as created_at FROM support_ticket_messages
         WHERE ticket_id = ${ticketId} AND tenant_id = ${tenantId.toString()}
         ORDER BY created_at ASC
       `.catch(() => [])
@@ -461,7 +461,7 @@ export async function runSystemDiagnostics(): Promise<{
     try {
       const bStart = Date.now()
       const invCheck = await sql`
-        SELECT COUNT(*)::int as total, MAX(created_at) as last_invoice_at 
+        SELECT COUNT(*)::int as total, MAX(created_at::timestamptz) as last_invoice_at 
         FROM invoices 
         WHERE tenant_id = ${tenantId.toString()}
       `.catch(() => [])

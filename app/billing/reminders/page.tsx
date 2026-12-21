@@ -761,7 +761,7 @@ export default function PaymentRemindersPage() {
                         <Badge className={`${getStatusColor(log.status)} capitalize`}>{log.status}</Badge>
                       </td>
                       <td className="p-4">
-                        <span className="text-sm">{new Date(log.sentAt).toLocaleString("en-IN")}</span>
+                        <span className="text-sm">{new Date(log.sentAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</span>
                       </td>
                     </tr>
                   ))}

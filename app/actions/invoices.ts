@@ -144,7 +144,7 @@ export async function getInvoices() {
     try {
       await ensureNoDraftInvoices(sql, tenantId)
       const result = await sql`
-        SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone
+        SELECT i.*, i.created_at::timestamptz as created_at, i.updated_at::timestamptz as updated_at, c.full_name as customer_name, c.phone_number as customer_phone
         FROM invoices i
         LEFT JOIN customers c ON i.customer_id = c.id AND c.tenant_id = ${tenantId}
         LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
@@ -164,7 +164,7 @@ export async function getInvoiceById(id: string) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
       const result = await sql`
-        SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone, c.email as customer_email, b.notes as booking_notes
+        SELECT i.*, i.created_at::timestamptz as created_at, i.updated_at::timestamptz as updated_at, c.full_name as customer_name, c.phone_number as customer_phone, c.email as customer_email, b.notes as booking_notes
         FROM invoices i
         LEFT JOIN customers c ON i.customer_id = c.id AND c.tenant_id = ${tenantId}
         LEFT JOIN bookings b ON i.booking_id = b.id AND b.tenant_id = ${tenantId}
@@ -212,7 +212,7 @@ export async function getInvoiceByShareToken(token: string) {
     let result: any[] = [];
     try {
       result = await sql`
-        SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone, c.email as customer_email, c.referral_code as customer_referral_code
+        SELECT i.*, i.created_at::timestamptz as created_at, i.updated_at::timestamptz as updated_at, c.full_name as customer_name, c.phone_number as customer_phone, c.email as customer_email, c.referral_code as customer_referral_code
         FROM invoices i
         LEFT JOIN customers c ON i.customer_id = c.id
         WHERE i.share_token = ${cleanToken}
@@ -220,7 +220,7 @@ export async function getInvoiceByShareToken(token: string) {
       `;
     } catch {
       result = await sql`
-        SELECT i.*, c.full_name as customer_name, c.phone_number as customer_phone
+        SELECT i.*, i.created_at::timestamptz as created_at, i.updated_at::timestamptz as updated_at, c.full_name as customer_name, c.phone_number as customer_phone
         FROM invoices i
         LEFT JOIN customers c ON i.customer_id = c.id
         WHERE i.share_token = ${cleanToken}

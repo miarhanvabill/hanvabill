@@ -147,11 +147,11 @@ function PointsChip({ type, points }: { type: string; points: number }) {
 
 function fmtDate(iso: string) {
   const d = new Date(iso)
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" })
 }
 function fmtTime(iso: string) {
   const d = new Date(iso)
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
+  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })
 }
 
 function formatNumber(n: number) {

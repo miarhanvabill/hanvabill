@@ -486,7 +486,7 @@ export default function WalletManagePage() {
                     </div>
 
                     <div className="text-xs text-gray-500">
-                      <p>Last Activity: {new Date(wallet.lastActivity).toLocaleDateString("en-IN")}</p>
+                      <p>Last Activity: {new Date(wallet.lastActivity).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
                     </div>
 
                     {/* Points Progress Bar */}
@@ -659,7 +659,7 @@ export default function WalletManagePage() {
                     </div>
                     <p className="text-sm text-gray-600 mt-1">{transaction.description}</p>
                     <p className="text-xs text-gray-500 mt-1">
-                      {new Date(transaction.createdAt).toLocaleString("en-IN")}
+                      {new Date(transaction.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                     </p>
                   </div>
                   <div className="text-right">

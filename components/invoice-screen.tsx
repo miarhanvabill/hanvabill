@@ -172,7 +172,7 @@ export function InvoiceScreen({ invoice, onStartNewSale }: InvoiceScreenProps) {
   const generateInvoiceText = () => {
     return `
 INVOICE #${invoice.id}
-Date: ${new Date(invoice.created_at).toLocaleDateString()}
+Date: ${new Date(invoice.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}
 
 CUSTOMER:
 ${invoice.customer.name}
@@ -395,7 +395,7 @@ Thank you for your business!
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Transaction Time:</span>
-                <span>{new Date(invoice.created_at).toLocaleTimeString()}</span>
+                <span>{new Date(invoice.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}</span>
               </div>
             </CardContent>
           </Card>

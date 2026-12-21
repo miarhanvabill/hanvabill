@@ -1014,7 +1014,7 @@ export default function SupportPage() {
                       </p>
 
                       <div className="flex items-center gap-4 text-[11px] text-slate-400 pt-1">
-                        <span>Created: {new Date(ticket.created_at).toLocaleDateString()}</span>
+                        <span>Created: {new Date(ticket.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</span>
                         <span>•</span>
                         <span>Assigned to: {ticket.assigned_to || "Hanva Technical Support"}</span>
                         {ticket.message_count !== undefined && ticket.message_count > 0 && (
@@ -1079,7 +1079,7 @@ export default function SupportPage() {
                       <DialogDescription className="text-xs text-slate-500 flex items-center gap-3 mt-1">
                         <span>Category: {selectedTicket.category}</span>
                         <span>•</span>
-                        <span>Opened: {new Date(selectedTicket.created_at).toLocaleString()}</span>
+                        <span>Opened: {new Date(selectedTicket.created_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</span>
                       </DialogDescription>
                     </DialogHeader>
 
@@ -1091,7 +1091,7 @@ export default function SupportPage() {
                           <span className="font-semibold text-slate-800">
                             {selectedTicket.user_name || "Salon Representative"} (Initial Request)
                           </span>
-                          <span>{new Date(selectedTicket.created_at).toLocaleTimeString()}</span>
+                          <span>{new Date(selectedTicket.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}</span>
                         </div>
                         <p className="whitespace-pre-wrap leading-relaxed">{selectedTicket.description}</p>
                       </div>
@@ -1131,6 +1131,7 @@ export default function SupportPage() {
                                     {new Date(msg.created_at).toLocaleTimeString([], {
                                       hour: "2-digit",
                                       minute: "2-digit",
+                                      timeZone: "Asia/Kolkata",
                                     })}
                                   </span>
                                 </div>
@@ -1401,7 +1402,7 @@ export default function SupportPage() {
                       <span className="text-slate-500">Last Verified:</span>
                       <span className="text-slate-800 font-medium">
                         {diagResult?.timestamp
-                          ? new Date(diagResult.timestamp).toLocaleTimeString()
+                          ? new Date(diagResult.timestamp).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: "Asia/Kolkata" })
                           : "Not run yet"}
                       </span>
                     </div>

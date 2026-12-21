@@ -158,9 +158,9 @@ export async function getSmartCampaignRules() {
             meta_template_status,
             meta_template_category,
             total_sent,
-            last_run_at,
-            created_at,
-            updated_at
+            last_run_at::timestamptz as last_run_at,
+            created_at::timestamptz as created_at,
+            updated_at::timestamptz as updated_at
           FROM smart_campaign_rules
           WHERE tenant_id = ${tenantId}
           ORDER BY created_at DESC
@@ -185,9 +185,9 @@ export async function getSmartCampaignRules() {
             exclude_active_bookings,
             is_enabled,
             total_sent,
-            last_run_at,
-            created_at,
-            updated_at
+            last_run_at::timestamptz as last_run_at,
+            created_at::timestamptz as created_at,
+            updated_at::timestamptz as updated_at
           FROM smart_campaign_rules
           WHERE tenant_id = ${tenantId}
           ORDER BY created_at DESC

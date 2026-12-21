@@ -150,14 +150,14 @@ export async function getGiftCards(filters?: { search?: string; status?: string 
       if (filters?.search && filters.search.trim()) {
         const q = `%${filters.search.trim()}%`
         rows = await sql`
-          SELECT * FROM gift_cards 
+          SELECT *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at, expires_at::timestamptz as expires_at FROM gift_cards 
           WHERE tenant_id = ${tenantId}
             AND (UPPER(code) LIKE UPPER(${q}) OR customer_name ILIKE ${q} OR customer_phone ILIKE ${q})
           ORDER BY created_at DESC
         `
       } else {
         rows = await sql`
-          SELECT * FROM gift_cards 
+          SELECT *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at, expires_at::timestamptz as expires_at FROM gift_cards 
           WHERE tenant_id = ${tenantId}
           ORDER BY created_at DESC
         `
@@ -622,7 +622,7 @@ export async function getGiftCardTransactions(cardId: number): Promise<GiftCardT
     try {
       await ensureGiftCardSchema(sql, tenantId)
       const rows = await sql`
-        SELECT * FROM gift_card_transactions
+        SELECT *, created_at::timestamptz as created_at FROM gift_card_transactions
         WHERE gift_card_id = ${cardId} AND tenant_id = ${tenantId}
         ORDER BY created_at DESC
       `

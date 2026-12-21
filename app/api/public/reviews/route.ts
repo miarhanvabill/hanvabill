@@ -44,7 +44,7 @@ export async function GET(request: NextRequest) {
         r.review_text,
         r.review_text AS comment,
         r.platform,
-        r.created_at,
+        r.created_at::timestamptz as created_at,
         -- Return only first name for privacy
         SPLIT_PART(COALESCE(c.full_name, 'Anonymous'), ' ', 1) AS first_name
       FROM reviews r
@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
       ) VALUES (
         ${resolvedTenantId}, ${customerId}, ${numRating}, ${comment || ''}, 'Direct', ${status}
       )
-      RETURNING id, rating, review_text, platform, status, created_at
+      RETURNING id, rating, review_text, platform, status, created_at::timestamptz as created_at
     `;
 
     const newReview = insertResult[0];

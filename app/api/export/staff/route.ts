@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export async function GET() {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
       // Fetch tenant-scoped staff data with proper tenant isolation
       const staffMembers = await sql`
-        SELECT id, name, email, phone, role, is_active, created_at
+        SELECT id, name, email, phone, role, is_active, created_at::timestamptz as created_at
         FROM staff
         WHERE is_active = true AND tenant_id = ${tenantId}
         ORDER BY name
@@ -41,7 +42,7 @@ export async function GET() {
       return new NextResponse(csvContent, {
         headers: {
           "Content-Type": "text/csv",
-          "Content-Disposition": `attachment; filename="staff_export_${new Date().toISOString().split("T")[0]}.csv"`,
+          "Content-Disposition": `attachment; filename="staff_export_${getISTDateParts().iso}.csv"`,
           "X-Record-Count": staffMembers.length.toString(),
         },
       })

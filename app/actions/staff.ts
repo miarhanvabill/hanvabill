@@ -3,6 +3,7 @@
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { revalidatePath } from "next/cache"
 import { cacheFetch, cacheDel } from '@/lib/cache'
+import { getISTDateParts } from '@/lib/report-dates'
 
 // Define the Staff interface to accurately reflect your EXISTING database schema
 export interface Staff {
@@ -135,7 +136,7 @@ export async function getStaffStats(): Promise<StaffStats> {
   return await withTenantAuth(async ({ sql, tenantId }) => {
     try {
 
-      const currentMonth = new Date().toISOString().slice(0, 7) // YYYY-MM format
+      const currentMonth = getISTDateParts().iso.slice(0, 7) // YYYY-MM IST
 
       const [totalResult, activeResult, onLeaveResult, newThisMonthResult] = await Promise.all([
         sql`SELECT COUNT(*) as count FROM staff WHERE tenant_id = ${tenantId}`,

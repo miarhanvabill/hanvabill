@@ -1,6 +1,7 @@
 "use server"
 
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 import { revalidatePath } from "next/cache"
 import {
   WhatsAppAutomationRule,
@@ -402,7 +403,7 @@ export async function sendTestAutomationMessage(
         salon_name: waConfig.salonName || "Hanva Salon",
         service_name: "Haircut & Beard Styling",
         service_names: "Haircut & Beard Styling",
-        booking_date: new Date().toISOString().split("T")[0],
+        booking_date: getISTDateParts().iso,
         booking_time: "11:30 AM",
         staff_name: "Alex",
         total_amount: "850",

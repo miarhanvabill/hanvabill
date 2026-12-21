@@ -503,7 +503,7 @@ export async function getLoyaltyTransactions(filters: TxnFilters, tenantId?: str
     const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200)
     const offset = Math.max(filters.offset ?? 0, 0)
     const list = await sql`
-      SELECT lt.id, lt.customer_id, c.full_name as customer_name, c.email as customer_email, lt.points, lt.transaction_type, lt.amount, lt.description, lt.created_at, lt.expires_at, lt.type, lt.invoice_id
+      SELECT lt.id, lt.customer_id, c.full_name as customer_name, c.email as customer_email, lt.points, lt.transaction_type, lt.amount, lt.description, lt.created_at::timestamptz as created_at, lt.expires_at::timestamptz as expires_at, lt.type, lt.invoice_id
       FROM loyalty_transactions lt
       LEFT JOIN customers c ON lt.customer_id = c.id AND c.tenant_id = ${resolvedTenantId}
       WHERE lt.tenant_id = ${resolvedTenantId}

@@ -50,8 +50,8 @@ export async function getActiveMemberships(): Promise<MembershipPlan[]> {
           mp.status,
           mp.is_multi_branch,
           mp.image_url,
-          mp.created_at,
-          mp.updated_at,
+          mp.created_at::timestamptz as created_at,
+          mp.updated_at::timestamptz as updated_at,
           (
             SELECT COUNT(*) 
             FROM customer_memberships cm 
@@ -119,8 +119,8 @@ export async function getAllMembershipPlans(): Promise<MembershipPlan[]> {
           status,
           is_multi_branch,
           image_url,
-          created_at,
-          updated_at
+          created_at::timestamptz as created_at,
+          updated_at::timestamptz as updated_at
         FROM membership_plans 
         WHERE tenant_id = ${tenantId}
         AND COALESCE(status, 'active') != 'deleted'
@@ -407,8 +407,8 @@ export async function getMembershipPlanById(id: string): Promise<MembershipPlan 
           benefits,
           discount_percentage,
           status,
-          created_at,
-          updated_at
+          created_at::timestamptz as created_at,
+          updated_at::timestamptz as updated_at
         FROM membership_plans 
         WHERE id = ${id} AND tenant_id = ${tenantId}
       `

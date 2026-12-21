@@ -1,6 +1,7 @@
 'use server'
 
 import { withTenantAuth } from '@/lib/withTenantAuth'
+import { getISTDateParts } from '@/lib/report-dates'
 
 export interface ExpenseRecord {
   id: number
@@ -31,7 +32,7 @@ export interface ExpenseVendorRollup {
 }
 
 function normalizeDate(rawDate?: string): string {
-  if (!rawDate) return new Date().toISOString().split("T")[0]
+  if (!rawDate) return getISTDateParts().iso
   const str = rawDate.trim()
   // Match DD/MM/YYYY or DD-MM-YYYY
   if (/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/.test(str)) {
@@ -49,7 +50,7 @@ function normalizeDate(rawDate?: string): string {
   if (!isNaN(d.getTime())) {
     return d.toISOString().split("T")[0]
   }
-  return new Date().toISOString().split("T")[0]
+  return getISTDateParts().iso
 }
 
 export async function ensureExpensesTable(sql: any) {
@@ -97,7 +98,7 @@ export async function getExpenses(): Promise<ExpenseRecord[]> {
     try {
       await ensureExpensesTable(sql)
       const data = await sql`
-        SELECT * FROM expenses 
+        SELECT *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at FROM expenses 
         WHERE tenant_id = ${tenantId}
         ORDER BY date DESC, id DESC
       `

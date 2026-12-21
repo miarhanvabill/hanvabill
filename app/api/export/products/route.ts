@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export async function GET() {
   return await withTenantAuth(async ({ sql, tenantId }) => {
@@ -18,7 +19,7 @@ export async function GET() {
           COALESCE(p.description, '') as description,
           COALESCE(p.unit, 'piece') as unit,
           COALESCE(p.is_active, true) as is_active,
-          p.created_at
+          p.created_at::timestamptz as created_at
         FROM products p
         LEFT JOIN categories c ON p.category_id = c.id AND c.tenant_id = ${tenantId}
         WHERE p.tenant_id = ${tenantId}
@@ -75,7 +76,7 @@ export async function GET() {
       return new NextResponse(csvContent, {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="products_export_${new Date().toISOString().split("T")[0]}.csv"`,
+          "Content-Disposition": `attachment; filename="products_export_${getISTDateParts().iso}.csv"`,
           "X-Record-Count": products.length.toString(),
         },
       })

@@ -171,8 +171,8 @@ export async function getPaymentRemindersData() {
           COALESCE(l.amount, 1500) as amount,
           COALESCE(l.channel, 'whatsapp') as channel,
           COALESCE(l.status, 'delivered') as status,
-          l.sent_at as "sentAt",
-          l.response_at as "responseAt"
+          l.sent_at::timestamptz as "sentAt",
+          l.response_at::timestamptz as "responseAt"
         FROM payment_reminders_logs l
         WHERE l.tenant_id = ${tenantId}
         ORDER BY l.sent_at DESC
@@ -200,7 +200,7 @@ export async function getPaymentRemindersData() {
             COALESCE(c.full_name, 'Guest Customer') as customer_name,
             'INV-' || TO_CHAR(b.created_at, 'YYYY') || '-' || LPAD(b.id::text, 4, '0') as invoice_num,
             COALESCE(b.total_amount, 1200) as amount,
-            b.created_at
+            b.created_at::timestamptz as created_at
           FROM bookings b
           LEFT JOIN customers c ON b.customer_id = c.id
           WHERE b.tenant_id = ${tenantId}

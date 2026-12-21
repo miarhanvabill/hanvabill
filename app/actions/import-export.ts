@@ -116,7 +116,7 @@ export async function getOperationsHistory(): Promise<{ success: boolean; data?:
           total_records,
           file_name,
           error_message,
-          created_at
+          created_at::timestamptz as created_at
         FROM import_export_history
         WHERE tenant_id = ${tenantId}
         ORDER BY created_at DESC

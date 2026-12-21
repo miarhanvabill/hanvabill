@@ -61,14 +61,14 @@ export async function getNotificationLogs() {
           wal.status,
           COALESCE(wal.message_content, '') as content,
           wal.error_message,
-          COALESCE(wal.sent_at, wal.created_at, NOW()) as sent_at
+          COALESCE(wal.sent_at, wal.created_at, NOW())::timestamptz as sent_at
         FROM whatsapp_automation_logs wal
         LEFT JOIN customers c ON wal.customer_id = c.id AND c.tenant_id = ${tenantId}
         WHERE wal.tenant_id = ${tenantId}::text
         ORDER BY COALESCE(wal.sent_at, wal.created_at) DESC
         LIMIT 100
       `
-      return { success: true, data: (logs || []) as NotificationLog[] }
+      return { success: true, data: (logs || []).map((l: any) => ({ ...l, sent_at: l.sent_at ? new Date(l.sent_at).toISOString() : new Date().toISOString() })) as NotificationLog[] }
     } catch (error: any) {
       console.error("Failed to fetch notification logs:", error)
       return { success: false, error: error?.message || "Failed to fetch notification logs", data: [] }

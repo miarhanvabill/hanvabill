@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export async function GET() {
   try {
@@ -21,7 +22,7 @@ export async function GET() {
           notes,
           total_bookings,
           total_spent,
-          created_at
+          created_at::timestamptz as created_at
         FROM customers 
         WHERE tenant_id = ${tenantId}
         ORDER BY created_at DESC
@@ -86,7 +87,7 @@ export async function GET() {
     return new NextResponse(csvContent, {
       headers: {
         "Content-Type": "text/csv",
-        "Content-Disposition": `attachment; filename="customers_export_${new Date().toISOString().split("T")[0]}.csv"`,
+        "Content-Disposition": `attachment; filename="customers_export_${getISTDateParts().iso}.csv"`,
         "X-Record-Count": customers.length.toString(),
       },
     })

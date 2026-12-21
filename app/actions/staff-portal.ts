@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { getAuthenticatedSql } from "@/lib/db"
+import { getISTDateParts } from "@/lib/report-dates"
 import {
   hashPin,
   verifyPin,
@@ -1290,6 +1291,7 @@ export async function logStaffBreak(
       hour: "2-digit",
       minute: "2-digit",
       hour12: true,
+      timeZone: "Asia/Kolkata",
     })
 
     if (action === "start") {
@@ -1693,7 +1695,7 @@ export async function getStaffAttendance(month?: string) {
     `.catch(() => [])
 
     // Current month summary stats
-    const currentMonthPrefix = new Date().toISOString().slice(0, 7) // YYYY-MM
+    const currentMonthPrefix = getISTDateParts().iso.slice(0, 7) // YYYY-MM IST
     const statsRows = await sql`
       SELECT 
         COUNT(CASE WHEN status = 'present' THEN 1 END) as present_days,
@@ -2151,7 +2153,7 @@ export async function getStaffAppointments(date?: string) {
 
     return {
       success: true,
-      date: rawTargetDate || new Date().toISOString().slice(0, 10),
+      date: rawTargetDate || getISTDateParts().iso,
       appointments: appointments.map((a: any) => ({
         id: Number(a.id),
         booking_number: a.booking_number,

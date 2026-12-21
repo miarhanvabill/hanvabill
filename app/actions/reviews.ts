@@ -25,6 +25,7 @@ export async function getReviews() {
       const reviews = await sql`
         SELECT 
           r.*,
+          r.created_at::timestamptz as created_at,
           c.full_name as customer_name
         FROM reviews r
         LEFT JOIN customers c ON r.customer_id = c.id AND c.tenant_id = ${tenantId}

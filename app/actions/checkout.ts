@@ -136,13 +136,13 @@ export async function finalizeCheckout(
         // Idempotency check (add missing column lazily only on error)
         input.idempotency_key
           ? sql`
-              SELECT * FROM invoices
+              SELECT *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at FROM invoices
               WHERE tenant_id = ${tenantId} AND idempotency_key = ${input.idempotency_key}
               LIMIT 1
             `.catch(async () => {
               await sql`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(255);`.catch(() => {})
               return sql`
-                SELECT * FROM invoices
+                SELECT *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at FROM invoices
                 WHERE tenant_id = ${tenantId} AND idempotency_key = ${input.idempotency_key}
                 LIMIT 1
               `.catch(() => [])
@@ -527,7 +527,7 @@ export async function finalizeCheckout(
               ${billingSrc},
               NOW(),
               NOW()
-            ) RETURNING *
+            ) RETURNING *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at
           `
           return rows[0]
         } catch {
@@ -557,7 +557,7 @@ export async function finalizeCheckout(
               ${shareToken},
               NOW(),
               NOW()
-            ) RETURNING *
+            ) RETURNING *, created_at::timestamptz as created_at, updated_at::timestamptz as updated_at
           `
           return rows[0]
         }

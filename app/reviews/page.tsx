@@ -295,8 +295,8 @@ export default function ReviewsPage() {
 
                         <div className="flex items-center justify-between pt-2">
                           <span className="text-sm text-gray-500">
-                            {new Date(review.created_at).toLocaleDateString()} at{" "}
-                            {new Date(review.created_at).toLocaleTimeString()}
+                            {new Date(review.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })} at{" "}
+                            {new Date(review.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}
                           </span>
 
                           <div className="flex items-center gap-2">

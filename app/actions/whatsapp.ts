@@ -22,6 +22,7 @@ import {
 import type { FonadaAudienceRow } from "@/lib/fonada-ai"
 import { withTenantAuth } from "@/lib/withTenantAuth"
 import { getBusinessSettings } from "@/app/actions/settings"
+import { getISTDateParts } from "@/lib/report-dates"
 import { revalidatePath } from "next/cache"
 
 export interface WhatsAppMessage {
@@ -744,8 +745,8 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
                 ) VALUES (
                   ${tenantId}, ${invNum}, ${customerId}, ${eligibleBooking.id},
                   ${Number(eligibleBooking.total_amount) || 0}, ${Number(eligibleBooking.total_amount) || 0},
-                  'cash', ${eligibleBooking.booking_date || new Date().toISOString().split("T")[0]},
-                  ${eligibleBooking.booking_date || new Date().toISOString().split("T")[0]},
+                  'cash', ${eligibleBooking.booking_date || getISTDateParts().iso},
+                  ${eligibleBooking.booking_date || getISTDateParts().iso},
                   ${token}, 'paid', NOW(), NOW()
                 )
                 ON CONFLICT (invoice_number) DO UPDATE SET share_token = COALESCE(invoices.share_token, EXCLUDED.share_token)
@@ -1406,8 +1407,8 @@ export async function sendCustomerQuickAction(data: {
                 ) VALUES (
                   ${tenantId}, ${invNumber}, ${data.customerId || null}, ${b.id},
                   ${Number(amount) || 0}, ${Number(amount) || 0}, 'cash',
-                  ${b.booking_date || new Date().toISOString().split("T")[0]},
-                  ${b.booking_date || new Date().toISOString().split("T")[0]},
+                  ${b.booking_date || getISTDateParts().iso},
+                  ${b.booking_date || getISTDateParts().iso},
                   ${shareToken}, 'paid', NOW(), NOW()
                 )
                 ON CONFLICT (invoice_number) DO UPDATE SET share_token = COALESCE(invoices.share_token, EXCLUDED.share_token)

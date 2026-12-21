@@ -1304,8 +1304,8 @@ export async function getInvoicesByCustomerId(customerId: string): Promise<Invoi
           i.amount,
           i.payment_method,
           i.status,
-          i.created_at,
-          i.updated_at
+          i.created_at::timestamptz as created_at,
+          i.updated_at::timestamptz as updated_at
         FROM invoices i
         WHERE i.customer_id = ${customerId} AND i.tenant_id = ${tenantId}
         ORDER BY i.invoice_date DESC, i.created_at DESC

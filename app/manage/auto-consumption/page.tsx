@@ -173,7 +173,7 @@ export default function AutoConsumptionPage() {
   const exportLogsCsv = () => {
     const headers = ["Timestamp", "Rule", "Customer", "Staff", "Product", "Amount", "Unit", "Cost", "Status"]
     const rows = filteredLogs.map((l) => [
-      `"${new Date(l.timestamp).toLocaleString()}"`,
+      `"${new Date(l.timestamp).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}"`,
       `"${(l.ruleName || "").replace(/"/g, '""')}"`,
       `"${(l.customerName || "").replace(/"/g, '""')}"`,
       `"${(l.staffName || "").replace(/"/g, '""')}"`,
@@ -479,7 +479,7 @@ export default function AutoConsumptionPage() {
                     <div className="flex items-center justify-between pt-2 border-t">
                       <span className="text-[11px] text-muted-foreground">
                         {rule.lastTriggered
-                          ? `Last: ${new Date(rule.lastTriggered).toLocaleDateString()}`
+                          ? `Last: ${new Date(rule.lastTriggered).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}`
                           : "Never triggered"}
                       </span>
                       <div className="flex items-center gap-1">
@@ -572,7 +572,7 @@ export default function AutoConsumptionPage() {
                           {log.customerName} • {log.staffName} • {log.productConsumed}
                         </p>
                         <p className="text-[11px] text-muted-foreground mt-0.5">
-                          {new Date(log.timestamp).toLocaleString()}
+                          {new Date(log.timestamp).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
                         </p>
                       </div>
                       <div className="text-right shrink-0">
@@ -1022,18 +1022,18 @@ function RuleDetailsModal({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>Created</Label>
-              <p className="text-sm">{new Date(rule.createdAt).toLocaleString()}</p>
+              <p className="text-sm">{new Date(rule.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
             </div>
             <div>
               <Label>Last Updated</Label>
-              <p className="text-sm">{new Date(rule.updatedAt).toLocaleString()}</p>
+              <p className="text-sm">{new Date(rule.updatedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
             </div>
           </div>
 
           {rule.lastTriggered && (
             <div>
               <Label>Last Triggered</Label>
-              <p className="text-sm">{new Date(rule.lastTriggered).toLocaleString()}</p>
+              <p className="text-sm">{new Date(rule.lastTriggered).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}</p>
             </div>
           )}
 

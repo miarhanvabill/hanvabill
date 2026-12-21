@@ -859,11 +859,12 @@ export default function ImportExportPage() {
                           </div>
 
                           <div className="text-xs text-slate-400 sm:text-right shrink-0">
-                            <div>{new Date(op.created_at).toLocaleDateString()}</div>
+                            <div>{new Date(op.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" })}</div>
                             <div className="text-[11px]">
                               {new Date(op.created_at).toLocaleTimeString([], {
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                timeZone: "Asia/Kolkata",
                               })}
                             </div>
                           </div>

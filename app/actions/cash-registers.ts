@@ -159,7 +159,7 @@ export async function getCashRegisters() {
 
       // Fetch registers with tenant_id filter
       let registersResult = await sql`
-        SELECT cr.*, rs.opened_at, rs.expected_balance, rs.notes
+        SELECT cr.*, cr.created_at::timestamptz as created_at, cr.updated_at::timestamptz as updated_at, rs.opened_at::timestamptz as opened_at, rs.expected_balance, rs.notes
         FROM cash_registers cr
         LEFT JOIN register_shifts rs ON cr.current_shift_id = rs.id
         WHERE cr.tenant_id = ${tenantId} 
@@ -174,7 +174,7 @@ export async function getCashRegisters() {
         `.catch(() => {})
 
         registersResult = await sql`
-          SELECT cr.*, rs.opened_at, rs.expected_balance, rs.notes
+          SELECT cr.*, cr.created_at::timestamptz as created_at, cr.updated_at::timestamptz as updated_at, rs.opened_at::timestamptz as opened_at, rs.expected_balance, rs.notes
           FROM cash_registers cr
           LEFT JOIN register_shifts rs ON cr.current_shift_id = rs.id
           WHERE cr.tenant_id = ${tenantId} 
@@ -186,6 +186,7 @@ export async function getCashRegisters() {
       const transactionsResult = await sql`
         SELECT 
           ct.*,
+          ct.created_at::timestamptz as created_at,
           cr.name as register_name
         FROM cash_transactions ct
         JOIN cash_registers cr ON ct.register_id = cr.id 
@@ -206,9 +207,9 @@ export async function getCashRegisters() {
           opening_balance: Number.parseFloat(register.opening_balance?.toString() || "0"),
           current_balance: Number.parseFloat(register.current_balance?.toString() || "0"),
           expected_balance: register.expected_balance ? Number.parseFloat(register.expected_balance.toString()) : null,
-          created_at: register.created_at ? format(new Date(register.created_at), "yyyy-MM-dd'T'HH:mm:ssxxx") : format(new Date(), "yyyy-MM-dd'T'HH:mm:ssxxx"),
-          updated_at: register.updated_at ? format(new Date(register.updated_at), "yyyy-MM-dd'T'HH:mm:ssxxx") : format(new Date(), "yyyy-MM-dd'T'HH:mm:ssxxx"),
-          opened_at: register.opened_at ? format(new Date(register.opened_at), "yyyy-MM-dd'T'HH:mm:ssxxx") : null,
+          created_at: register.created_at ? new Date(register.created_at).toISOString() : new Date().toISOString(),
+          updated_at: register.updated_at ? new Date(register.updated_at).toISOString() : new Date().toISOString(),
+          opened_at: register.opened_at ? new Date(register.opened_at).toISOString() : null,
         })) as CashRegister[],
         transactions: transactions.map((transaction: any) => ({
           ...transaction,
@@ -216,7 +217,7 @@ export async function getCashRegisters() {
           register_id: Number(transaction.register_id),
           shift_id: transaction.shift_id ? Number(transaction.shift_id) : null,
           amount: Number.parseFloat(transaction.amount?.toString() || "0"),
-          created_at: transaction.created_at ? format(new Date(transaction.created_at), "yyyy-MM-dd'T'HH:mm:ssxxx") : format(new Date(), "yyyy-MM-dd'T'HH:mm:ssxxx"),
+          created_at: transaction.created_at ? new Date(transaction.created_at).toISOString() : new Date().toISOString(),
         })) as CashTransaction[],
       }
     } catch (error) {
@@ -529,7 +530,7 @@ export async function getZReportData(shiftId: number): Promise<ZReportData | nul
 
       // 1. Fetch shift record with register info
       const shiftRows = await sql`
-        SELECT rs.*, cr.name as register_name, cr.location as register_location
+        SELECT rs.*, rs.opened_at::timestamptz as opened_at, rs.closed_at::timestamptz as closed_at, cr.name as register_name, cr.location as register_location
         FROM register_shifts rs
         JOIN cash_registers cr ON rs.register_id = cr.id AND cr.tenant_id = ${tenantId}
         WHERE rs.id = ${shiftId} AND rs.tenant_id = ${tenantId}
@@ -567,8 +568,8 @@ export async function getZReportData(shiftId: number): Promise<ZReportData | nul
         SELECT payment_method, amount
         FROM invoices
         WHERE tenant_id = ${tenantId}
-          AND created_at >= ${openedAt}
-          AND created_at <= ${closedAt}
+          AND created_at::timestamptz >= ${openedAt}::timestamptz
+          AND created_at::timestamptz <= ${closedAt}::timestamptz
       `.catch(() => [])
 
       let cardSales = 0
@@ -628,8 +629,8 @@ export async function getZReportData(shiftId: number): Promise<ZReportData | nul
         shiftId: Number(shift.id),
         registerName: shift.register_name || "Main Cash Drawer",
         registerLocation: shift.register_location || "Front Desk",
-        openedAt: shift.opened_at ? format(new Date(shift.opened_at), "yyyy-MM-dd HH:mm:ss") : "",
-        closedAt: shift.closed_at ? format(new Date(shift.closed_at), "yyyy-MM-dd HH:mm:ss") : format(new Date(), "yyyy-MM-dd HH:mm:ss"),
+        openedAt: shift.opened_at ? new Date(shift.opened_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }) : "",
+        closedAt: (shift.closed_at ? new Date(shift.closed_at) : new Date()).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }),
         openingBalance,
         expectedBalance,
         actualBalance: Number(shift.actual_balance || 0),

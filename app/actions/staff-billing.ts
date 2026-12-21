@@ -188,14 +188,14 @@ export async function getStaffBillingData(bookingId?: number) {
           i.amount,
           i.payment_method,
           i.share_token,
-          i.created_at,
+          i.created_at::timestamptz as created_at,
           i.billing_source,
           COALESCE(c.full_name, 'Client') as customer_name,
           COALESCE(c.phone_number, '') as customer_phone
         FROM invoices i
         LEFT JOIN customers c ON i.customer_id = c.id AND c.tenant_id = ${tenantId}
         WHERE i.tenant_id = ${tenantId}
-          AND (i.created_at AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
+          AND (i.created_at::timestamptz AT TIME ZONE 'Asia/Kolkata')::date = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
           AND (
             i.billed_by_staff_id = ${Number(staff.id)}
             OR EXISTS (
@@ -364,7 +364,7 @@ export async function getStaffBillingData(bookingId?: number) {
         customer_name: String(inv.customer_name || "Client"),
         customer_phone: String(inv.customer_phone || ""),
         billing_source: String(inv.billing_source || "admin_pos"),
-        created_at: String(inv.created_at),
+        created_at: inv.created_at ? new Date(inv.created_at).toISOString() : new Date().toISOString(),
       })),
       bookingPrefill,
     }

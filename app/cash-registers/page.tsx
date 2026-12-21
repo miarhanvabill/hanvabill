@@ -214,7 +214,8 @@ export default function CashRegistersPage() {
     return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
   }
 
-  const todayTransactions = transactions.filter(t => new Date(t.created_at).toDateString() === new Date().toDateString())
+  const istDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(d)
+  const todayTransactions = transactions.filter(t => !Number.isNaN(new Date(t.created_at).getTime()) && istDay(new Date(t.created_at)) === istDay(new Date()))
   const todayPayIns = todayTransactions.filter(t => t.type === 'cash_in').reduce((sum, t) => sum + t.amount, 0)
   const todayPayOuts = todayTransactions.filter(t => t.type === 'cash_out').reduce((sum, t) => sum + t.amount, 0)
   const totalDrawerCash = registers.filter(r => r.current_shift_id).reduce((sum, r) => sum + r.current_balance, 0)
@@ -360,7 +361,7 @@ export default function CashRegistersPage() {
                                 </div>
                               </div>
                               <div className="text-xs text-slate-400 flex items-center gap-1">
-                                <Clock className="h-3 w-3" /> Opened {register.opened_at ? new Date(register.opened_at).toLocaleString() : 'Unknown'}
+                                <Clock className="h-3 w-3" /> Opened {register.opened_at ? new Date(register.opened_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" }) : 'Unknown'}
                               </div>
                             </div>
                           ) : (
@@ -465,8 +466,8 @@ export default function CashRegistersPage() {
                         transactions.map((t) => (
                           <tr key={t.id} className="hover:bg-slate-50/50">
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="font-medium text-slate-900">{format(new Date(t.created_at), "MMM d, yyyy")}</div>
-                              <div className="text-slate-500 text-xs">{format(new Date(t.created_at), "h:mm a")}</div>
+                              <div className="font-medium text-slate-900">{new Date(t.created_at).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Kolkata" })}</div>
+                              <div className="text-slate-500 text-xs">{new Date(t.created_at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" })}</div>
                             </td>
                             <td className="px-6 py-4 text-slate-600">{t.register_name}</td>
                             <td className="px-6 py-4">

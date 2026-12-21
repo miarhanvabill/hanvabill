@@ -138,7 +138,7 @@ export async function getWalletTransactions(): Promise<WalletTransaction[]> {
           lt.points,
           lt.amount,
           lt.description,
-          lt.created_at,
+          lt.created_at::timestamptz as created_at,
           lt.type
         FROM loyalty_transactions lt
         JOIN customers c ON lt.customer_id = c.id AND c.tenant_id = ${tenantId}
@@ -155,7 +155,7 @@ export async function getWalletTransactions(): Promise<WalletTransaction[]> {
         points: Number(row.points || 0),
         amount: Number(row.amount || 0),
         description: row.description || "",
-        createdAt: row.created_at || new Date().toISOString(),
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
       }))
     } catch (error) {
       console.error("Error fetching wallet transactions:", error)
@@ -432,7 +432,7 @@ export async function getCustomerWalletDetails(customerId: number | string) {
 
       // Fetch recent 20 wallet transactions
       const txRows = await sql`
-        SELECT id, transaction_type, amount, balance_after, description, reference_type, created_at
+        SELECT id, transaction_type, amount, balance_after, description, reference_type, created_at::timestamptz as created_at
         FROM wallet_transactions
         WHERE customer_id = ${numCustomerId} AND tenant_id = ${tenantId}
         ORDER BY created_at DESC
@@ -454,7 +454,7 @@ export async function getCustomerWalletDetails(customerId: number | string) {
           balanceAfter: Number(tx.balance_after || 0),
           description: tx.description || "",
           referenceType: tx.reference_type,
-          createdAt: tx.created_at,
+          createdAt: tx.created_at ? new Date(tx.created_at).toISOString() : new Date().toISOString(),
         })),
       }
     } catch (error) {

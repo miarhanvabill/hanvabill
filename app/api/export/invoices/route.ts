@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { withTenantAuth } from "@/lib/withTenantAuth"
+import { getISTDateParts } from "@/lib/report-dates"
 
 export async function GET(request: Request) {
   return await withTenantAuth(async ({ sql, tenantId }) => {
@@ -29,7 +30,7 @@ export async function GET(request: Request) {
           COALESCE(c.full_name, 'Walk-in Client') as customer_name,
           COALESCE(c.phone_number, '') as customer_phone,
           COALESCE(i.notes, '') as notes,
-          i.created_at
+          i.created_at::timestamptz as created_at
         FROM invoices i
         LEFT JOIN customers c ON i.customer_id = c.id AND c.tenant_id = ${tenantId}
         WHERE i.tenant_id = ${tenantId} AND ${dateFilter}
@@ -82,7 +83,7 @@ export async function GET(request: Request) {
       return new NextResponse(csvContent, {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="invoices_sales_export_${new Date().toISOString().split("T")[0]}.csv"`,
+          "Content-Disposition": `attachment; filename="invoices_sales_export_${getISTDateParts().iso}.csv"`,
           "X-Record-Count": invoices.length.toString(),
         },
       })
