@@ -1,6 +1,7 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getAuthenticatedSql, sql as baseSql } from "@/lib/db"; 
-import { sendFonadaDirectMessage, resolveFonadaAccountIdByWaba } from "@/lib/fonada-ai";
+import { sendFonadaDirectMessage, resolveFonadaAccountIdByWaba, getFonadaAccountsList } from "@/lib/fonada-ai";
 import { getTenantWhatsAppConfig } from "@/lib/whatsapp-automations";
 import { getAfterHoursSettings } from "@/app/actions/whatsapp-templates";
 import {
@@ -178,24 +179,58 @@ export async function POST(req: Request) {
   try {
     const url = new URL(req.url);
 
-    // Optional shared secret. When WHATSAPP_WEBHOOK_SECRET is set, the provider must send it
-    // as ?secret=... in the webhook URL or in an "x-webhook-secret" header. Unset = no check.
-    const expectedSecret = process.env.WHATSAPP_WEBHOOK_SECRET;
-    if (expectedSecret) {
-      const providedSecret = url.searchParams.get("secret") || req.headers.get("x-webhook-secret") || "";
-      if (providedSecret !== expectedSecret) {
-        console.warn("[WhatsApp Webhook] Rejected request with missing or wrong secret");
+    const rawBody = await req.text().catch(() => "");
+
+    // Optional shared/HMAC secret. Supports:
+    // - ?secret=... or x-webhook-secret header
+    // - Fonada X-Webhook-Signature: hex(HMAC-SHA256(key=secret, message=rawBody))
+    const configuredSecrets = [process.env.WHATSAPP_WEBHOOK_SECRET, process.env.FONADA_WEBHOOK_SIGNING_SECRET]
+      .filter((v): v is string => Boolean(v && v.trim()))
+      .map((v) => v.trim());
+
+    if (configuredSecrets.length > 0) {
+      const providedSecret = (url.searchParams.get("secret") || req.headers.get("x-webhook-secret") || "").trim();
+      const providedSig = (req.headers.get("x-webhook-signature") || "").trim().toLowerCase().replace(/^sha256=/, "");
+
+      const matchesSecret = configuredSecrets.some((sec) => {
+        if (providedSecret && providedSecret.length === sec.length) {
+          try {
+            if (timingSafeEqual(Buffer.from(providedSecret), Buffer.from(sec))) return true;
+          } catch {}
+        }
+        if (providedSig && /^[0-9a-f]{64}$/.test(providedSig)) {
+          const expectedHex = createHmac("sha256", sec).update(rawBody, "utf8").digest("hex");
+          try {
+            if (timingSafeEqual(Buffer.from(providedSig, "hex"), Buffer.from(expectedHex, "hex"))) return true;
+          } catch {}
+        }
+        return false;
+      });
+
+      if (!matchesSecret) {
+        console.warn("[WhatsApp Webhook] Rejected request: missing/invalid secret or X-Webhook-Signature");
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
     }
+
     let tenantId = url.searchParams.get("tenant_id") || url.searchParams.get("tenant");
     let type = url.searchParams.get("type");
 
     let payload: any = {};
-    try {
-      payload = await req.json();
-    } catch {
-      payload = {};
+    const contentType = (req.headers.get("content-type") || "").toLowerCase();
+    if (rawBody) {
+      if (contentType.includes("application/x-www-form-urlencoded")) {
+        payload = Object.fromEntries(new URLSearchParams(rawBody).entries());
+      } else {
+        try {
+          const parsed = JSON.parse(rawBody);
+          payload = Array.isArray(parsed) ? (parsed[0] || {}) : parsed;
+        } catch {
+          if (rawBody.includes("=") && rawBody.includes("&")) {
+            payload = Object.fromEntries(new URLSearchParams(rawBody).entries());
+          }
+        }
+      }
     }
 
     // Always log the full payload for complete visibility in production
@@ -253,7 +288,7 @@ export async function POST(req: Request) {
     // 1. Match receiving WABA ID, Fonada account ID, or business display phone directly in store_settings
     if (!tenantId) {
       try {
-        const incomingWabaId = String(payload.entry?.[0]?.id || payload.waba_id || earlyDataObj.waba_id || "").replace(/[^0-9]/g, "");
+        const incomingWabaId = String(payload.entry?.[0]?.id || payload.waba_id || earlyDataObj.waba_id || payload.wabaId || earlyDataObj.wabaId || payload.wbai || earlyDataObj.wbai || "").replace(/[^0-9]/g, "");
         const incomingAcctId = String(payload.account_id || earlyDataObj.account_id || payload.metadata?.account_id || "").trim();
         const incomingBizPhone = String(
           earlyMetaValue?.metadata?.display_phone_number ||
@@ -280,10 +315,23 @@ export async function POST(req: Request) {
           `.catch(() => []);
           if (wabaMatch[0]?.tenant_id) tenantId = String(wabaMatch[0].tenant_id);
         }
-        if (!tenantId && incomingBizPhone.length >= 10) {
+        let resolvedBizPhone = incomingBizPhone;
+        if (!tenantId && resolvedBizPhone.length < 10 && (incomingWabaId || incomingAcctId)) {
+          const accounts = await Promise.race([
+            getFonadaAccountsList().catch(() => []),
+            new Promise<any[]>((resolve) => setTimeout(() => resolve([]), 1500)),
+          ]);
+          const matchedAcct = accounts.find((acc: any) =>
+            (incomingAcctId && acc.id === incomingAcctId) ||
+            (incomingWabaId && String(acc.waba_id || "").replace(/[^0-9]/g, "") === incomingWabaId)
+          );
+          const acctTen = String(matchedAcct?.phone || "").replace(/[^0-9]/g, "").slice(-10);
+          if (acctTen.length >= 10) resolvedBizPhone = acctTen;
+        }
+        if (!tenantId && resolvedBizPhone.length >= 10) {
           const bizPhoneMatch = await baseSql`
             SELECT tenant_id FROM store_settings
-            WHERE setting_key = 'whatsapp.wabaNumber' AND RIGHT(REGEXP_REPLACE(setting_value, '[^0-9]', '', 'g'), 10) = ${incomingBizPhone}
+            WHERE setting_key = 'whatsapp.wabaNumber' AND RIGHT(REGEXP_REPLACE(setting_value, '[^0-9]', '', 'g'), 10) = ${resolvedBizPhone}
             LIMIT 1
           `.catch(() => []);
           if (bizPhoneMatch[0]?.tenant_id) tenantId = String(bizPhoneMatch[0].tenant_id);
@@ -808,7 +856,11 @@ export async function POST(req: Request) {
     };
 
     // 1. Fonada Test Webhook Ping
-    if (payload._test === true || String(payload.event_type || "").toLowerCase().includes("test")) {
+    if (
+      payload._test === true ||
+      payload.test === true ||
+      String(payload.event_type || payload.event || payload.type || "").toLowerCase().includes("test")
+    ) {
       console.log("[WhatsApp Webhook] Fonada test webhook ping received and verified successfully!");
       return NextResponse.json({
         success: true,
@@ -952,8 +1004,20 @@ export async function POST(req: Request) {
     const msgId = dataObj.id || dataObj.msgId || dataObj.msg_id || dataObj.message_id || payload.msgId || payload.id;
     const msgType = dataObj.msgType || dataObj.type || payload.msgType || payload.type || "text";
 
+    // Non-chat metadata webhooks (template approvals/quality/category & link clicks) must not enter DLR or inbound chat logs
+    const isNonChatWebhookEvent =
+      eventType === "clicked" ||
+      eventType === "link_clicked" ||
+      eventType === "template_status" ||
+      eventType.includes("template_");
+
+    if (isNonChatWebhookEvent) {
+      return NextResponse.json({ success: true, processed: eventType || "event_logged" });
+    }
+
     // Inbound message detection (including interactive buttons)
     const hasButton = Boolean(
+      eventType === "button_clicked" ||
       dataObj.interactive ||
       dataObj.button_reply ||
       dataObj.button ||
@@ -977,6 +1041,7 @@ export async function POST(req: Request) {
       ""
     ).trim();
     const isExplicitInboundSignal =
+      eventType === "messages" ||
       eventType.includes("inbound") ||
       eventType.includes("receive") ||
       eventType.includes("incoming") ||
@@ -989,6 +1054,8 @@ export async function POST(req: Request) {
       !hasButton &&
       (
         Boolean(explicitDlrStatus) ||
+        eventType === "sent" ||
+        eventType === "message_sent" ||
         eventType.includes("status") ||
         eventType.includes("dlr") ||
         eventType.includes("deliver") ||
@@ -1011,11 +1078,21 @@ export async function POST(req: Request) {
         payload.to ||
         customerObj.phone ||
         customerObj.phone_number ||
+        customerObj.mobile ||
+        customerObj.wa_id ||
         dataObj.msisdn ||
         payload.msisdn ||
         phone;
       const correlationId = customerObj.correlation_id || payload.correlation_id;
-      const errorReason = dataObj.error || dataObj.error_message || dataObj.reason || payload.error || payload.reason;
+      const errorReason =
+        dataObj.error_message ||
+        dataObj.error_reason ||
+        dataObj.failure_reason ||
+        dataObj.error ||
+        dataObj.reason ||
+        payload.error_message ||
+        payload.error ||
+        payload.reason;
 
       await updateDLR(statusValue, {
         msgId: dlrMsgId,
