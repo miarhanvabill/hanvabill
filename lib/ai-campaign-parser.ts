@@ -83,6 +83,29 @@ export function parseCampaignPromptDeterministic(promptText: string): SmartCampa
   } else if (lower.includes("membership") && (lower.includes("expir") || lower.includes("ending") || lower.includes("renewal"))) {
     trigger_type = "membership_expiring";
     if (!hasExplicitDuration) trigger_days = 7;
+  } else if (
+    lower.includes("all customer") ||
+    lower.includes("all client") ||
+    lower.includes("all audience") ||
+    lower.includes("everyone") ||
+    lower.includes("every customer") ||
+    lower.includes("entire list") ||
+    lower.includes("broadcast") ||
+    (!hasExplicitDuration &&
+      (lower.includes("christmas") ||
+        lower.includes("chritsmas") ||
+        lower.includes("diwali") ||
+        lower.includes("holi") ||
+        lower.includes("eid") ||
+        lower.includes("new year") ||
+        lower.includes("festival") ||
+        lower.includes("holiday") ||
+        lower.includes("offer") ||
+        lower.includes("announcement") ||
+        lower.includes("sale")))
+  ) {
+    trigger_type = "all_customers";
+    trigger_days = 0;
   } else {
     // Default: days_after_service
     trigger_type = "days_after_service";
@@ -153,6 +176,8 @@ export function parseCampaignPromptDeterministic(promptText: string): SmartCampa
     name = trigger_days === 0 ? "Birthday Treat Campaign" : `${trigger_days}-Day Early Birthday Reminder`;
   } else if (trigger_type === "high_spender_followup") {
     name = `VIP Client Follow-Up (Over ₹${min_spend || 2000})`;
+  } else if (trigger_type === "all_customers") {
+    name = "All Customers Offer Broadcast";
   } else {
     name = `Custom ${trigger_days}-Day Automation`;
   }
@@ -170,6 +195,8 @@ export function parseCampaignPromptDeterministic(promptText: string): SmartCampa
     message_template = `Happy Birthday {{customer_name}}! 🎂🎉 The entire team at {{business_name}} wishes you a splendid year ahead! Pamper yourself with a complimentary salon treat this week.${couponSnippet}\n\nBook in 1 tap: {{booking_link}}`;
   } else if (trigger_type === "high_spender_followup") {
     message_template = `Dear {{customer_name}} ✨ Thank you for choosing {{business_name}} for your luxury pampering. We hope you enjoyed every moment of your visit! As our valued VIP guest, enjoy an exclusive upgrade on your next visit.${couponSnippet}\n\nBook online: {{booking_link}}`;
+  } else if (trigger_type === "all_customers") {
+    message_template = `Hello {{customer_name}}! ✨ Warm greetings from {{business_name}}! Enjoy a special salon privilege prepared just for you.${couponSnippet}\n\nBook your slot today: {{booking_link}}`;
   } else {
     message_template = `Hi {{customer_name}}! A friendly greeting from {{business_name}}. It's time for your regular self-care routine!${couponSnippet}\n\nBook your appointment: {{booking_link}}`;
   }
@@ -185,7 +212,7 @@ export function parseCampaignPromptDeterministic(promptText: string): SmartCampa
     coupon_code: coupon_code || undefined,
     send_time: "10:00",
     cooldown_days: 14,
-    exclude_active_bookings: true,
+    exclude_active_bookings: trigger_type !== "all_customers",
     is_enabled: true,
     meta_template_name: generateMetaTemplateName(name),
     meta_template_category: "MARKETING",
@@ -219,7 +246,7 @@ export async function parseCampaignPrompt(promptText: string, apiKey?: string): 
               content: `You are an expert salon marketing assistant. Parse the salon owner's campaign request into a JSON object matching this schema:
 {
   "name": "Short campaign title",
-  "trigger_type": "days_after_service" | "days_since_last_visit" | "days_before_birthday" | "high_spender_followup",
+  "trigger_type": "days_after_service" | "days_since_last_visit" | "days_before_birthday" | "high_spender_followup" | "all_customers",
   "trigger_days": number,
   "service_names": ["Service1", "Service2"],
   "min_spend": number,
@@ -245,14 +272,14 @@ Respond with valid JSON only.`,
           name: parsed.name || fallback.name,
           prompt_input: promptText,
           trigger_type: parsed.trigger_type || fallback.trigger_type,
-          trigger_days: Number(parsed.trigger_days || fallback.trigger_days),
+          trigger_days: Number(parsed.trigger_days !== undefined ? parsed.trigger_days : fallback.trigger_days),
           service_names: Array.isArray(parsed.service_names) ? parsed.service_names : fallback.service_names,
           min_spend: Number(parsed.min_spend || fallback.min_spend || 0),
           message_template: parsed.message_template || fallback.message_template,
           coupon_code: parsed.coupon_code || fallback.coupon_code,
           send_time: "10:00",
           cooldown_days: 14,
-          exclude_active_bookings: true,
+          exclude_active_bookings: (parsed.trigger_type || fallback.trigger_type) !== "all_customers",
           is_enabled: true,
           meta_template_name: generateMetaTemplateName(parsed.name || fallback.name),
           meta_template_category: "MARKETING",
@@ -280,7 +307,7 @@ Respond with valid JSON only.`,
         coupon_code: parsed.coupon_code || fallback.coupon_code,
         send_time: "10:00",
         cooldown_days: 14,
-        exclude_active_bookings: true,
+        exclude_active_bookings: (parsed.trigger_type || fallback.trigger_type) !== "all_customers",
         is_enabled: true,
         meta_template_name: generateMetaTemplateName(parsed.name || fallback.name),
         meta_template_category: "MARKETING",

@@ -219,11 +219,12 @@ Valid trigger_type values:
 - "days_before_birthday" (birthday celebrations)
 - "high_spender_followup" (VIP care for bills over a certain amount)
 - "membership_expiring" (plan renewal reminders)
+- "all_customers" (store-wide broadcasts to ALL customers, festive/holiday offers like Christmas/Diwali/New Year, announcements, or general promos when not filtered to a specific past service/inactivity/birthday window)
 
 Return a JSON object with EXACTLY these keys:
 {
   "name": "Short punchy campaign title (e.g. 30-Day Hair Color Root Touchup)",
-  "trigger_type": "days_after_service" | "days_since_last_visit" | "days_before_birthday" | "high_spender_followup" | "membership_expiring",
+  "trigger_type": "days_after_service" | "days_since_last_visit" | "days_before_birthday" | "high_spender_followup" | "membership_expiring" | "all_customers",
   "trigger_days": number (e.g. 30, 45, 0),
   "service_names": ["Service1", "Service2"] (array of matched service keywords, or [] if for all),
   "min_spend": number (0 if not specified),

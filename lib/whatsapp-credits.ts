@@ -7,6 +7,8 @@ import {
   getRateForCategory,
   normalizeBillingCategory,
   resolveWhatsAppBillingCategory,
+  fromPaise,
+  toPaise,
   roundCreditCurrency,
   type WhatsAppBillingCategory,
   type WhatsAppWalletRates,
@@ -676,6 +678,321 @@ export async function reserveWhatsAppCredit(params: ReserveCreditParams): Promis
     category: params.category,
     balanceBefore,
     balanceAfter,
+  }
+}
+
+export interface BatchReserveCreditResult {
+  ok: boolean
+  insufficientCredits?: boolean
+  category: WhatsAppBillingCategory
+  unitCost: number
+  reservedCount: number
+  totalCharged: number
+  transactionIds: Array<number | null>
+  isUnlimited?: boolean
+  message?: string
+}
+
+/**
+ * Atomically debit WhatsApp credits for a batch of recipients in 2 SQL roundtrips
+ * (single wallet UPDATE + multi-row ledger INSERT), capping cleanly at affordable balance.
+ */
+export async function reserveWhatsAppCreditsBatch(params: {
+  sql?: any
+  tenantId: string
+  category: WhatsAppBillingCategory
+  recipientPhones: string[]
+  templateName?: string | null
+  triggerSource?: string | null
+  description?: string | null
+}): Promise<BatchReserveCreditResult> {
+  const sql = params.sql || defaultSql
+  const tid = String(params.tenantId || "1")
+  const phones = params.recipientPhones || []
+  if (phones.length === 0) {
+    return {
+      ok: true,
+      category: params.category,
+      unitCost: 0,
+      reservedCount: 0,
+      totalCharged: 0,
+      transactionIds: [],
+    }
+  }
+
+  let wallet = await ensureTenantWhatsAppWallet(sql, tid)
+  const unitCost = getRateForCategory(params.category, wallet)
+  const unitPaise = toPaise(unitCost)
+
+  if (wallet.is_unlimited || unitPaise <= 0) {
+    return {
+      ok: true,
+      category: params.category,
+      unitCost: 0,
+      reservedCount: phones.length,
+      totalCharged: 0,
+      transactionIds: phones.map(() => null),
+      isUnlimited: wallet.is_unlimited,
+    }
+  }
+
+  if (wallet.id === 0) {
+    return {
+      ok: false,
+      insufficientCredits: false,
+      category: params.category,
+      unitCost,
+      reservedCount: 0,
+      totalCharged: 0,
+      transactionIds: [],
+      message: "WhatsApp credit wallet table is unavailable in database.",
+    }
+  }
+
+  let debitedRows: any[] = []
+  let countToReserve = 0
+  let totalCost = 0
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const balancePaise = toPaise(wallet.balance)
+    countToReserve = Math.min(phones.length, Math.floor(balancePaise / unitPaise))
+    if (countToReserve <= 0) {
+      return {
+        ok: false,
+        insufficientCredits: true,
+        category: params.category,
+        unitCost,
+        reservedCount: 0,
+        totalCharged: 0,
+        transactionIds: [],
+        message: `Insufficient WhatsApp credits (₹${unitCost.toFixed(2)}/msg needed for ${params.category}, wallet balance: ₹${wallet.balance.toFixed(2)}). Please top up your WhatsApp wallet.`,
+      }
+    }
+
+    totalCost = fromPaise(countToReserve * unitPaise)
+    const nonce = `app_deb_${randomUUID()}`
+    debitedRows = await sql`
+      UPDATE whatsapp_credit_wallets
+      SET
+        balance = ROUND((balance - ${totalCost})::numeric, 2),
+        total_debited = ROUND((total_debited + ${totalCost})::numeric, 2),
+        last_txn_nonce = ${nonce},
+        updated_at = NOW()
+      WHERE tenant_id = ${tid}
+        AND balance >= ${totalCost}
+      RETURNING balance, ROUND((balance + ${totalCost})::numeric, 2) as balance_before
+    `.catch(() => [])
+
+    if (debitedRows && debitedRows.length > 0) break
+    wallet = await getTenantWhatsAppWallet(sql, tid)
+  }
+
+  if (!debitedRows || debitedRows.length === 0) {
+    return {
+      ok: false,
+      insufficientCredits: true,
+      category: params.category,
+      unitCost,
+      reservedCount: 0,
+      totalCharged: 0,
+      transactionIds: [],
+      message: `Insufficient WhatsApp credits for batch send (wallet balance: ₹${wallet.balance.toFixed(2)}).`,
+    }
+  }
+
+  const startBeforePaise = toPaise(Number(debitedRows[0].balance_before))
+  const desc =
+    params.description ||
+    (params.templateName
+      ? `${params.category} template: ${params.templateName}`
+      : `${params.category} message`)
+
+  const reservedPhones = phones.slice(0, countToReserve)
+  const amounts = reservedPhones.map(() => unitCost)
+  const befores = reservedPhones.map((_, i) => fromPaise(startBeforePaise - i * unitPaise))
+  const afters = reservedPhones.map((_, i) => fromPaise(startBeforePaise - (i + 1) * unitPaise))
+
+  const inserted = await sql`
+    INSERT INTO whatsapp_credit_transactions (
+      tenant_id, transaction_type, message_category, amount, balance_before, balance_after,
+      template_name, trigger_source, recipient_phone, status, description, created_by, created_at
+    )
+    SELECT
+      ${tid},
+      'debit',
+      ${params.category},
+      t.amt,
+      t.b_before,
+      t.b_after,
+      ${params.templateName || null},
+      ${params.triggerSource || null},
+      t.phone,
+      'completed',
+      ${desc},
+      'system',
+      NOW()
+    FROM unnest(
+      ${reservedPhones}::text[],
+      ${amounts}::numeric[],
+      ${befores}::numeric[],
+      ${afters}::numeric[]
+    ) AS t(phone, amt, b_before, b_after)
+    RETURNING id
+  `.catch((err: any) => {
+    console.warn("[WA Credits] Batch ledger insert warning:", err?.message || err)
+    return []
+  })
+
+  const transactionIds = reservedPhones.map((_, i) =>
+    inserted?.[i]?.id ? Number(inserted[i].id) : null
+  )
+
+  return {
+    ok: true,
+    category: params.category,
+    unitCost,
+    reservedCount: countToReserve,
+    totalCharged: totalCost,
+    transactionIds,
+  }
+}
+
+export async function finalizeWhatsAppCreditMsgIdBatch(
+  sqlClient: any,
+  transactionIds: Array<number | null | undefined>,
+  msgId: string | null | undefined,
+): Promise<void> {
+  const validIds = (transactionIds || []).filter((id): id is number => Number.isFinite(Number(id)) && Number(id) > 0)
+  if (validIds.length === 0 || !msgId) return
+  const sql = sqlClient || defaultSql
+  await sql`
+    UPDATE whatsapp_credit_transactions
+    SET msg_id = ${String(msgId)}
+    WHERE id = ANY(${validIds}::bigint[])
+  `.catch(() => {})
+}
+
+export async function refundWhatsAppCreditsBatch(params: {
+  sql?: any
+  tenantId: string
+  transactionIds: Array<number | null | undefined>
+  reason?: string
+}): Promise<number> {
+  const validIds = (params.transactionIds || []).filter((id): id is number => Number.isFinite(Number(id)) && Number(id) > 0)
+  if (validIds.length === 0) return 0
+  const sql = params.sql || defaultSql
+  const tid = String(params.tenantId || "1")
+
+  try {
+    const marked = await sql`
+      UPDATE whatsapp_credit_transactions
+      SET status = 'refunded'
+      WHERE id = ANY(${validIds}::bigint[])
+        AND tenant_id = ${tid}
+        AND transaction_type = 'debit'
+        AND status = 'completed'
+      RETURNING id, amount, message_category, template_name, trigger_source, recipient_phone, msg_id
+    `
+    if (!marked || marked.length === 0) return 0
+
+    let totalRefundPaise = 0
+    for (const r of marked) {
+      totalRefundPaise += toPaise(Number(r.amount || 0))
+    }
+    const totalRefund = fromPaise(totalRefundPaise)
+    if (totalRefund <= 0) return 0
+
+    const nonce = `app_ref_${randomUUID()}`
+    const updatedWallet = await sql`
+      UPDATE whatsapp_credit_wallets
+      SET
+        balance = ROUND((balance + ${totalRefund})::numeric, 2),
+        total_debited = GREATEST(0.00, ROUND((total_debited - ${totalRefund})::numeric, 2)),
+        last_txn_nonce = ${nonce},
+        updated_at = NOW()
+      WHERE tenant_id = ${tid}
+      RETURNING balance, ROUND((balance - ${totalRefund})::numeric, 2) as balance_before
+    `
+    if (!updatedWallet || updatedWallet.length === 0) return 0
+
+    let runningPaise = toPaise(Number(updatedWallet[0].balance_before))
+    const idsToInsert: string[] = []
+    const cats: string[] = []
+    const amts: number[] = []
+    const befores: number[] = []
+    const afters: number[] = []
+    const tpls: Array<string | null> = []
+    const srcs: Array<string | null> = []
+    const phones: Array<string | null> = []
+    const msgIds: Array<string | null> = []
+    const idempKeys: string[] = []
+    const descs: string[] = []
+
+    for (const orig of marked) {
+      const amtPaise = toPaise(Number(orig.amount || 0))
+      if (amtPaise <= 0) continue
+      const amt = fromPaise(amtPaise)
+      befores.push(fromPaise(runningPaise))
+      runningPaise += amtPaise
+      afters.push(fromPaise(runningPaise))
+      idsToInsert.push(tid)
+      cats.push(String(orig.message_category || "MARKETING"))
+      amts.push(amt)
+      tpls.push(orig.template_name || null)
+      srcs.push(orig.trigger_source || null)
+      phones.push(orig.recipient_phone || null)
+      msgIds.push(orig.msg_id || null)
+      idempKeys.push("refund:" + String(orig.id))
+      descs.push(
+        params.reason
+          ? `Refund (${orig.message_category}): ${params.reason}`
+          : `Auto-refund for failed ${orig.message_category} dispatch`
+      )
+    }
+
+    if (amts.length > 0) {
+      await sql`
+        INSERT INTO whatsapp_credit_transactions (
+          tenant_id, transaction_type, message_category, amount, balance_before, balance_after,
+          template_name, trigger_source, recipient_phone, msg_id, idempotency_key, status, description, created_by, created_at
+        )
+        SELECT
+          t.tid,
+          'refund',
+          t.cat,
+          t.amt,
+          t.b_before,
+          t.b_after,
+          t.tpl,
+          t.src,
+          t.phone,
+          t.mid,
+          t.ikey,
+          'completed',
+          t.descr,
+          'system',
+          NOW()
+        FROM unnest(
+          ${idsToInsert}::varchar[],
+          ${cats}::varchar[],
+          ${amts}::numeric[],
+          ${befores}::numeric[],
+          ${afters}::numeric[],
+          ${tpls}::varchar[],
+          ${srcs}::varchar[],
+          ${phones}::varchar[],
+          ${msgIds}::varchar[],
+          ${idempKeys}::varchar[],
+          ${descs}::text[]
+        ) AS t(tid, cat, amt, b_before, b_after, tpl, src, phone, mid, ikey, descr)
+        ON CONFLICT (idempotency_key) DO NOTHING
+      `.catch(() => {})
+    }
+
+    return marked.length
+  } catch (err) {
+    console.error("[WA Credits] refundWhatsAppCreditsBatch error:", err)
+    return 0
   }
 }
 

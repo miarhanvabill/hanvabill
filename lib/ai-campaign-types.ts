@@ -6,7 +6,35 @@ export type CampaignTriggerType =
   | "days_since_last_visit"
   | "days_before_birthday"
   | "high_spender_followup"
-  | "membership_expiring";
+  | "membership_expiring"
+  | "all_customers";
+
+/** Normalize any phone number to its trailing 10 digits (returns "" if < 10 digits). */
+export function normalizeTenDigitPhone(phone?: string | null): string {
+  const digits = String(phone || "").replace(/[^0-9]/g, "");
+  return digits.length >= 10 ? digits.slice(-10) : "";
+}
+
+/** Human-readable badge label for any Smart Campaign trigger type. */
+export function getTriggerTypeLabel(triggerType: string, triggerDays?: number): string {
+  const d = Number(triggerDays ?? 0);
+  switch (triggerType) {
+    case "all_customers":
+      return "All Customers";
+    case "days_after_service":
+      return `${d}d After Service`;
+    case "days_since_last_visit":
+      return `${d}d Inactive`;
+    case "days_before_birthday":
+      return d === 0 ? "On Birthday" : `${d}d Before Birthday`;
+    case "high_spender_followup":
+      return `VIP • ${d}d After Visit`;
+    case "membership_expiring":
+      return `${d}d Before Expiry`;
+    default:
+      return `${d}d Trigger`;
+  }
+}
 
 export interface SmartCampaignRuleDraft {
   name: string;
@@ -89,6 +117,64 @@ export function convertToMetaTemplateFormat(
   };
 }
 
+/**
+ * Build Fonada/Meta audience_rows variable payload matching the exact {{1}}..{{n}}
+ * placeholder order compiled from messageTemplate (or canonical template conventions).
+ */
+export function buildSmartCampaignAudienceRow(params: {
+  phone: string;
+  messageTemplate?: string | null;
+  templateName?: string | null;
+  customerName?: string | null;
+  businessName?: string | null;
+  serviceName?: string | null;
+  couponCode?: string | null;
+  bookingLink?: string | null;
+}): Record<string, string> & { phone: string; Phone: string } {
+  const tenDigit = normalizeTenDigitPhone(params.phone);
+  const fullPhone = tenDigit ? `91${tenDigit}` : String(params.phone || "").replace(/[^0-9]/g, "");
+
+  const valueByVar: Record<string, string> = {
+    customer_name: String(params.customerName || "Valued Client").trim() || "Valued Client",
+    name: String(params.customerName || "Valued Client").trim() || "Valued Client",
+    business_name: String(params.businessName || "Hanva Salon").trim() || "Hanva Salon",
+    salon_name: String(params.businessName || "Hanva Salon").trim() || "Hanva Salon",
+    service_name: String(params.serviceName || "Salon Service").trim() || "Salon Service",
+    coupon_code: String(params.couponCode || "SPECIAL").trim() || "SPECIAL",
+    booking_link: String(params.bookingLink || "https://biz.hanva.in").trim() || "https://biz.hanva.in",
+  };
+
+  const row: Record<string, string> & { phone: string; Phone: string } = {
+    phone: fullPhone,
+    Phone: fullPhone,
+  };
+
+  const lowerTpl = String(params.templateName || "").trim().toLowerCase();
+  const { variableOrder } = convertToMetaTemplateFormat(params.messageTemplate || "");
+
+  if (variableOrder.length > 0 && lowerTpl !== "we_miss_you") {
+    variableOrder.forEach((varName, idx) => {
+      const val = valueByVar[varName] ?? valueByVar[varName.toLowerCase()] ?? varName;
+      row[`BODY_${idx + 1}`] = val;
+      row[`Body_${idx + 1}`] = val;
+    });
+    return row;
+  }
+
+  // Canonical fallback mapping (e.g. we_miss_you = {{1}} name, {{2}} salon, {{3}} coupon)
+  const fallbackVars =
+    lowerTpl === "we_miss_you"
+      ? [valueByVar.customer_name, valueByVar.business_name, valueByVar.coupon_code]
+      : [valueByVar.customer_name, valueByVar.service_name, valueByVar.business_name, valueByVar.coupon_code, valueByVar.booking_link];
+
+  fallbackVars.forEach((val, idx) => {
+    row[`BODY_${idx + 1}`] = val;
+    row[`Body_${idx + 1}`] = val;
+  });
+
+  return row;
+}
+
 export interface PresetSalonRecipe {
   id: string;
   title: string;
@@ -99,6 +185,30 @@ export interface PresetSalonRecipe {
 }
 
 export const PRESET_SALON_RECIPES: PresetSalonRecipe[] = [
+  {
+    id: "all-customers-broadcast",
+    title: "All Customers Broadcast",
+    category: "event",
+    icon: "📣",
+    description: "Send a festival offer, announcement, or special deal to every customer",
+    draft: {
+      name: "Special Offer Broadcast (All Clients)",
+      prompt_input: "Send special festive discount offer to all customers",
+      trigger_type: "all_customers",
+      trigger_days: 0,
+      service_names: [],
+      message_template:
+        "Hello {{customer_name}}! ✨ Enjoy a special seasonal privilege at {{business_name}}! Use code *{{coupon_code}}* on your next visit for an exclusive salon offer. 💇‍♀️\n\nBook your slot anytime: {{booking_link}}",
+      coupon_code: "FESTIVE20",
+      send_time: "10:00",
+      cooldown_days: 14,
+      exclude_active_bookings: false,
+      is_enabled: true,
+      meta_template_name: "all_customers_special_offer",
+      meta_template_category: "MARKETING",
+      auto_push_to_meta: true,
+    },
+  },
   {
     id: "hair-color-30d",
     title: "Hair Color & Root Touch-Up",

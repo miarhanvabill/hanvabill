@@ -8,6 +8,7 @@ import {
   finalizeWhatsAppCreditMsgId,
   resolveMetaTemplateBillingCategory,
 } from "@/lib/whatsapp-credits"
+import { dispatchSmartCampaignRule } from "@/lib/smart-campaign-audience"
 
 export const DEFAULT_HANVA_WABA_NUMBER = "917965373459" // Official Hanva WABA Endpoint (+91 79 6537 3459)
 
@@ -1109,7 +1110,9 @@ export async function runAutomationsCronForTenant(
     await ensureDefaultAutomationRules(sql, tenantId)
     const waConfig = await getTenantWhatsAppConfig(sql, tenantId)
 
-    if (!waConfig.enabled || !waConfig.userid || !waConfig.password || !waConfig.wabaNumber) {
+    const hasCloudWaba = Boolean(FONADA_AI_DEFAULT_TOKEN && (waConfig.fonadaAccountId || waConfig.wabaId || waConfig.wabaNumber))
+    const hasLegacyCreds = Boolean(waConfig.userid && waConfig.password && waConfig.wabaNumber)
+    if (!waConfig.enabled || (!hasCloudWaba && !hasLegacyCreds)) {
       console.log(`[WhatsApp Cron] Skipping tenant ${tenantId} - WhatsApp disabled or not configured`)
       return summary
     }
@@ -1442,7 +1445,7 @@ export async function runAutomationsCronForTenant(
       }
     }
 
-    // 6. Scan Smart Campaign Rules (Custom AI/Logic rules e.g. 30 days after Hair Color)
+    // 6. Scan Smart Campaign Rules (shared dispatcher supporting matched + all_customers broadcasts)
     if (shouldRunDailyBatches) {
       try {
         const smartRules = await sql`
@@ -1452,272 +1455,32 @@ export async function runAutomationsCronForTenant(
         `.catch(() => [])
 
         if (smartRules.length > 0) {
-          const tenantInfo = await sql`SELECT slug, name FROM tenants WHERE id = ${tenantId} LIMIT 1`.catch(() => [])
+          const tenantInfo = await sql`SELECT slug, name, tenant_key FROM tenants WHERE id = ${tenantId} LIMIT 1`.catch(() => [])
           const businessName = waConfig.salonName || tenantInfo[0]?.name || "Our Salon"
           const bookingSlug = tenantInfo[0]?.slug || tenantId
+          const tenantKey = tenantInfo[0]?.tenant_key || null
           const bookingLink = `https://biz.hanva.in/book/${bookingSlug}`
+          const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig)
 
           for (const rule of smartRules) {
-            const days = Number(rule.trigger_days || 30)
-            let serviceKeywords: string[] = []
-            try {
-              serviceKeywords = rule.service_names ? JSON.parse(rule.service_names) : []
-            } catch {
-              serviceKeywords = []
+            const res = await dispatchSmartCampaignRule({
+              sql,
+              tenantId,
+              rule,
+              waConfig,
+              businessName,
+              bookingLink,
+              tenantKey,
+              fonadaAccountId,
+              interpolateFn: interpolateTemplate,
+              legacySender: sendViaHanvaOldApi,
+            })
+            if (res.sentCount > 0) {
+              summary.smartCampaignsSent = (summary.smartCampaignsSent || 0) + res.sentCount
+              summary.totalSent += res.sentCount
             }
-            const minSpend = Number(rule.min_spend || 0)
-            const cooldownDays = Number(rule.cooldown_days || 14)
-
-            let candidates: any[] = []
-
-            if (rule.trigger_type === "days_after_service") {
-              candidates = await sql`
-                SELECT 
-                  c.id, c.full_name as name, c.phone_number as phone, b.booking_date,
-                  COALESCE(STRING_AGG(s.name, ', '), 'Salon Service') as service_name
-                FROM bookings b
-                JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
-                LEFT JOIN booking_services bs ON b.id = bs.booking_id AND bs.tenant_id = ${tenantId}
-                LEFT JOIN services s ON bs.service_id = s.id AND s.tenant_id = ${tenantId}
-                WHERE b.tenant_id = ${tenantId}
-                  AND b.status = 'completed'
-                  AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
-                  AND c.phone_number IS NOT NULL
-                GROUP BY c.id, c.full_name, c.phone_number, b.booking_date
-              `.catch(() => [])
-
-              if (serviceKeywords.length > 0) {
-                const lowerKeywords = serviceKeywords.map(k => k.toLowerCase())
-                candidates = candidates.filter(cand =>
-                  lowerKeywords.some(k => (cand.service_name || "").toLowerCase().includes(k))
-                )
-              }
-            } else if (rule.trigger_type === "days_since_last_visit") {
-              candidates = await sql`
-                SELECT 
-                  c.id, c.full_name as name, c.phone_number as phone,
-                  MAX(b.booking_date) as booking_date, 'Previous Visit' as service_name
-                FROM customers c
-                LEFT JOIN bookings b ON c.id = b.customer_id AND b.tenant_id = ${tenantId} AND b.status = 'completed'
-                WHERE c.tenant_id = ${tenantId}
-                  AND c.phone_number IS NOT NULL
-                GROUP BY c.id, c.full_name, c.phone_number
-                HAVING MAX(b.booking_date) <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
-                   AND MAX(b.booking_date) >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - ((${days} + 30)::text || ' days')::interval
-              `.catch(() => [])
-            } else if (rule.trigger_type === "days_before_birthday") {
-              candidates = await sql`
-                SELECT 
-                  id, full_name as name, phone_number as phone,
-                  (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date as booking_date, 'Birthday Special' as service_name
-                FROM customers
-                WHERE tenant_id = ${tenantId}
-                  AND date_of_birth IS NOT NULL
-                  AND phone_number IS NOT NULL
-                  AND EXTRACT(MONTH FROM date_of_birth) = EXTRACT(MONTH FROM ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval))
-                  AND EXTRACT(DAY FROM date_of_birth) = EXTRACT(DAY FROM ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval))
-              `.catch(() => [])
-            } else if (rule.trigger_type === "high_spender_followup") {
-              candidates = await sql`
-                SELECT 
-                  c.id, c.full_name as name, c.phone_number as phone, b.booking_date,
-                  'VIP Experience' as service_name
-                FROM bookings b
-                JOIN customers c ON b.customer_id = c.id AND c.tenant_id = ${tenantId}
-                WHERE b.tenant_id = ${tenantId}
-                  AND b.status = 'completed'
-                  AND b.total_amount >= ${minSpend}
-                  AND DATE(b.booking_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date - (${days}::text || ' days')::interval
-                  AND c.phone_number IS NOT NULL
-                GROUP BY c.id, c.full_name, c.phone_number, b.booking_date
-              `.catch(() => [])
-            } else if (rule.trigger_type === "membership_expiring") {
-              candidates = await sql`
-                SELECT 
-                  c.id, c.full_name as name, c.phone_number as phone, cm.end_date as booking_date,
-                  mp.name || ' Membership Expiring' as service_name
-                FROM customer_memberships cm
-                JOIN customers c ON cm.customer_id = c.id AND c.tenant_id = ${tenantId}
-                JOIN membership_plans mp ON cm.membership_plan_id = mp.id AND mp.tenant_id = ${tenantId}
-                WHERE cm.tenant_id = ${tenantId}
-                  AND cm.status = 'active'
-                  AND DATE(cm.end_date) = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date + (${days}::text || ' days')::interval
-                  AND c.phone_number IS NOT NULL
-              `.catch(() => [])
-            }
-
-            let ruleSentCount = 0
-            for (const cand of candidates) {
-              // Anti-spam cooldown check
-              if (cooldownDays > 0) {
-                const recent = await sql`
-                  SELECT 1 FROM smart_campaign_logs
-                  WHERE tenant_id = ${tenantId}
-                    AND rule_id = ${rule.id}
-                    AND customer_id = ${cand.id}
-                    AND sent_at > NOW() - (${cooldownDays}::text || ' days')::interval
-                  LIMIT 1
-                `.catch(() => [])
-                if (recent.length > 0) continue
-              }
-
-              // Exclude active upcoming bookings if configured
-              if (rule.exclude_active_bookings) {
-                const upcoming = await sql`
-                  SELECT 1 FROM bookings
-                  WHERE tenant_id = ${tenantId}
-                    AND customer_id = ${cand.id}
-                    AND status IN ('pending', 'confirmed')
-                    AND DATE(booking_date) >= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
-                  LIMIT 1
-                `.catch(() => [])
-                if (upcoming.length > 0) continue
-              }
-
-              const msgText = interpolateTemplate(rule.message_template, {
-                customer_name: cand.name,
-                business_name: businessName,
-                service_name: cand.service_name || "salon service",
-                booking_link: bookingLink,
-                coupon_code: rule.coupon_code || "SPECIAL",
-              })
-
-              const targetTemplate = rule.meta_template_name || "we_miss_you";
-              const tenDigit = String(cand.phone).replace(/[^0-9]/g, "").slice(-10);
-              let dispatchedViaMeta = false;
-              let legacySent = false;
-              let msgId: string | null = null;
-              let safePhone = `91${tenDigit}`;
-              let sendErrMsg: string | null = null;
-
-              const fonadaAccountId = await resolveFonadaAccountIdByWaba(waConfig);
-              const smartCategory = await resolveMetaTemplateBillingCategory({
-                accountId: fonadaAccountId,
-                templateName: targetTemplate,
-                explicitCategory: rule.meta_template_category,
-                eventType: "smart_campaign",
-                isTemplateMessage: true,
-              });
-
-              const smartCredit = await reserveWhatsAppCredit({
-                sql,
-                tenantId,
-                category: smartCategory,
-                templateName: targetTemplate,
-                triggerSource: `smart_campaign:${rule.trigger_type}`,
-                recipientPhone: safePhone,
-              });
-
-              if (!smartCredit.ok) {
-                summary.errors.push(`Smart Campaign "${rule.name}": ${smartCredit.message}`);
-                break;
-              }
-
-              // 1. Primary: Official Meta Template Studio dispatch
-              try {
-                const audienceRow: any = {
-                  phone: `91${tenDigit}`,
-                  Phone: `91${tenDigit}`,
-                  BODY_1: cand.name || "Valued Client",
-                  Body_1: cand.name || "Valued Client",
-                  BODY_2: cand.service_name || "Salon Service",
-                  Body_2: cand.service_name || "Salon Service",
-                  BODY_3: businessName,
-                  Body_3: businessName,
-                  BODY_4: rule.coupon_code || "SPECIAL",
-                  Body_4: rule.coupon_code || "SPECIAL",
-                  BODY_5: bookingLink,
-                  Body_5: bookingLink,
-                };
-
-                if (fonadaAccountId) {
-                  const campaignRes = await sendFonadaCampaign({
-                    campaign_name: `${targetTemplate}_${Date.now()}`,
-                    template_name: targetTemplate,
-                    account_id: fonadaAccountId,
-                    check_duplicate: false,
-                    audience_rows: [audienceRow],
-                  });
-
-                  if (campaignRes.success) {
-                    dispatchedViaMeta = true;
-                    msgId = campaignRes.campaign_id || `camp_${Date.now()}`;
-                  } else {
-                    sendErrMsg = campaignRes.error || "Meta dispatch failed";
-                  }
-                }
-              } catch (fonadaErr: any) {
-                sendErrMsg = fonadaErr?.message || "Meta dispatch exception";
-                console.warn("[WhatsApp Cron] Smart campaign Meta dispatch error:", fonadaErr);
-              }
-
-              // 2. Fallback: Legacy API
-              if (!dispatchedViaMeta) {
-                try {
-                  const sendResult = await sendViaHanvaOldApi(
-                    { userid: waConfig.userid, password: waConfig.password, wabaNumber: waConfig.wabaNumber },
-                    cand.phone,
-                    msgText
-                  );
-                  safePhone = sendResult.safePhone;
-                  msgId = sendResult.msgId || null;
-                  legacySent = true;
-                } catch (err: any) {
-                  sendErrMsg = err?.message || sendErrMsg || "Legacy send failed";
-                  console.error(`[WhatsApp Cron] Error sending smart campaign to ${cand.phone}:`, err);
-                }
-              }
-
-              const didSend = dispatchedViaMeta || legacySent;
-              if (didSend) {
-                await finalizeWhatsAppCreditMsgId(sql, smartCredit.transactionId, msgId);
-              } else {
-                await refundWhatsAppCredit({
-                  sql,
-                  tenantId,
-                  transactionId: smartCredit.transactionId,
-                  reason: sendErrMsg || "Smart campaign delivery failed",
-                });
-              }
-
-              if (didSend) {
-                await sql`
-                  INSERT INTO smart_campaign_logs (
-                    tenant_id, rule_id, customer_id, customer_phone, customer_name,
-                    message_content, status, msg_id, sent_at
-                  ) VALUES (
-                    ${tenantId}, ${rule.id}, ${cand.id}, ${cand.phone}, ${cand.name},
-                    ${msgText}, 'sent', ${msgId || null}, NOW()
-                  )
-                `.catch(() => {});
-
-                // Log to whatsapp_messages table as well for chat timeline & unified analytics
-                try {
-                  const tenantRows = await sql`SELECT tenant_key FROM tenants WHERE id = ${tenantId} LIMIT 1`.catch(() => []);
-                  const tenantKey = tenantRows.length > 0 ? tenantRows[0].tenant_key : null;
-                  await sql`
-                    INSERT INTO whatsapp_messages (
-                      tenant_id, tenant_key, customer_id, phone_number, message_type,
-                      message_content, direction, status, msg_id, trigger_type, created_at
-                    ) VALUES (
-                      ${tenantId}, ${tenantKey}, ${cand.id || null}, ${safePhone}, ${dispatchedViaMeta ? 'template' : 'text'},
-                      ${msgText}, 'outbound', 'sent', ${msgId || null}, ${'smart_campaign:' + rule.trigger_type}, NOW()
-                    )
-                  `.catch(() => {});
-                } catch {}
-
-                ruleSentCount++;
-                summary.smartCampaignsSent = (summary.smartCampaignsSent || 0) + 1;
-                summary.totalSent++;
-              }
-            }
-
-            if (ruleSentCount > 0) {
-              await sql`
-                UPDATE smart_campaign_rules
-                SET total_sent = total_sent + ${ruleSentCount}, last_run_at = NOW()
-                WHERE id = ${rule.id}
-              `.catch(() => {})
+            if (!res.success && res.error) {
+              summary.errors.push(`Smart Campaign "${rule.name}": ${res.error}`)
             }
           }
         }

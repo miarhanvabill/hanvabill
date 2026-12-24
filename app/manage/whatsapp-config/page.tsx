@@ -116,6 +116,7 @@ import {
   PRESET_SALON_RECIPES,
   generateMetaTemplateName,
   convertToMetaTemplateFormat,
+  getTriggerTypeLabel,
   type SmartCampaignRuleDraft,
   type CampaignTriggerType,
 } from "@/lib/ai-campaign-types"
@@ -178,6 +179,8 @@ export default function WhatsAppConfigPage() {
   const [testPhoneNumber, setTestPhoneNumber] = useState("")
   const [testSending, setTestSending] = useState(false)
   const [audienceModalRule, setAudienceModalRule] = useState<SmartCampaignRule | null>(null)
+  const [audienceModalScope, setAudienceModalScope] = useState<"matched" | "all_customers">("matched")
+  const [audienceIncludeCooldown, setAudienceIncludeCooldown] = useState<boolean>(false)
 
   // Analytics & Logs
   const [analytics, setAnalytics] = useState<WhatsAppAnalyticsData | null>(null)
@@ -378,10 +381,13 @@ export default function WhatsAppConfigPage() {
     fetchAudiencePreview(draft)
   }
 
-  const fetchAudiencePreview = async (draft: SmartCampaignRuleDraft) => {
+  const fetchAudiencePreview = async (
+    draft: SmartCampaignRuleDraft,
+    options?: { ruleId?: string; targetScope?: "matched" | "all_customers"; includeSentInCooldown?: boolean },
+  ) => {
     setIsPreviewLoading(true)
     try {
-      const res = await previewCampaignAudience(draft)
+      const res = await previewCampaignAudience(draft, options)
       if (res.success && res.preview) {
         setAudiencePreview(res.preview)
       } else {
@@ -392,6 +398,23 @@ export default function WhatsAppConfigPage() {
     } finally {
       setIsPreviewLoading(false)
     }
+  }
+
+  const openRuleAudienceModal = (
+    rule: SmartCampaignRule,
+    preferredScope?: "matched" | "all_customers",
+    includeCooldown: boolean = false,
+  ) => {
+    const scope: "matched" | "all_customers" =
+      preferredScope || (rule.trigger_type === "all_customers" ? "all_customers" : "matched")
+    setAudienceModalRule(rule)
+    setAudienceModalScope(scope)
+    setAudienceIncludeCooldown(includeCooldown)
+    fetchAudiencePreview(rule, {
+      ruleId: rule.id,
+      targetScope: scope,
+      includeSentInCooldown: includeCooldown,
+    })
   }
 
   const handleSaveRule = async () => {
@@ -467,12 +490,17 @@ export default function WhatsAppConfigPage() {
     }
   }
 
-  const handleRunSmartRuleNow = async (ruleId: string) => {
+  const handleRunSmartRuleNow = async (
+    ruleId: string,
+    options?: { targetScope?: "matched" | "all_customers"; includeSentInCooldown?: boolean },
+  ) => {
     setRunningRuleId(ruleId)
     try {
-      const res = await runSmartCampaignRuleNow(ruleId)
+      const res = await runSmartCampaignRuleNow(ruleId, options)
       if (res.success) {
-        toast.success(`Automation completed! Sent to ${res.sentCount || 0} matching customer(s).`)
+        const count = res.sentCount || 0
+        const scopeLabel = options?.targetScope === "all_customers" ? "customer(s) in broadcast" : "matching customer(s)"
+        toast.success(res.message || `Automation completed! Sent to ${count} ${scopeLabel}.`)
         const refreshed = await getSmartCampaignRules()
         if (refreshed.success && refreshed.data) setSmartRules(refreshed.data)
         refreshWalletData()
@@ -2191,15 +2219,15 @@ export default function WhatsAppConfigPage() {
 
                         <CardContent className="space-y-3 pb-3">
                           <div className="flex flex-wrap gap-1.5 text-xs">
-                            <Badge variant="outline" className="bg-slate-50 text-slate-700 border-slate-200 text-[11px]">
-                              {rule.trigger_days}d{" "}
-                              {rule.trigger_type === "days_after_service"
-                                ? "After Service"
-                                : rule.trigger_type === "days_since_last_visit"
-                                ? "Inactive"
-                                : rule.trigger_type === "days_before_birthday"
-                                ? "Before Birthday"
-                                : "After Visit"}
+                            <Badge
+                              variant="outline"
+                              className={
+                                rule.trigger_type === "all_customers"
+                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200 text-[11px] font-semibold"
+                                  : "bg-slate-50 text-slate-700 border-slate-200 text-[11px]"
+                              }
+                            >
+                              {getTriggerTypeLabel(rule.trigger_type, rule.trigger_days)}
                             </Badge>
 
                             {rule.service_names && rule.service_names.length > 0 && (
@@ -2264,34 +2292,44 @@ export default function WhatsAppConfigPage() {
                           </div>
                         </CardContent>
 
-                        <CardFooter className="pt-2.5 pb-3 bg-slate-50/60 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <CardFooter className="pt-2.5 pb-3 bg-slate-50/60 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-wrap">
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
-                              setAudienceModalRule(rule)
-                              fetchAudiencePreview(rule)
-                            }}
-                            className="text-xs h-8 text-slate-700 border-slate-200 hover:bg-white gap-1.5"
+                            onClick={() => openRuleAudienceModal(rule)}
+                            className="text-xs h-8 px-2.5 text-slate-700 border-slate-200 hover:bg-white gap-1.5"
                           >
                             <Users className="w-3.5 h-3.5 text-slate-500" />
                             Audience
                           </Button>
 
                           <div className="flex items-center gap-1.5">
+                            {rule.trigger_type !== "all_customers" && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                title="Preview and broadcast this campaign to ALL customers (not just matched rule)"
+                                onClick={() => openRuleAudienceModal(rule, "all_customers")}
+                                disabled={isRunning}
+                                className="text-[11px] h-8 px-2.5 text-indigo-700 border-indigo-200 bg-indigo-50/60 hover:bg-indigo-100/70 gap-1 font-semibold"
+                              >
+                                <Radio className="w-3 h-3" />
+                                Send All
+                              </Button>
+                            )}
                             <Button
                               variant="outline"
                               size="sm"
                               onClick={() => handleRunSmartRuleNow(rule.id)}
                               disabled={isRunning}
-                              className="text-xs h-8 text-emerald-700 border-emerald-200 hover:bg-emerald-50 gap-1.5 font-semibold"
+                              className="text-xs h-8 px-2.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50 gap-1 font-semibold"
                             >
                               {isRunning ? (
                                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                               ) : (
                                 <Play className="w-3.5 h-3.5 fill-emerald-700" />
                               )}
-                              Run Now
+                              {rule.trigger_type === "all_customers" ? "Send All" : "Run Now"}
                             </Button>
                             <Button
                               variant="ghost"
@@ -3476,11 +3514,16 @@ export default function WhatsAppConfigPage() {
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-700">Trigger Event</Label>
+                  <Label className="text-xs font-semibold text-slate-700">Target Audience / Trigger</Label>
                   <Select
                     value={currentDraft.trigger_type}
                     onValueChange={(val: CampaignTriggerType) => {
-                      const updated = { ...currentDraft, trigger_type: val }
+                      const updated: SmartCampaignRuleDraft = {
+                        ...currentDraft,
+                        trigger_type: val,
+                        trigger_days: val === "all_customers" ? 0 : (currentDraft.trigger_days || 30),
+                        exclude_active_bookings: val === "all_customers" ? false : currentDraft.exclude_active_bookings,
+                      }
                       setCurrentDraft(updated)
                       fetchAudiencePreview(updated)
                     }}
@@ -3489,28 +3532,43 @@ export default function WhatsAppConfigPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="all_customers">All Customers (Broadcast All)</SelectItem>
                       <SelectItem value="days_after_service">Days After Service</SelectItem>
                       <SelectItem value="days_since_last_visit">Days Inactive (Winback)</SelectItem>
                       <SelectItem value="days_before_birthday">Before Birthday</SelectItem>
                       <SelectItem value="high_spender_followup">VIP High Spender</SelectItem>
+                      <SelectItem value="membership_expiring">Membership Expiring</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-1">
-                  <Label className="text-xs font-semibold text-slate-700">Days Count</Label>
-                  <Input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={currentDraft.trigger_days}
-                    onChange={(e) => {
-                      const updated = { ...currentDraft, trigger_days: parseInt(e.target.value) || 30 }
-                      setCurrentDraft(updated)
-                      fetchAudiencePreview(updated)
-                    }}
-                    className="h-9 text-xs"
-                  />
+                  {currentDraft.trigger_type === "all_customers" ? (
+                    <>
+                      <Label className="text-xs font-semibold text-slate-700">Audience Reach</Label>
+                      <div className="h-9 px-3 rounded-md border border-emerald-200 bg-emerald-50/70 text-emerald-800 text-xs font-medium flex items-center gap-1.5">
+                        <Radio className="w-3.5 h-3.5 shrink-0" />
+                        <span>All Valid Customers</span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Label className="text-xs font-semibold text-slate-700">Days Count</Label>
+                      <Input
+                        type="number"
+                        min="0"
+                        max="365"
+                        value={currentDraft.trigger_days}
+                        onChange={(e) => {
+                          const parsed = parseInt(e.target.value, 10)
+                          const updated = { ...currentDraft, trigger_days: Number.isNaN(parsed) ? 0 : parsed }
+                          setCurrentDraft(updated)
+                          fetchAudiencePreview(updated)
+                        }}
+                        className="h-9 text-xs"
+                      />
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -3790,37 +3848,61 @@ export default function WhatsAppConfigPage() {
                 )
               })()}
 
-              {/* Light Matching Audience Box */}
+              {/* Light Matching / Broadcast Audience Box */}
               <div className="bg-emerald-50/50 rounded-xl p-3.5 border border-emerald-200 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                     <Users className="w-4 h-4 text-emerald-600" />
-                    Today&apos;s Matching Audience
+                    {currentDraft.trigger_type === "all_customers"
+                      ? "All Reachable Customers"
+                      : "Today's Matching Audience"}
                   </span>
                   {isPreviewLoading ? (
                     <RefreshCw className="w-3.5 h-3.5 animate-spin text-emerald-600" />
                   ) : (
                     <Badge className="bg-emerald-600 text-white text-xs">
-                      {audiencePreview?.matchingCount || 0} Clients Match
+                      {audiencePreview?.matchingCount || 0} {currentDraft.trigger_type === "all_customers" ? "Clients" : "Clients Match"}
                     </Badge>
                   )}
                 </div>
 
                 {audiencePreview && audiencePreview.matchingCount > 0 ? (
                   <div className="text-[11px] text-slate-700 space-y-1">
-                    <p className="font-semibold text-slate-900">Sample qualifying clients:</p>
+                    <p className="font-semibold text-slate-900">Sample clients:</p>
                     <ul className="list-disc list-inside space-y-0.5 text-slate-600">
-                      {audiencePreview.sampleCustomers.map((c) => (
+                      {audiencePreview.sampleCustomers.slice(0, 5).map((c) => (
                         <li key={c.id}>
-                          <strong>{c.name}</strong> ({c.phone}) — {c.service_name} ({c.booking_date})
+                          <strong>{c.name}</strong> ({c.phone}){c.booking_date ? ` — ${c.service_name} (${c.booking_date})` : ""}
                         </li>
                       ))}
                     </ul>
                   </div>
                 ) : (
                   <p className="text-[11px] text-slate-600">
-                    No clients match today&apos;s {currentDraft.trigger_days}-day window. Qualifying clients will be automatically messaged daily as they enter the window.
+                    {currentDraft.trigger_type === "all_customers"
+                      ? "No reachable customers with valid phone numbers found."
+                      : `No clients match today's ${currentDraft.trigger_days}-day window. Only matched clients will receive this trigger.`}
                   </p>
+                )}
+
+                {currentDraft.trigger_type !== "all_customers" && (audiencePreview?.allCustomersCount ?? 0) > (audiencePreview?.matchingCount ?? 0) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated: SmartCampaignRuleDraft = {
+                        ...currentDraft,
+                        trigger_type: "all_customers",
+                        trigger_days: 0,
+                        exclude_active_bookings: false,
+                      }
+                      setCurrentDraft(updated)
+                      fetchAudiencePreview(updated)
+                    }}
+                    className="w-full mt-1 py-1.5 px-2.5 rounded-lg bg-white border border-indigo-200 hover:bg-indigo-50 text-indigo-700 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <Radio className="w-3.5 h-3.5" />
+                    Send to All Customers Instead ({audiencePreview?.allCustomersCount} Clients)
+                  </button>
                 )}
               </div>
             </div>
@@ -4560,81 +4642,192 @@ export default function WhatsAppConfigPage() {
         </Dialog>
       )}
       {/* ============================================================ */}
-      {/* MODAL: SMART CAMPAIGN LIVE AUDIENCE INSPECTOR */}
+      {/* MODAL: SMART CAMPAIGN LIVE AUDIENCE INSPECTOR & BROADCAST */}
       {/* ============================================================ */}
-      {audienceModalRule && (
-        <Dialog open={!!audienceModalRule} onOpenChange={(open) => !open && setAudienceModalRule(null)}>
-          <DialogContent className="sm:max-w-lg">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
-                <Users className="w-4 h-4 text-emerald-600" />
-                Qualifying Audience: {audienceModalRule.name}
-              </DialogTitle>
-              <DialogDescription className="text-xs">
-                Clients matching this campaign window today (excluding customers who opted out via STOP or are in cooldown).
-              </DialogDescription>
-            </DialogHeader>
+      {audienceModalRule && (() => {
+        const syncedMatch = metaTemplates.find((t) => t.name === (audienceModalRule.meta_template_name || "we_miss_you"))
+        const resolvedCat = normalizeBillingCategory(audienceModalRule.meta_template_category || syncedMatch?.category || "MARKETING")
+        const unitRate = getRateForCategory(resolvedCat, walletData?.wallet)
+        const targetCount = audiencePreview?.matchingCount ?? 0
+        const estimatedCost = (targetCount * unitRate).toFixed(2)
 
-            <div className="space-y-3 py-2">
-              {isPreviewLoading ? (
-                <div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
-                  <RefreshCw className="w-5 h-5 animate-spin text-emerald-600" />
-                  <span>Scanning customer records...</span>
-                </div>
-              ) : (
-                <>
-                  <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-emerald-900">Matching Clients Today</span>
-                    <Badge className="bg-emerald-600 text-white text-xs tabular-nums">
-                      {audiencePreview?.matchingCount ?? 0} Matched
-                    </Badge>
+        return (
+          <Dialog open={!!audienceModalRule} onOpenChange={(open) => !open && setAudienceModalRule(null)}>
+            <DialogContent className="sm:max-w-lg">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-base font-bold text-slate-900">
+                  <Users className="w-4 h-4 text-emerald-600" />
+                  Target Audience: {audienceModalRule.name}
+                </DialogTitle>
+                <DialogDescription className="text-xs">
+                  Choose between matched rule clients only or broadcast to all reachable non-opted-out customers.
+                </DialogDescription>
+              </DialogHeader>
+
+              {/* Audience Scope Selector */}
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudienceModalScope("matched")
+                    fetchAudiencePreview(audienceModalRule, {
+                      ruleId: audienceModalRule.id,
+                      targetScope: "matched",
+                      includeSentInCooldown: audienceIncludeCooldown,
+                    })
+                  }}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                    audienceModalScope === "matched"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Filter className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{getTriggerTypeLabel(audienceModalRule.trigger_type, audienceModalRule.trigger_days)}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudienceModalScope("all_customers")
+                    fetchAudiencePreview(audienceModalRule, {
+                      ruleId: audienceModalRule.id,
+                      targetScope: "all_customers",
+                      includeSentInCooldown: audienceIncludeCooldown,
+                    })
+                  }}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                    audienceModalScope === "all_customers"
+                      ? "bg-indigo-600 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  <span>All Customers ({audiencePreview?.allCustomersCount ?? "..."})</span>
+                </button>
+              </div>
+
+              <div className="space-y-3 py-1">
+                {isPreviewLoading ? (
+                  <div className="py-8 flex flex-col items-center justify-center gap-2 text-slate-500 text-xs">
+                    <RefreshCw className="w-5 h-5 animate-spin text-emerald-600" />
+                    <span>Scanning customer records...</span>
                   </div>
-
-                  {audiencePreview && audiencePreview.sampleCustomers.length > 0 ? (
-                    <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
-                      {audiencePreview.sampleCustomers.map((c) => (
-                        <div key={c.id} className="p-3 flex items-center justify-between text-xs">
-                          <div>
-                            <p className="font-semibold text-slate-900">{c.name}</p>
-                            <p className="text-[11px] font-mono text-slate-500">{c.phone}</p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-medium text-slate-700">{c.service_name || "Visit"}</p>
-                            <p className="text-[10px] text-slate-400">{c.booking_date || "Recent"}</p>
-                          </div>
-                        </div>
-                      ))}
+                ) : (
+                  <>
+                    <div
+                      className={`p-3.5 rounded-xl border flex items-center justify-between gap-2 ${
+                        audienceModalScope === "all_customers"
+                          ? "bg-indigo-50/70 border-indigo-200"
+                          : "bg-emerald-50 border-emerald-200"
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-semibold text-slate-900">
+                          {audienceModalScope === "all_customers"
+                            ? "All Reachable Salon Customers"
+                            : "Matching Clients Today"}
+                        </p>
+                        <p className="text-[11px] text-slate-600 mt-0.5">
+                          Est. Wallet Cost: <strong>₹{estimatedCost}</strong> ({resolvedCat} • ₹{unitRate.toFixed(2)}/msg)
+                        </p>
+                      </div>
+                      <Badge
+                        className={`text-white text-xs tabular-nums ${
+                          audienceModalScope === "all_customers" ? "bg-indigo-600" : "bg-emerald-600"
+                        }`}
+                      >
+                        {targetCount} Recipients
+                      </Badge>
                     </div>
-                  ) : (
-                    <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
-                      No clients match today&apos;s {audienceModalRule.trigger_days}-day threshold right now.
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
 
-            <DialogFooter className="gap-2 sm:gap-0">
-              <Button variant="outline" size="sm" onClick={() => setAudienceModalRule(null)}>
-                Close
-              </Button>
-              <Button
-                size="sm"
-                disabled={isPreviewLoading || runningRuleId === audienceModalRule.id}
-                onClick={() => {
-                  const id = audienceModalRule.id
-                  setAudienceModalRule(null)
-                  handleRunSmartRuleNow(id)
-                }}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 text-xs font-semibold"
-              >
-                <Play className="w-3.5 h-3.5" />
-                Run Campaign Now
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+                    {/* Cooldown override toggle */}
+                    <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                      <div className="text-xs">
+                        <p className="font-semibold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                          <span>Include already-sent clients (skip {audienceModalRule.cooldown_days}d cooldown)</span>
+                          {(audiencePreview?.alreadySentCount ?? 0) > 0 && (
+                            <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-800 border-amber-200">
+                              {audiencePreview?.alreadySentCount} already sent
+                            </Badge>
+                          )}
+                        </p>
+                        <p className="text-[10px] text-slate-500 mt-0.5">
+                          Keep off to send only to customers who have not received this campaign yet.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={audienceIncludeCooldown}
+                        onCheckedChange={(checked) => {
+                          setAudienceIncludeCooldown(checked)
+                          fetchAudiencePreview(audienceModalRule, {
+                            ruleId: audienceModalRule.id,
+                            targetScope: audienceModalScope,
+                            includeSentInCooldown: checked,
+                          })
+                        }}
+                      />
+                    </div>
+
+                    {audiencePreview && audiencePreview.sampleCustomers.length > 0 ? (
+                      <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl bg-white">
+                        {audiencePreview.sampleCustomers.map((c) => (
+                          <div key={c.id} className="p-3 flex items-center justify-between text-xs">
+                            <div>
+                              <p className="font-semibold text-slate-900">{c.name}</p>
+                              <p className="text-[11px] font-mono text-slate-500">{c.phone}</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-medium text-slate-700">{c.service_name || "Customer"}</p>
+                              <p className="text-[10px] text-slate-400">{c.booking_date || "Active"}</p>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50 text-xs text-slate-500">
+                        {audienceModalScope === "all_customers"
+                          ? "All reachable customers have already received this campaign (enable the toggle above to resend)."
+                          : `No clients match today's ${audienceModalRule.trigger_days}-day threshold. Switch to All Customers above to broadcast to everyone.`}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
+              <DialogFooter className="gap-2 sm:gap-0">
+                <Button variant="outline" size="sm" onClick={() => setAudienceModalRule(null)}>
+                  Close
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={isPreviewLoading || runningRuleId === audienceModalRule.id || targetCount === 0}
+                  onClick={() => {
+                    const id = audienceModalRule.id
+                    const scope = audienceModalScope
+                    const includeCd = audienceIncludeCooldown
+                    setAudienceModalRule(null)
+                    handleRunSmartRuleNow(id, {
+                      targetScope: scope,
+                      includeSentInCooldown: includeCd,
+                    })
+                  }}
+                  className={`text-white gap-1.5 text-xs font-semibold ${
+                    audienceModalScope === "all_customers"
+                      ? "bg-indigo-600 hover:bg-indigo-700"
+                      : "bg-emerald-600 hover:bg-emerald-700"
+                  }`}
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {audienceModalScope === "all_customers"
+                    ? `Send to All (${targetCount})`
+                    : `Run Campaign (${targetCount})`}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        )
+      })()}
     </div>
   )
 }
