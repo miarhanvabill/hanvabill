@@ -114,3 +114,109 @@ export function parseReportDates(
     }
   }
 }
+
+const IST_TZ = "Asia/Kolkata"
+
+const istKeyFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: IST_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
+const istTimeFormatter = new Intl.DateTimeFormat("en-IN", {
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: IST_TZ,
+})
+
+const istShortDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  timeZone: IST_TZ,
+})
+
+const istFullDateFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  timeZone: IST_TZ,
+})
+
+const istTooltipFormatter = new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+  timeZone: IST_TZ,
+})
+
+/** Returns YYYY-MM-DD anchored in Asia/Kolkata for any Date, ISO string, or epoch. */
+export function toISTDateKey(input: Date | string | number): string {
+  const dt = input instanceof Date ? input : new Date(input)
+  if (Number.isNaN(dt.getTime())) return ""
+  return istKeyFormatter.format(dt)
+}
+
+function getISTYesterdayKey(now: Date = new Date()): string {
+  const todayKey = toISTDateKey(now)
+  const [y, m, d] = todayKey.split("-").map(Number)
+  const prevUtc = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) - 1))
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${prevUtc.getUTCFullYear()}-${pad(prevUtc.getUTCMonth() + 1)}-${pad(prevUtc.getUTCDate())}`
+}
+
+/**
+ * Formats chat conversation list timestamps like WhatsApp Web in IST:
+ * - Today -> "HH:mm" (e.g. "18:06")
+ * - Yesterday -> "Yesterday"
+ * - Same year -> "24 Dec"
+ * - Earlier years -> "24 Dec 2025"
+ */
+export function formatWhatsAppListTimestamp(
+  input: Date | string | number,
+  now: Date = new Date(),
+): { label: string; time: string; isToday: boolean; isYesterday: boolean; tooltip: string } {
+  const dt = input instanceof Date ? input : new Date(input)
+  if (Number.isNaN(dt.getTime())) {
+    return { label: "", time: "", isToday: false, isYesterday: false, tooltip: "" }
+  }
+
+  const msgKey = toISTDateKey(dt)
+  const todayKey = toISTDateKey(now)
+  const yesterdayKey = getISTYesterdayKey(now)
+  const timeStr = istTimeFormatter.format(dt)
+  const tooltip = `${istTooltipFormatter.format(dt)} IST`
+
+  if (msgKey === todayKey) {
+    return { label: timeStr, time: timeStr, isToday: true, isYesterday: false, tooltip }
+  }
+  if (msgKey === yesterdayKey) {
+    return { label: "Yesterday", time: timeStr, isToday: false, isYesterday: true, tooltip }
+  }
+
+  const sameYear = msgKey.slice(0, 4) === todayKey.slice(0, 4)
+  const dateLabel = sameYear ? istShortDateFormatter.format(dt) : istFullDateFormatter.format(dt)
+  return { label: dateLabel, time: timeStr, isToday: false, isYesterday: false, tooltip }
+}
+
+/** Formats WhatsApp chat thread date divider pills ("TODAY", "YESTERDAY", "24 DEC 2026"). */
+export function formatWhatsAppDividerLabel(
+  input: Date | string | number,
+  now: Date = new Date(),
+): string {
+  const dt = input instanceof Date ? input : new Date(input)
+  if (Number.isNaN(dt.getTime())) return "CHAT"
+
+  const msgKey = toISTDateKey(dt)
+  const todayKey = toISTDateKey(now)
+  const yesterdayKey = getISTYesterdayKey(now)
+
+  if (msgKey === todayKey) return "TODAY"
+  if (msgKey === yesterdayKey) return "YESTERDAY"
+
+  return istFullDateFormatter.format(dt).toUpperCase()
+}

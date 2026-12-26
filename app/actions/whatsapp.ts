@@ -700,7 +700,7 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
           booking_number: b.booking_number || `BKG-${b.id}`,
           service_name: b.service_name || "Salon Service",
           staff_name: b.staff_name || "Specialist",
-          booking_date: b.booking_date ? new Date(b.booking_date).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) : "Upcoming",
+          booking_date: b.booking_date ? new Date(b.booking_date).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Kolkata" }) : "Upcoming",
           booking_time: b.booking_time || "11:00 AM",
           total_amount: Number(b.total_amount) || 0,
           status: b.status || "confirmed",
@@ -773,7 +773,7 @@ export async function getCustomerChatSidebarData(phoneNumber: string): Promise<C
               id: String(inv.id),
               invoice_number: inv.invoice_number || `INV-${inv.id}`,
               amount: Number(inv.amount) || 0,
-              invoice_date: inv.invoice_date ? new Date(inv.invoice_date).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }) : "Recent",
+              invoice_date: inv.invoice_date ? new Date(inv.invoice_date).toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Kolkata" }) : "Recent",
               share_token: token,
               coupon_code: "",
             }

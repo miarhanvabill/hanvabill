@@ -3,6 +3,11 @@
 import { useState, useEffect, useRef, useMemo } from "react"
 import Link from "next/link"
 import { PageHeader } from "@/components/page-header"
+import {
+  toISTDateKey,
+  formatWhatsAppListTimestamp,
+  formatWhatsAppDividerLabel,
+} from "@/lib/report-dates"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -786,6 +791,24 @@ export default function WhatsAppPage() {
     return list
   }, [conversations, chatFilter, searchQuery])
 
+  const messageDayGroups = useMemo(() => {
+    const groups: Array<{ dateKey: string; label: string; items: WhatsAppMessage[] }> = []
+    for (const msg of messages) {
+      const key = toISTDateKey(msg.created_at) || "unknown"
+      const lastGroup = groups[groups.length - 1]
+      if (lastGroup && lastGroup.dateKey === key) {
+        lastGroup.items.push(msg)
+      } else {
+        groups.push({
+          dateKey: key,
+          label: formatWhatsAppDividerLabel(msg.created_at),
+          items: [msg],
+        })
+      }
+    }
+    return groups
+  }, [messages])
+
   const filteredCustomersModal = useMemo(() => {
     if (!customerSearch.trim()) return customerList.slice(0, 8)
     const q = customerSearch.toLowerCase().trim()
@@ -954,13 +977,23 @@ export default function WhatsAppPage() {
                         <h4 className="text-xs font-bold text-slate-900 truncate">
                           {convo.customerName}
                         </h4>
-                        <span className="text-[10px] text-slate-400 shrink-0">
-                          {new Date(convo.lastMessageTime).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                            timeZone: "Asia/Kolkata",
-                          })}
-                        </span>
+                        {(() => {
+                          const ts = formatWhatsAppListTimestamp(convo.lastMessageTime)
+                          return (
+                            <span
+                              title={ts.tooltip}
+                              className={`text-[10px] shrink-0 ${
+                                convo.unreadCount > 0
+                                  ? "text-emerald-600 font-semibold"
+                                  : ts.isToday
+                                  ? "text-slate-400"
+                                  : "text-slate-500 font-medium"
+                              }`}
+                            >
+                              {ts.label}
+                            </span>
+                          )
+                        })()}
                       </div>
 
                       <p className="text-[11px] text-slate-500 truncate leading-snug">
@@ -1062,30 +1095,15 @@ export default function WhatsAppPage() {
 
               {/* Chat Message Stream */}
               <div className="flex-1 p-4 overflow-y-auto space-y-3 bg-[#e5ddd5]/60 bg-repeat">
-                {messages.map((msg, idx) => {
-                  const toIstDateKey = (dt: Date) =>
-                    new Intl.DateTimeFormat("en-CA", {
-                      timeZone: "Asia/Kolkata",
-                      year: "numeric",
-                      month: "2-digit",
-                      day: "2-digit",
-                    }).format(dt)
-                  const msgDate = new Date(msg.created_at)
-                  const prevDate = idx > 0 ? new Date(messages[idx - 1].created_at) : null
-                  const dateKey = !Number.isNaN(msgDate.getTime()) ? toIstDateKey(msgDate) : ""
-                  const prevDateKey = prevDate && !Number.isNaN(prevDate.getTime()) ? toIstDateKey(prevDate) : ""
-                  const showDateDivider = idx === 0 || dateKey !== prevDateKey
-                  const todayStr = toIstDateKey(new Date())
-                  const yesterdayStr = toIstDateKey(new Date(Date.now() - 86400000))
-                  const dateLabel =
-                    dateKey === todayStr
-                      ? "TODAY"
-                      : dateKey === yesterdayStr
-                      ? "YESTERDAY"
-                      : !Number.isNaN(msgDate.getTime())
-                      ? msgDate.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }).toUpperCase()
-                      : "CHAT"
-                  const isOutbound = msg.direction === "outbound"
+                {messageDayGroups.map((group) => (
+                  <div key={group.dateKey} className="space-y-2.5">
+                    <div className="sticky top-1 z-10 flex justify-center my-2 pointer-events-none">
+                      <span className="bg-white/95 backdrop-blur-xs text-[#54656f] text-[10px] font-semibold px-3 py-0.5 rounded-full shadow-xs border border-slate-200/70">
+                        {group.label}
+                      </span>
+                    </div>
+                    {group.items.map((msg) => {
+                      const isOutbound = msg.direction === "outbound"
                   const isInteractive = msg.message_type === "interactive" || msg.trigger_type === "interactive"
                   const isInboundButtonReply = !isOutbound && msg.message_content.trim().startsWith("🔘")
                   const isImage = msg.message_type === "image"
@@ -1107,16 +1125,9 @@ export default function WhatsAppPage() {
                     }
                   }
 
-                  return (
-                    <div key={msg.id} className="space-y-2">
-                      {showDateDivider && (
-                        <div className="flex justify-center my-2">
-                          <span className="bg-white/85 backdrop-blur-xs text-[#54656f] text-[10px] font-semibold px-3 py-0.5 rounded-full shadow-2xs">
-                            {dateLabel}
-                          </span>
-                        </div>
-                      )}
-                      <div
+                      return (
+                        <div key={msg.id}>
+                          <div
                         className={`flex ${isOutbound ? "justify-end" : "justify-start"} animate-in fade-in-50`}
                       >
                       <div
@@ -1272,21 +1283,25 @@ export default function WhatsAppPage() {
                           </div>
                         )}
 
-                        <div className="flex items-center justify-end gap-1 text-[10px] text-slate-500 pt-0.5">
-                          <span>
-                            {new Date(msg.created_at).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              timeZone: "Asia/Kolkata",
-                            })}
-                          </span>
-                          {isOutbound && getStatusIcon(msg.status)}
-                        </div>
+                        {(() => {
+                          const msgTs = formatWhatsAppListTimestamp(msg.created_at)
+                          return (
+                            <div
+                              title={msgTs.tooltip}
+                              className="flex items-center justify-end gap-1 text-[10px] text-slate-500 pt-0.5"
+                            >
+                              <span>{msgTs.time}</span>
+                              {isOutbound && getStatusIcon(msg.status)}
+                            </div>
+                          )
+                        })()}
                       </div>
                     </div>
                     </div>
-                  )
-                })}
+                      )
+                    })}
+                  </div>
+                ))}
                 <div ref={messagesEndRef} />
               </div>
 
